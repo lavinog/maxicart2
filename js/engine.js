@@ -1,0 +1,1097 @@
+/* Maxi Cart 2 — Racing Engine: Silky Powerslide Drifting, Twin Road Tire Marks, Barrier Sliding & Fair AI */
+(function () {
+  window.MaxiCart = window.MaxiCart || {};
+
+  var TOTAL_LAPS = 3;
+  var GP_POINTS = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1];
+  var ITEM_POOL_FRONT = ['yarn', 'yarn', 'tennis', 'treat'];
+  var ITEM_POOL_MID = ['treat', 'tennis', 'squeaky', 'yarn', 'triple_treat'];
+  var ITEM_POOL_BACK = ['triple_treat', 'star', 'squirrel', 'squeaky', 'triple_treat'];
+  var ALL_ITEMS = ['treat', 'triple_treat', 'tennis', 'squeaky', 'yarn', 'star', 'squirrel'];
+
+  var CC_CONFIG = {
+    50:  { speedBase: 146, accelScale: 0.94, aiPace: 0.83 },
+    100: { speedBase: 176, accelScale: 1.00, aiPace: 0.93 },
+    150: { speedBase: 204, accelScale: 1.08, aiPace: 1.01 }
+  };
+
+  function normAngle(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
+  // --- INPUT MANAGER (Keyboard + Native Chrome Gamepad API) ---
+  var keys = {};
+  window.addEventListener('keydown', function (e) {
+    keys[e.code] = true;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(e.code) !== -1) {
+      if (window.MaxiCart.inRace) e.preventDefault();
+    }
+  });
+  window.addEventListener('keyup', function (e) { keys[e.code] = false; });
+  window.addEventListener('blur', function () { keys = {}; });
+
+  function readInput(playerIndex, is2P) {
+    var inp = { gas: false, brake: false, left: false, right: false, drift: false, item: false, horn: false, rear: false };
+    if (!is2P) {
+      inp.gas = !!(keys.ArrowUp || keys.KeyW);
+      inp.brake = !!(keys.ArrowDown || keys.KeyS);
+      inp.left = !!(keys.ArrowLeft || keys.KeyA);
+      inp.right = !!(keys.ArrowRight || keys.KeyD);
+      inp.drift = !!(keys.Space || keys.ShiftLeft || keys.ShiftRight);
+      inp.item = !!(keys.KeyX || keys.KeyE || keys.Enter || keys.KeyZ);
+      inp.horn = !!(keys.KeyH || keys.KeyC || keys.KeyQ);
+      inp.rear = !!keys.KeyV;
+    } else if (playerIndex === 0) {
+      inp.gas = !!keys.KeyW;
+      inp.brake = !!keys.KeyS;
+      inp.left = !!keys.KeyA;
+      inp.right = !!keys.KeyD;
+      inp.drift = !!(keys.ShiftLeft || keys.Space);
+      inp.item = !!(keys.KeyE || keys.KeyF);
+      inp.horn = !!keys.KeyQ;
+      inp.rear = !!keys.KeyR;
+    } else {
+      inp.gas = !!keys.ArrowUp;
+      inp.brake = !!keys.ArrowDown;
+      inp.left = !!keys.ArrowLeft;
+      inp.right = !!keys.ArrowRight;
+      inp.drift = !!(keys.ShiftRight || keys.Slash);
+      inp.item = !!(keys.Enter || keys.Period);
+      inp.horn = !!keys.Quote;
+      inp.rear = !!keys.Backslash;
+    }
+
+    try {
+      var pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      var pad = pads && pads[playerIndex];
+      if (pad && pad.connected) {
+        var ax = pad.axes[0] || 0;
+        if (ax < -0.25 || (pad.buttons[14] && pad.buttons[14].pressed)) inp.left = true;
+        if (ax > 0.25 || (pad.buttons[15] && pad.buttons[15].pressed)) inp.right = true;
+        if ((pad.buttons[0] && pad.buttons[0].pressed) || (pad.buttons[7] && pad.buttons[7].value > 0.2)) inp.gas = true;
+        if ((pad.buttons[1] && pad.buttons[1].pressed) || (pad.buttons[6] && pad.buttons[6].value > 0.2)) inp.brake = true;
+        if (pad.buttons[5] && pad.buttons[5].pressed) inp.drift = true;
+        if ((pad.buttons[2] && pad.buttons[2].pressed) || (pad.buttons[4] && pad.buttons[4].pressed)) inp.item = true;
+        if (pad.buttons[3] && pad.buttons[3].pressed) inp.horn = true;
+      }
+    } catch (e) {}
+
+    return inp;
+  }
+
+  function RaceSession(opts) {
+    this.mode = opts.mode;
+    this.cc = opts.cc || 100;
+    this.ccCfg = CC_CONFIG[this.cc] || CC_CONFIG[100];
+    this.track = window.MaxiCart.buildTrack(opts.trackId);
+    // Wipe previous race's tire marks cleanly on start!
+    this.track.clearSkidMarks();
+
+    this.totalLaps = TOTAL_LAPS;
+    this.p1CharId = opts.p1CharId || 'maxi';
+    this.p2CharId = opts.p2CharId || 'tito';
+    this.onFinish = opts.onFinish || function () {};
+
+    this.paused = false;
+    this.finishedAllHumans = false;
+    this.finishDelayTimer = 0;
+    this.elapsedMs = 0;
+    this.timeSec = 0;
+    this.countdownTimer = 3.2;
+    this.lastBeepCount = 4;
+    this.goBannerTimer = 0;
+    this.finalLapMusicTriggered = false;
+
+    this.itemBoxes = this.track.itemBoxes.map(function (b) { return { x: b.x, y: b.y, cooldown: 0 }; });
+    this.coins = this.track.coins.map(function (c) { return { x: c.x, y: c.y, cooldown: 0 }; });
+    this.hazards = [];
+    this.particles = [];
+    this.movers = this.track.moversDef.map(function (m) {
+      return { type: m.type, s: m.s, amp: m.amp, speed: m.speed, phase: m.phase, x: 0, y: 0 };
+    });
+    this.updateMovers(0);
+
+    this.ghostRecord = [];
+    this.ghostSampleAccum = 0;
+    this.ghostPlayback = null;
+    this.ghostState = { visible: false, x: 0, y: 0, angle: 0, charId: this.p1CharId };
+    if (this.mode === 'tt') {
+      var rec = window.MaxiCart.Storage.getRecord(this.track.id);
+      if (rec && rec.ghost && rec.ghost.length > 2) {
+        this.ghostPlayback = rec.ghost;
+        this.ghostState.charId = rec.charId || this.p1CharId;
+        this.ghostState.visible = true;
+      }
+    }
+
+    this.karts = [];
+    this.humanKarts = [];
+    this.spawnKarts();
+  }
+
+  RaceSession.prototype.spawnKarts = function () {
+    var allChars = window.MaxiCart.Characters;
+    var order = [];
+    if (this.mode === 'tt') {
+      order.push({ charDef: window.MaxiCart.getCharacter(this.p1CharId), isHuman: true, playerIdx: 0 });
+    } else {
+      var aiChars = allChars.filter(function (c) {
+        if (c.id === this.p1CharId) return false;
+        if (this.mode === '2p' && c.id === this.p2CharId) return false;
+        return true;
+      }, this);
+      for (var i = 0; i < aiChars.length; i++) {
+        order.push({ charDef: aiChars[i], isHuman: false, playerIdx: -1 });
+      }
+      order.push({ charDef: window.MaxiCart.getCharacter(this.p1CharId), isHuman: true, playerIdx: 0 });
+      if (this.mode === '2p') {
+        order.push({ charDef: window.MaxiCart.getCharacter(this.p2CharId), isHuman: true, playerIdx: 1 });
+      }
+    }
+
+    var wps = this.track.waypoints;
+    var nWp = wps.length;
+    var self = this;
+
+    order.forEach(function (entry, idx) {
+      var row = Math.floor(idx / 2);
+      var col = idx % 2;
+      var backSteps = 2 + row * 2;
+      var wpIdx = (nWp - backSteps) % nWp;
+      var wp = wps[wpIdx];
+      var lat = (col === 0 ? -1 : 1) * 20;
+      var c = entry.charDef;
+
+      var baseTop = self.ccCfg.speedBase * (0.91 + c.stats.speed * 0.036);
+      var kart = {
+        charId: c.id,
+        charDef: c,
+        isHuman: entry.isHuman,
+        playerIdx: entry.playerIdx,
+        x: wp.x + wp.nx * lat,
+        y: wp.y + wp.ny * lat,
+        z: 0,
+        vz: 0,
+        angle: wp.angle,
+        velAngle: wp.angle,   // Actual travel direction (lags behind nose for true powerslides!)
+        camAngle: wp.angle,
+        speed: 0,
+        baseMaxSpeed: baseTop,
+        maxSpeed: baseTop,
+        accel: (116 + c.stats.accel * 17) * self.ccCfg.accelScale,
+        turnRate: 2.00 + c.stats.handling * 0.16,
+        weight: 0.72 + c.stats.weight * 0.18,
+        coins: 0,
+
+        // Silky Powerslide Drift State
+        driftDir: 0,
+        driftSlip: 0,         // Smooth lateral slip angle (-0.42..+0.42 rad)
+        driftCharge: 0,
+        smokeAccum: 0,
+        wallBumpCooldown: 0,
+        prevDriftHeld: false,
+        prevItemHeld: false,
+        prevHornHeld: false,
+
+        // Timers & Status
+        boostTimer: 0,
+        starTimer: 0,
+        spinTimer: 0,
+        squirrelTimer: 0,
+        fallTimer: 0,
+        hornTimer: 0,
+        bannerTimer: 0,
+        bannerText: '',
+        bannerColor: '#ffd54f',
+        seenBiscuitTip: false,
+        wrongWayTimer: 0,
+        animPhase: 0,
+
+        // Items
+        item: self.mode === 'tt' ? 'triple_treat' : null,
+        itemCharges: self.mode === 'tt' ? 3 : 0,
+        itemSpinTimer: 0,
+        itemSpinPreview: 'treat',
+        itemTickAccum: 0,
+
+        // Progress & Laps
+        wpIdx: wpIdx,
+        lap: 1,
+        sectorMask: 0,
+        progress: -0.05 - idx * 0.004,
+        rank: idx + 1,
+        finished: false,
+        finishTimeMs: 0,
+        lapStartMs: 0,
+        bestLapMs: Infinity,
+
+        // AI personality
+        aiLane: (Math.random() - 0.5) * 0.56,
+        aiLaneTimer: 2 + Math.random() * 4,
+        aiSkill: self.ccCfg.aiPace * (0.94 + Math.random() * 0.11),
+        aiItemDelay: 1.5 + Math.random() * 2.5
+      };
+
+      self.karts.push(kart);
+      if (kart.isHuman) self.humanKarts.push(kart);
+    });
+  };
+
+  RaceSession.prototype.updateMovers = function (t) {
+    var rw = this.track.def.roadWidth;
+    for (var i = 0; i < this.movers.length; i++) {
+      var m = this.movers[i];
+      var wp = this.track.sampleAtS(m.s);
+      var off = Math.sin(t * m.speed + m.phase) * Math.min(m.amp, rw * 0.36);
+      m.x = wp.x + wp.nx * off;
+      m.y = wp.y + wp.ny * off;
+    }
+  };
+
+  RaceSession.prototype.spawnParticle = function (x, y, z, vx, vy, vz, size, color, life, sprite, gravity) {
+    if (this.particles.length > 100) this.particles.shift();
+    this.particles.push({
+      x: x, y: y, z: z, vx: vx, vy: vy, vz: vz,
+      size: size, color: color, life: life, maxLife: life,
+      sprite: sprite || null, gravity: gravity || 0
+    });
+  };
+
+  RaceSession.prototype.updateParticles = function (dt) {
+    for (var i = this.particles.length - 1; i >= 0; i--) {
+      var p = this.particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        this.particles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.gravity) {
+        p.vz -= p.gravity * dt;
+        p.z += p.vz * dt;
+        if (p.z < 0) {
+          p.z = 0;
+          p.vz = Math.abs(p.vz) * 0.45; // cute bounce on road!
+        }
+      } else {
+        p.z = Math.max(0, p.z + p.vz * dt);
+        p.size += dt * 4;
+      }
+    }
+  };
+
+  RaceSession.prototype.update = function (dt) {
+    if (this.paused) return;
+    dt = Math.min(dt, 0.05);
+    this.timeSec += dt;
+    this.updateMovers(this.timeSec);
+    this.updateParticles(dt);
+
+    var audio = window.MaxiCart.Audio;
+
+    // 1. Countdown Phase
+    if (this.countdownTimer > 0) {
+      this.countdownTimer -= dt;
+      var secCeil = Math.ceil(this.countdownTimer);
+      if (secCeil < this.lastBeepCount && secCeil >= 1 && secCeil <= 3) {
+        this.lastBeepCount = secCeil;
+        audio.sfxCountdown(false);
+      }
+      if (this.countdownTimer <= 0) {
+        this.countdownTimer = 0;
+        this.goBannerTimer = 1.0;
+        audio.sfxCountdown(true);
+        for (var h = 0; h < this.humanKarts.length; h++) {
+          var hk = this.humanKarts[h];
+          var hinp = readInput(hk.playerIdx, this.mode === '2p');
+          if (hinp.gas) {
+            hk.boostTimer = 0.7;
+            hk.speed = hk.baseMaxSpeed * 0.72;
+            audio.sfxBoost();
+          }
+        }
+      }
+      audio.setEngine(false, 0, false, false, 0);
+      return;
+    }
+
+    if (this.goBannerTimer > 0) this.goBannerTimer -= dt;
+    this.elapsedMs += dt * 1000;
+
+    for (var bi = 0; bi < this.itemBoxes.length; bi++) {
+      if (this.itemBoxes[bi].cooldown > 0) this.itemBoxes[bi].cooldown -= dt;
+    }
+    for (var ci = 0; ci < this.coins.length; ci++) {
+      if (this.coins[ci].cooldown > 0) this.coins[ci].cooldown -= dt;
+    }
+
+    for (var ki = 0; ki < this.karts.length; ki++) {
+      this.updateKart(this.karts[ki], dt);
+    }
+
+    this.resolveKartCollisions();
+    this.updateHazards(dt);
+    this.updateRankings();
+
+    // Time Trial Ghost
+    if (this.mode === 'tt' && this.humanKarts[0]) {
+      var p1 = this.humanKarts[0];
+      if (!p1.finished) {
+        this.ghostSampleAccum += dt;
+        if (this.ghostSampleAccum >= 0.1) {
+          this.ghostSampleAccum -= 0.1;
+          this.ghostRecord.push([p1.x, p1.y, p1.angle]);
+        }
+      }
+      if (this.ghostPlayback) {
+        var gFloat = (this.elapsedMs / 1000) * 10;
+        var gi = Math.floor(gFloat);
+        if (gi < this.ghostPlayback.length - 1) {
+          var frac = gFloat - gi;
+          var a = this.ghostPlayback[gi];
+          var b = this.ghostPlayback[gi + 1];
+          this.ghostState.x = a[0] + (b[0] - a[0]) * frac;
+          this.ghostState.y = a[1] + (b[1] - a[1]) * frac;
+          this.ghostState.angle = a[2] + normAngle(b[2] - a[2]) * frac;
+          this.ghostState.visible = true;
+        } else {
+          this.ghostState.visible = false;
+        }
+      }
+    }
+
+    // Engine & Drift Screech Audio
+    var leadHuman = this.humanKarts[0];
+    if (leadHuman && !leadHuman.finished) {
+      audio.setEngine(
+        true,
+        Math.min(1, Math.abs(leadHuman.speed) / leadHuman.baseMaxSpeed),
+        leadHuman.boostTimer > 0,
+        leadHuman.driftDir !== 0 && leadHuman.z <= 1,
+        leadHuman.driftCharge
+      );
+    } else {
+      audio.setEngine(false, 0, false, false, 0);
+    }
+
+    // Check Race Completion
+    var allDone = true;
+    for (var hi = 0; hi < this.humanKarts.length; hi++) {
+      if (!this.humanKarts[hi].finished) { allDone = false; break; }
+    }
+    if (allDone && !this.finishedAllHumans) {
+      this.finishedAllHumans = true;
+      this.finishDelayTimer = 1.6;
+      for (var ri = 0; ri < this.karts.length; ri++) {
+        var rk = this.karts[ri];
+        if (!rk.finished) {
+          var remLaps = Math.max(0.02, this.totalLaps - rk.progress);
+          rk.finishTimeMs = this.elapsedMs + remLaps * 30000;
+        }
+      }
+      audio.setEngine(false, 0, false, false, 0);
+      audio.startMusic('victory', false);
+    }
+    if (this.finishedAllHumans) {
+      this.finishDelayTimer -= dt;
+      if (this.finishDelayTimer <= 0 && !this._reportedFinish) {
+        this._reportedFinish = true;
+        this.onFinish(this.buildResults());
+      }
+    }
+  };
+
+  RaceSession.prototype.computeAIInput = function (k, dt) {
+    var wps = this.track.waypoints;
+    var n = wps.length;
+    var rw = this.track.def.roadWidth;
+
+    k.aiLaneTimer -= dt;
+    if (k.aiLaneTimer <= 0) {
+      var laneRange = this.track.def.isRainbow ? 0.34 : 0.54;
+      k.aiLane = (Math.random() - 0.5) * laneRange;
+      k.aiLaneTimer = 2.0 + Math.random() * 3.5;
+    }
+
+    var targetWp = wps[(k.wpIdx + 10) % n];
+    var tx = targetWp.x + targetWp.nx * (rw * k.aiLane);
+    var ty = targetWp.y + targetWp.ny * (rw * k.aiLane);
+    var desiredAngle = Math.atan2(ty - k.y, tx - k.x);
+    var diff = normAngle(desiredAngle - k.angle);
+
+    var inp = {
+      gas: true,
+      brake: false,
+      left: diff < -0.07,
+      right: diff > 0.07,
+      drift: Math.abs(diff) > 0.44 && k.speed > k.baseMaxSpeed * 0.72,
+      item: false,
+      horn: false,
+      rear: false
+    };
+
+    if (k.item && k.itemSpinTimer <= 0) {
+      k.aiItemDelay -= dt;
+      if (k.aiItemDelay <= 0) {
+        inp.item = true;
+        k.aiItemDelay = 1.6 + Math.random() * 2.2;
+      }
+    }
+    return inp;
+  };
+
+  RaceSession.prototype.updateKart = function (k, dt) {
+    var TERRAIN = window.MaxiCart.TERRAIN;
+    var audio = window.MaxiCart.Audio;
+
+    if (k.boostTimer > 0) k.boostTimer = Math.max(0, k.boostTimer - dt);
+    if (k.starTimer > 0) k.starTimer = Math.max(0, k.starTimer - dt);
+    if (k.spinTimer > 0) k.spinTimer = Math.max(0, k.spinTimer - dt);
+    if (k.squirrelTimer > 0) k.squirrelTimer = Math.max(0, k.squirrelTimer - dt);
+    if (k.hornTimer > 0) k.hornTimer = Math.max(0, k.hornTimer - dt);
+    if (k.bannerTimer > 0) k.bannerTimer = Math.max(0, k.bannerTimer - dt);
+    if (k.wallBumpCooldown > 0) k.wallBumpCooldown = Math.max(0, k.wallBumpCooldown - dt);
+
+    if (k.itemSpinTimer > 0) {
+      k.itemSpinTimer -= dt;
+      k.itemTickAccum += dt;
+      if (k.itemTickAccum >= 0.09) {
+        k.itemTickAccum = 0;
+        k.itemSpinPreview = ALL_ITEMS[Math.floor(Math.random() * ALL_ITEMS.length)];
+        if (k.isHuman) audio.sfxItemTick();
+      }
+      if (k.itemSpinTimer <= 0) {
+        k.itemSpinTimer = 0;
+        if (k.isHuman) audio.sfxItemReady();
+      }
+    }
+
+    // Rainbow Collar Road Fall-Off & Drone Rescue!
+    if (k.fallTimer > 0) {
+      k.fallTimer -= dt;
+      k.z = Math.max(-28, k.z - 80 * dt);
+      if (k.fallTimer <= 0) {
+        var safeWp = this.track.waypoints[k.wpIdx];
+        k.x = safeWp.x;
+        k.y = safeWp.y;
+        k.angle = safeWp.angle;
+        k.velAngle = safeWp.angle;
+        k.camAngle = safeWp.angle;
+        k.driftDir = 0;
+        k.driftSlip = 0;
+        k.driftCharge = 0;
+        k.z = 18;
+        k.vz = 0;
+        k.speed = 0;
+      }
+      return;
+    }
+
+    var inp = (k.isHuman && !k.finished)
+      ? readInput(k.playerIdx, this.mode === '2p')
+      : this.computeAIInput(k, dt);
+    k.rearView = inp.rear;
+
+    if (inp.horn && !k.prevHornHeld && k.hornTimer <= 0) {
+      k.hornTimer = 0.8;
+      if (k.isHuman) audio.sfxPetVoice(k.charDef.voice);
+    }
+    k.prevHornHeld = inp.horn;
+
+    if (inp.item && !k.prevItemHeld && k.item && k.itemSpinTimer <= 0 && k.spinTimer <= 0) {
+      this.activateItem(k);
+    }
+    k.prevItemHeld = inp.item;
+
+    var terr = this.track.getTerrain(k.x, k.y);
+
+    // Check Rainbow Collar Road Fall-Off Hazard!
+    if (terr === TERRAIN.FALL_VOID && k.z <= 0.5) {
+      k.fallTimer = 0.90;
+      k.driftDir = 0;
+      k.driftSlip = 0;
+      k.driftCharge = 0;
+      var lostFall = this.dropBiscuits(k, 2);
+      if (k.isHuman) {
+        audio.sfxSpinout();
+        k.bannerText = lostFall > 0 ? ('FELL OFF! -' + lostFall + ' BISCUITS') : 'FELL OFF!';
+        k.bannerColor = '#ff5e5e';
+        k.bannerTimer = 1.4;
+      }
+      return;
+    }
+
+    if (terr === TERRAIN.BOOST && k.z <= 2) {
+      if (k.boostTimer < 0.65) {
+        k.boostTimer = 0.82;
+        if (k.isHuman) audio.sfxBoost();
+      }
+    } else if (terr === TERRAIN.JUMP && k.z <= 1) {
+      k.vz = 120;
+      k.boostTimer = Math.max(k.boostTimer, 0.45);
+      if (k.isHuman) audio.sfxHop();
+    }
+
+    // Effective Top Speed
+    var coinBonus = Math.min(10, k.coins) * 1.5;
+    var topSpd = k.baseMaxSpeed + coinBonus;
+    if (!k.isHuman) {
+      var humanProg = this.humanKarts.length > 0 ? this.humanKarts[0].progress : k.progress;
+      var gap = humanProg - k.progress;
+      var rb = Math.max(-0.07, Math.min(0.08, gap * 0.28));
+      topSpd *= (k.aiSkill + rb);
+    }
+    if (k.starTimer > 0) topSpd *= 1.26;
+    else if (k.boostTimer > 0) topSpd *= 1.34;
+    else if (k.squirrelTimer > 0) topSpd *= 0.72;
+
+    var offroadDrag = false;
+    if (k.starTimer <= 0 && k.boostTimer <= 0 && k.z <= 1) {
+      if (terr === TERRAIN.OFFROAD) {
+        topSpd *= 0.65;
+        offroadDrag = true;
+      } else if (terr === TERRAIN.HAZARD_SLOW) {
+        topSpd *= 0.44;
+        offroadDrag = true;
+      }
+    }
+    k.maxSpeed = topSpd;
+
+    // --- OVERHAULED SILKY POWERSLIDE DRIFT PHYSICS ---
+    var steerInput = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+    if (inp.drift && !k.prevDriftHeld && k.z <= 0.5 && k.spinTimer <= 0) {
+      k.vz = 56; // snappy hop!
+      if (k.isHuman) audio.sfxHop();
+      if (steerInput !== 0 && k.speed > k.baseMaxSpeed * 0.40) {
+        k.driftDir = steerInput;
+        k.driftCharge = 0;
+      }
+    }
+    if (inp.drift && k.driftDir === 0 && steerInput !== 0 && k.speed > k.baseMaxSpeed * 0.45 && k.spinTimer <= 0) {
+      k.driftDir = steerInput;
+      k.driftCharge = 0;
+    }
+    if (!inp.drift && k.driftDir !== 0) {
+      // 3-Tier Drift Mini-Turbo Release! (Cyan -> Orange -> Purple Ultra!)
+      if (k.driftCharge >= 2.0) {
+        k.boostTimer = Math.max(k.boostTimer, 1.40);
+        if (k.isHuman) audio.sfxBoost();
+      } else if (k.driftCharge >= 1.15) {
+        k.boostTimer = Math.max(k.boostTimer, 0.95);
+        if (k.isHuman) audio.sfxBoost();
+      } else if (k.driftCharge >= 0.38) {
+        k.boostTimer = Math.max(k.boostTimer, 0.55);
+        if (k.isHuman) audio.sfxBoost();
+      }
+      k.driftDir = 0;
+      k.driftCharge = 0;
+    }
+    k.prevDriftHeld = inp.drift;
+
+    if (k.spinTimer > 0) {
+      k.speed *= Math.pow(0.28, dt);
+      k.driftDir = 0;
+      k.driftCharge = 0;
+    } else {
+      if (inp.gas) {
+        var acc = k.accel * (k.boostTimer > 0 ? 1.8 : 1.0);
+        if (k.speed < topSpd) k.speed = Math.min(topSpd, k.speed + acc * dt);
+        else k.speed = Math.max(topSpd, k.speed - 140 * dt);
+      } else if (inp.brake) {
+        k.speed = Math.max(-46, k.speed - 190 * dt);
+      } else {
+        k.speed *= Math.pow(0.35, dt);
+        if (Math.abs(k.speed) < 2) k.speed = 0;
+      }
+
+      if (offroadDrag && k.speed > topSpd) {
+        k.speed = Math.max(topSpd, k.speed - 155 * dt);
+      }
+
+      var speedFactor = Math.min(1, Math.abs(k.speed) / 48);
+      var iceFactor = (terr === TERRAIN.ICE) ? 1.12 : 1.0;
+
+      if (k.driftDir !== 0) {
+        if (k.speed < 48) {
+          k.driftDir = 0;
+          k.driftCharge = 0;
+        } else {
+          // SMOOTH, WIDE POWERSLIDE CURVE CONTROL!
+          // Steer IN (+1) = tightens smoothly (0.94x)
+          // Neutral  (0)  = comfortable wide drift (0.56x)
+          // Counter (-1)  = wide sweeping outward slide (0.18x) — never yanks harshly!
+          var align = steerInput * k.driftDir; // -1, 0, or +1
+          var turnMult = align > 0 ? 0.94 : (align < 0 ? 0.18 : 0.56);
+          k.angle += k.driftDir * k.turnRate * turnMult * dt * iceFactor;
+
+          // Build mini-turbo faster when leaning into the turn
+          var chargeRate = align > 0 ? 1.30 : (align < 0 ? 0.55 : 0.85);
+          k.driftCharge += dt * chargeRate;
+        }
+      } else if (steerInput !== 0) {
+        var revSign = k.speed >= 0 ? 1 : -1;
+        k.angle += steerInput * k.turnRate * 0.92 * speedFactor * revSign * dt * iceFactor;
+      }
+    }
+
+    // Smooth Drift Slip Angle + Velocity Inertia (gives genuine rear-end slide feel!)
+    var targetSlip = k.driftDir !== 0 ? (k.driftDir * 0.36) : 0;
+    k.driftSlip += (targetSlip - k.driftSlip) * Math.min(1, dt * (k.driftDir !== 0 ? 6.5 : 8.5));
+
+    // Actual travel heading lags behind nose angle when drifting or on ice!
+    var targetMoveAngle = k.angle - k.driftSlip * 0.82;
+    var gripRate = (terr === TERRAIN.ICE) ? 3.2 : (k.driftDir !== 0 ? 5.2 : 13.5);
+    k.velAngle = normAngle(k.velAngle + normAngle(targetMoveAngle - k.velAngle) * Math.min(1, dt * gripRate));
+
+    // Vertical Hop/Jump Physics
+    if (k.z > 0 || k.vz !== 0) {
+      k.z += k.vz * dt;
+      k.vz -= 290 * dt;
+      if (k.z <= 0) { k.z = 0; k.vz = 0; }
+    }
+
+    // Move along actual sliding velocity vector!
+    var nx = k.x + Math.cos(k.velAngle) * k.speed * dt;
+    var ny = k.y + Math.sin(k.velAngle) * k.speed * dt;
+
+    // --- SMOOTH ANTI-CUT BARRIER COLLISION & WALL SLIDE ---
+    var nextTerr = this.track.getTerrain(nx, ny);
+    if (nextTerr === TERRAIN.WALL) {
+      var wpHome = this.track.waypoints[k.wpIdx];
+      // Slide cleanly along the track tangent direction while pushing gently back inside the barrier!
+      var dotT = Math.cos(k.velAngle) * wpHome.tx + Math.sin(k.velAngle) * wpHome.ty;
+      var slideSpd = k.speed * Math.max(0.45, Math.abs(dotT));
+      var slideSign = dotT >= 0 ? 1 : -1;
+      var sx = k.x + wpHome.tx * slideSign * slideSpd * dt * 0.82;
+      var sy = k.y + wpHome.ty * slideSign * slideSpd * dt * 0.82;
+
+      // Push gently back toward centerline so kart never penetrates barrier
+      var toCenterX = wpHome.x - sx;
+      var toCenterY = wpHome.y - sy;
+      var toLen = Math.hypot(toCenterX, toCenterY) || 1;
+      k.x = sx + (toCenterX / toLen) * 4.5;
+      k.y = sy + (toCenterY / toLen) * 4.5;
+      k.speed = Math.max(35, k.speed * 0.82);
+
+      // Gently align velocity slightly away from wall
+      k.velAngle = normAngle(k.velAngle + normAngle(wpHome.angle - k.velAngle) * 0.25);
+
+      if (k.isHuman && k.wallBumpCooldown <= 0) {
+        audio.sfxBump();
+        k.wallBumpCooldown = 0.28;
+      }
+    } else {
+      k.x = nx;
+      k.y = ny;
+    }
+
+    // --- STAMP PERSISTENT TWIN REAR-TIRE SKID MARKS ON ROAD + EMIT TIRE SMOKE! ---
+    var isSkidding = (k.driftDir !== 0 && k.z <= 1 && k.speed > 55) || (k.spinTimer > 0 && k.z <= 1 && k.speed > 28);
+    if (isSkidding) {
+      var visA = k.angle + k.driftSlip * 0.72;
+      var backX = k.x - Math.cos(visA) * 5.5;
+      var backY = k.y - Math.sin(visA) * 5.5;
+      var sideX = -Math.sin(visA) * 5.2;
+      var sideY = Math.cos(visA) * 5.2;
+
+      var alpha = k.driftCharge >= 1.15 ? 0.48 : 0.34;
+      this.track.stampSkidMark(backX - sideX, backY - sideY, 2, alpha);
+      this.track.stampSkidMark(backX + sideX, backY + sideY, 2, alpha);
+
+      // Tire smoke puffs!
+      k.smokeAccum += dt;
+      if (k.smokeAccum >= 0.065) {
+        k.smokeAccum = 0;
+        var puffCol = k.driftCharge >= 2.0 ? '#f3b8ff' : (k.driftCharge >= 1.15 ? '#ffe0a3' : '#e2e8f0');
+        this.spawnParticle(backX - sideX, backY - sideY, 1.5, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, 10, 4.5, puffCol, 0.32);
+        this.spawnParticle(backX + sideX, backY + sideY, 1.5, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, 10, 4.5, puffCol, 0.32);
+      }
+    }
+
+    // Smooth camera follow yaw (follows travel direction slightly during drift so sightlines stay wide!)
+    var camTarget = normAngle(k.angle - k.driftSlip * 0.28);
+    k.camAngle = normAngle(k.camAngle + normAngle(camTarget - k.camAngle) * Math.min(1, dt * 7.8));
+    k.animPhase += dt * (Math.abs(k.speed) * 0.11 + 1);
+
+    // Moving Track Hazards
+    for (var mi = 0; mi < this.movers.length; mi++) {
+      var mv = this.movers[mi];
+      if (Math.hypot(k.x - mv.x, k.y - mv.y) < 13 && k.z < 6 && k.spinTimer <= 0) {
+        if (k.starTimer <= 0) this.triggerSpinout(k);
+      }
+    }
+
+    // Item Box Pickups
+    if (this.mode !== 'tt') {
+      for (var bi = 0; bi < this.itemBoxes.length; bi++) {
+        var bx = this.itemBoxes[bi];
+        if (bx.cooldown > 0) continue;
+        if (Math.hypot(k.x - bx.x, k.y - bx.y) < 15) {
+          bx.cooldown = 4.2;
+          if (!k.item && k.itemSpinTimer <= 0) this.rollItemFor(k);
+        }
+      }
+    }
+
+    // Dog Biscuit Pickups (+Top Speed up to 10!)
+    for (var ci = 0; ci < this.coins.length; ci++) {
+      var cn = this.coins[ci];
+      if (cn.cooldown > 0) continue;
+      if (Math.hypot(k.x - cn.x, k.y - cn.y) < 13) {
+        cn.cooldown = 7.0;
+        var prevCoins = k.coins;
+        k.coins = Math.min(10, k.coins + 1);
+        if (k.isHuman) {
+          audio.sfxCoin();
+          if (!k.seenBiscuitTip && k.bannerTimer <= 0) {
+            k.seenBiscuitTip = true;
+            k.bannerText = 'BISCUITS BOOST TOP SPEED!';
+            k.bannerColor = '#ffd54f';
+            k.bannerTimer = 1.9;
+          } else if (prevCoins < 10 && k.coins === 10 && k.bannerTimer <= 0) {
+            k.bannerText = '10 BISCUITS! MAX SPEED!';
+            k.bannerColor = '#4ade80';
+            k.bannerTimer = 1.6;
+          }
+        }
+      }
+    }
+
+    this.updateKartProgress(k, dt);
+  };
+
+  RaceSession.prototype.rollItemFor = function (k) {
+    var pool = k.rank <= 2 ? ITEM_POOL_FRONT : (k.rank <= 6 ? ITEM_POOL_MID : ITEM_POOL_BACK);
+    var picked = pool[Math.floor(Math.random() * pool.length)];
+    k.item = picked;
+    k.itemCharges = picked === 'triple_treat' ? 3 : 1;
+    k.itemSpinTimer = k.isHuman ? 1.15 : 0.5;
+    k.itemSpinPreview = picked;
+  };
+
+  RaceSession.prototype.activateItem = function (k) {
+    var audio = window.MaxiCart.Audio;
+    var item = k.item;
+    if (item === 'treat' || item === 'triple_treat') {
+      k.boostTimer = Math.max(k.boostTimer, 1.25);
+      if (k.isHuman) audio.sfxBoost();
+      k.itemCharges--;
+      if (k.itemCharges <= 0) k.item = null;
+    } else if (item === 'star') {
+      k.starTimer = 5.5;
+      k.boostTimer = Math.max(k.boostTimer, 1.0);
+      if (k.isHuman) audio.sfxBoost();
+      k.item = null;
+      k.itemCharges = 0;
+    } else if (item === 'yarn') {
+      this.hazards.push({
+        type: 'yarn', owner: k,
+        x: k.x - Math.cos(k.angle) * 18, y: k.y - Math.sin(k.angle) * 18,
+        vx: 0, vy: 0, z: 0, life: 35, homing: false
+      });
+      if (k.isHuman) audio.sfxThrow();
+      k.item = null;
+      k.itemCharges = 0;
+    } else if (item === 'tennis' || item === 'squeaky') {
+      var spd = item === 'squeaky' ? 285 : 315;
+      this.hazards.push({
+        type: item, owner: k,
+        x: k.x + Math.cos(k.angle) * 18, y: k.y + Math.sin(k.angle) * 18,
+        vx: Math.cos(k.angle) * spd, vy: Math.sin(k.angle) * spd,
+        z: 3, life: 6.5, bounces: 3, homing: item === 'squeaky', speed: spd
+      });
+      if (k.isHuman) audio.sfxThrow();
+      k.item = null;
+      k.itemCharges = 0;
+    } else if (item === 'squirrel') {
+      if (k.isHuman) audio.sfxSquirrel();
+      for (var i = 0; i < this.karts.length; i++) {
+        var other = this.karts[i];
+        if (other !== k && other.rank < k.rank && other.starTimer <= 0 && !other.finished) {
+          other.squirrelTimer = 3.2;
+          other.spinTimer = Math.max(other.spinTimer, 0.55);
+          var lostSq = this.dropBiscuits(other, 3);
+          if (other.isHuman) {
+            other.bannerText = lostSq > 0 ? ('SQUIRREL! -' + lostSq + ' BISCUITS!') : 'SQUIRREL!!';
+            other.bannerColor = '#ff5e5e';
+            other.bannerTimer = 1.6;
+            audio.sfxSquirrel();
+          }
+        }
+      }
+      k.item = null;
+      k.itemCharges = 0;
+    }
+  };
+
+  RaceSession.prototype.dropBiscuits = function (k, maxLoss) {
+    var lost = Math.min(maxLoss || 3, k.coins);
+    if (lost <= 0) return 0;
+    k.coins -= lost;
+    // Visually pop lost golden biscuits out into the air!
+    for (var b = 0; b < lost; b++) {
+      var ang = Math.random() * Math.PI * 2;
+      var spd = 28 + Math.random() * 34;
+      this.spawnParticle(
+        k.x, k.y, k.z + 6,
+        Math.cos(ang) * spd, Math.sin(ang) * spd, 85 + Math.random() * 35,
+        10, '#ffd54f', 1.05, 'coin', 240
+      );
+    }
+    if (k.isHuman) window.MaxiCart.Audio.sfxLoseBiscuits();
+    return lost;
+  };
+
+  RaceSession.prototype.triggerSpinout = function (k) {
+    if (k.starTimer > 0 || k.spinTimer > 0) return;
+    k.spinTimer = 0.85;
+    k.driftDir = 0;
+    k.driftCharge = 0;
+    var lost = this.dropBiscuits(k, 3);
+    if (k.isHuman) {
+      window.MaxiCart.Audio.sfxSpinout();
+      if (lost > 0) {
+        k.bannerText = '-' + lost + (lost === 1 ? ' BISCUIT!' : ' BISCUITS!');
+        k.bannerColor = '#ff5e5e';
+        k.bannerTimer = 1.4;
+      }
+    }
+  };
+
+  RaceSession.prototype.resolveKartCollisions = function () {
+    var karts = this.karts;
+    for (var i = 0; i < karts.length; i++) {
+      for (var j = i + 1; j < karts.length; j++) {
+        var a = karts[i];
+        var b = karts[j];
+        var dx = b.x - a.x;
+        var dy = b.y - a.y;
+        var d = Math.hypot(dx, dy);
+        var minDist = 14.5;
+        if (d > 0.01 && d < minDist) {
+          var overlap = (minDist - d) * 0.52;
+          var nx = dx / d;
+          var ny = dy / d;
+          var totalW = a.weight + b.weight;
+          a.x -= nx * overlap * (b.weight / totalW) * 2;
+          a.y -= ny * overlap * (b.weight / totalW) * 2;
+          b.x += nx * overlap * (a.weight / totalW) * 2;
+          b.y += ny * overlap * (a.weight / totalW) * 2;
+          if (a.starTimer > 0 && b.starTimer <= 0) this.triggerSpinout(b);
+          if (b.starTimer > 0 && a.starTimer <= 0) this.triggerSpinout(a);
+        }
+      }
+    }
+  };
+
+  RaceSession.prototype.updateHazards = function (dt) {
+    var TERRAIN = window.MaxiCart.TERRAIN;
+    for (var i = this.hazards.length - 1; i >= 0; i--) {
+      var hz = this.hazards[i];
+      hz.life -= dt;
+      if (hz.life <= 0) { this.hazards.splice(i, 1); continue; }
+
+      if (hz.homing) {
+        var bestTarget = null;
+        var bestDist = 420;
+        for (var ti = 0; ti < this.karts.length; ti++) {
+          var cand = this.karts[ti];
+          if (cand === hz.owner || cand.finished) continue;
+          var td = Math.hypot(cand.x - hz.x, cand.y - hz.y);
+          if (td < bestDist) { bestDist = td; bestTarget = cand; }
+        }
+        if (bestTarget) {
+          var curA = Math.atan2(hz.vy, hz.vx);
+          var wantA = Math.atan2(bestTarget.y - hz.y, bestTarget.x - hz.x);
+          var newA = curA + normAngle(wantA - curA) * Math.min(1, dt * 6.5);
+          hz.vx = Math.cos(newA) * hz.speed;
+          hz.vy = Math.sin(newA) * hz.speed;
+        }
+      }
+
+      if (hz.vx !== 0 || hz.vy !== 0) {
+        var nx = hz.x + hz.vx * dt;
+        var ny = hz.y + hz.vy * dt;
+        var t = this.track.getTerrain(nx, ny);
+        if (t === TERRAIN.WALL) {
+          if (hz.bounces > 0) {
+            hz.bounces--;
+            hz.vx = -hz.vx;
+            hz.vy = -hz.vy;
+          } else {
+            this.hazards.splice(i, 1);
+            continue;
+          }
+        } else {
+          hz.x = nx;
+          hz.y = ny;
+        }
+      }
+
+      var hit = false;
+      for (var ki = 0; ki < this.karts.length; ki++) {
+        var k = this.karts[ki];
+        if (k === hz.owner && hz.life > (hz.type === 'yarn' ? 34.4 : 6.2)) continue;
+        if (k.z > 8) continue;
+        if (Math.hypot(k.x - hz.x, k.y - hz.y) < 13) {
+          if (k.starTimer <= 0) this.triggerSpinout(k);
+          hit = true;
+          break;
+        }
+      }
+      if (hit) this.hazards.splice(i, 1);
+    }
+  };
+
+  RaceSession.prototype.updateKartProgress = function (k, dt) {
+    var wps = this.track.waypoints;
+    var n = wps.length;
+    var bestIdx = k.wpIdx;
+    var bestD2 = Infinity;
+    for (var offset = -20; offset <= 24; offset++) {
+      var idx = (k.wpIdx + offset + n) % n;
+      var dx = wps[idx].x - k.x;
+      var dy = wps[idx].y - k.y;
+      var d2 = dx * dx + dy * dy;
+      if (d2 < bestD2) { bestD2 = d2; bestIdx = idx; }
+    }
+    var prevS = wps[k.wpIdx].s;
+    var newS = wps[bestIdx].s;
+    k.wpIdx = bestIdx;
+
+    var sec = Math.min(3, Math.floor(newS * 4));
+    if (sec === 1) k.sectorMask |= 1;
+    if (sec === 2 && (k.sectorMask & 1)) k.sectorMask |= 2;
+    if (sec === 3 && (k.sectorMask & 2)) k.sectorMask |= 4;
+
+    var wp = wps[bestIdx];
+    var dotFwd = Math.cos(k.angle) * wp.tx + Math.sin(k.angle) * wp.ty;
+    if (dotFwd < -0.45 && k.speed > 20) k.wrongWayTimer += dt;
+    else k.wrongWayTimer = Math.max(0, k.wrongWayTimer - dt * 2);
+
+    if (prevS > 0.80 && newS < 0.20 && (k.sectorMask & 7) === 7 && !k.finished) {
+      var lapTime = this.elapsedMs - k.lapStartMs;
+      if (lapTime < k.bestLapMs) k.bestLapMs = lapTime;
+      k.lapStartMs = this.elapsedMs;
+      k.sectorMask = 0;
+      k.lap++;
+
+      if (k.lap > this.totalLaps) {
+        k.finished = true;
+        k.finishTimeMs = this.elapsedMs;
+        if (k.isHuman) {
+          k.bannerText = 'FINISH!';
+          k.bannerColor = '#4ade80';
+          k.bannerTimer = 2.5;
+          window.MaxiCart.Audio.sfxLap(true);
+        }
+      } else if (k.isHuman) {
+        var isFinal = k.lap === this.totalLaps;
+        k.bannerText = isFinal ? 'FINAL LAP!' : ('LAP ' + k.lap + '/' + this.totalLaps);
+        k.bannerColor = '#ffd54f';
+        k.bannerTimer = 1.8;
+        window.MaxiCart.Audio.sfxLap(isFinal);
+        if (isFinal && !this.finalLapMusicTriggered) {
+          this.finalLapMusicTriggered = true;
+          window.MaxiCart.Audio.startMusic(this.track.def.musicTheme, true);
+        }
+      }
+    }
+
+    var adjS = (k.lap === 1 && k.sectorMask === 0 && newS > 0.8) ? (newS - 1) : newS;
+    k.progress = (k.lap - 1) + adjS;
+  };
+
+  RaceSession.prototype.updateRankings = function () {
+    var sorted = this.karts.slice().sort(function (a, b) {
+      if (a.finished && b.finished) return a.finishTimeMs - b.finishTimeMs;
+      if (a.finished) return -1;
+      if (b.finished) return 1;
+      return b.progress - a.progress;
+    });
+    for (var i = 0; i < sorted.length; i++) sorted[i].rank = i + 1;
+  };
+
+  RaceSession.prototype.buildResults = function () {
+    var sorted = this.karts.slice().sort(function (a, b) { return a.rank - b.rank; });
+    var rows = sorted.map(function (k, idx) {
+      return {
+        pos: idx + 1,
+        charId: k.charId,
+        name: k.charDef.name,
+        isHuman: k.isHuman,
+        playerIdx: k.playerIdx,
+        timeMs: k.finishTimeMs || this.elapsedMs,
+        bestLapMs: isFinite(k.bestLapMs) ? k.bestLapMs : (k.finishTimeMs || this.elapsedMs),
+        points: GP_POINTS[idx] || 1
+      };
+    }, this);
+    return { mode: this.mode, trackId: this.track.id, cc: this.cc, rows: rows, ghostRecord: this.ghostRecord };
+  };
+
+  RaceSession.prototype.render = function (renderer, showMinimap) {
+    var is2P = this.mode === '2p' && this.humanKarts.length >= 2;
+    var camBack = 60;
+
+    if (!is2P) {
+      var k1 = this.humanKarts[0];
+      var ang1 = k1.rearView ? (k1.camAngle + Math.PI) : k1.camAngle;
+      renderer.renderViewport({
+        track: this.track,
+        vy: 0,
+        vh: 360,
+        horizonY: 132,
+        focal: 318,
+        camX: k1.x - Math.cos(ang1) * camBack,
+        camY: k1.y - Math.sin(ang1) * camBack,
+        camZ: 36 + k1.z * 0.45,
+        camAngle: ang1,
+        timeSec: this.timeSec,
+        karts: this.karts,
+        itemBoxes: this.itemBoxes,
+        coins: this.coins,
+        hazards: this.hazards,
+        particles: this.particles,
+        movers: this.movers,
+        ghost: this.ghostState,
+        hudKart: k1,
+        race: this,
+        showMinimap: showMinimap
+      });
+    } else {
+      for (var p = 0; p < 2; p++) {
+        var kp = this.humanKarts[p];
+        var ang = kp.rearView ? (kp.camAngle + Math.PI) : kp.camAngle;
+        renderer.renderViewport({
+          track: this.track,
+          vy: p === 0 ? 0 : 181,
+          vh: 179,
+          horizonY: 62,
+          focal: 224,
+          camX: kp.x - Math.cos(ang) * camBack,
+          camY: kp.y - Math.sin(ang) * camBack,
+          camZ: 27 + kp.z * 0.45,
+          camAngle: ang,
+          timeSec: this.timeSec,
+          karts: this.karts,
+          itemBoxes: this.itemBoxes,
+          coins: this.coins,
+          hazards: this.hazards,
+          particles: this.particles,
+          movers: this.movers,
+          ghost: null,
+          hudKart: kp,
+          race: this,
+          showMinimap: showMinimap
+        });
+      }
+      renderer.renderSplitDivider();
+    }
+  };
+
+  window.MaxiCart.RaceSession = RaceSession;
+  window.MaxiCart.GP_POINTS = GP_POINTS;
+})();

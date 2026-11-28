@@ -1,0 +1,1130 @@
+/* Maxi Cart 2 — High-Detail 48x48 Portraits, 56x56 8-Angle Karts, 32x32 Items & 48x60 Track Props/Barriers */
+(function () {
+  window.MaxiCart = window.MaxiCart || {};
+
+  var CHARACTERS = [
+    {
+      id: 'maxi', name: 'Maxi', weightClass: 'Balanced', species: 'dog', number: '01',
+      voice: { type: 'bark', pitch: 310, pitchEnd: 210, dur: 0.14 },
+      kartColor: '#f5c518', kartTrim: '#b37d00', accentColor: '#fff08a', collarColor: '#e6be12',
+      coat: '#f5f0e1', coatShade: '#d8ceb4', coatHi: '#ffffff', earColor: '#d8b17e', earShade: '#b38956',
+      stats: { speed: 4, accel: 3, handling: 4, weight: 3 }
+    },
+    {
+      id: 'tito', name: 'Tito', weightClass: 'Balanced', species: 'dog', number: '02',
+      voice: { type: 'bark', pitch: 270, pitchEnd: 185, dur: 0.16 },
+      kartColor: '#2979ff', kartTrim: '#144499', accentColor: '#82c0ff', collarColor: '#2567d4',
+      coat: '#f5f1e4', coatShade: '#d6ccb4', coatHi: '#ffffff', earColor: '#d9b280', earShade: '#b58a57',
+      stats: { speed: 4, accel: 3, handling: 3, weight: 4 }
+    },
+    {
+      id: 'lexi', name: 'Lexi', weightClass: 'Balanced', species: 'dog', number: '03',
+      voice: { type: 'bark', pitch: 340, pitchEnd: 240, dur: 0.14 },
+      kartColor: '#9146e0', kartTrim: '#541e91', accentColor: '#d8adff', collarColor: '#7b2cbf',
+      coat: '#d89b44', coatShade: '#b07424', coatHi: '#f2c87d', earColor: '#bf802d', earShade: '#965d18',
+      stats: { speed: 3, accel: 4, handling: 4, weight: 3 }
+    },
+    {
+      id: 'ditto', name: 'Ditto', weightClass: 'Balanced', species: 'dog', number: '04',
+      voice: { type: 'bark', pitch: 295, pitchEnd: 205, dur: 0.15 },
+      kartColor: '#f06622', kartTrim: '#a63908', accentColor: '#ffaa70', collarColor: '#20242b',
+      coat: '#f6f5f0', coatShade: '#d4d0c5', coatHi: '#ffffff', earColor: '#a65822', earShade: '#783b12',
+      stats: { speed: 3, accel: 4, handling: 3, weight: 4 }
+    },
+    {
+      id: 'bruno', name: 'Bruno', weightClass: 'Light', species: 'dog', number: '05',
+      voice: { type: 'yap', pitch: 540, pitchEnd: 390, dur: 0.11 },
+      kartColor: '#1fc495', kartTrim: '#0e7356', accentColor: '#86f7d6', collarColor: '#727b87',
+      coat: '#e8cfa4', coatShade: '#c29c65', coatHi: '#faebd0', earColor: '#d1ad79', earShade: '#a88451',
+      stats: { speed: 3, accel: 5, handling: 5, weight: 1 }
+    },
+    {
+      id: 'frank', name: 'Frank', weightClass: 'Light', species: 'dog', number: '00',
+      voice: { type: 'snort', pitch: 420, pitchEnd: 290, dur: 0.13 },
+      kartColor: '#1f3b70', kartTrim: '#d62839', accentColor: '#f5d056', collarColor: '#f2c94c',
+      coat: '#e3d2b6', coatShade: '#bfa884', coatHi: '#f5ead6', earColor: '#222228', earShade: '#141418',
+      stats: { speed: 3, accel: 5, handling: 4, weight: 2 }
+    },
+    {
+      id: 'charlie', name: 'Charlie', weightClass: 'Heavy', species: 'dog', number: '07',
+      voice: { type: 'woof', pitch: 210, pitchEnd: 135, dur: 0.18 },
+      kartColor: '#2d8a52', kartTrim: '#175230', accentColor: '#86e8a8', collarColor: '#a8332a',
+      coat: '#cf8b3c', coatShade: '#26211d', coatHi: '#e6aa5e', earColor: '#241f1c', earShade: '#141110',
+      stats: { speed: 5, accel: 2, handling: 3, weight: 5 }
+    },
+    {
+      id: 'winston', name: 'Winston', weightClass: 'Heavy', species: 'dog', number: '08',
+      voice: { type: 'woof', pitch: 165, pitchEnd: 105, dur: 0.21 },
+      kartColor: '#b8642d', kartTrim: '#693412', accentColor: '#f2ca74', collarColor: '#363b47',
+      coat: '#8d96a3', coatShade: '#606875', coatHi: '#aeb7c4', earColor: '#565e6b', earShade: '#3d4450',
+      stats: { speed: 5, accel: 2, handling: 2, weight: 5 }
+    },
+    {
+      id: 'lucy', name: 'Lucy', weightClass: 'Balanced', species: 'dog', number: '09',
+      voice: { type: 'bark', pitch: 380, pitchEnd: 270, dur: 0.13 },
+      kartColor: '#e63946', kartTrim: '#911923', accentColor: '#ffffff', collarColor: '#e63946',
+      coat: '#26282e', coatShade: '#17191f', coatHi: '#454957', earColor: '#1d1f26', earShade: '#121318',
+      stats: { speed: 3, accel: 4, handling: 4, weight: 3 }
+    },
+    {
+      id: 'bella', name: 'Bella', weightClass: 'Light', species: 'cat', number: '10',
+      voice: { type: 'meow', pitch: 620, pitchEnd: 480, dur: 0.22 },
+      kartColor: '#4c1d7a', kartTrim: '#b8f230', accentColor: '#dff576', collarColor: '#b8f230',
+      coat: '#1a1b22', coatShade: '#0f1016', coatHi: '#383c4d', earColor: '#16171f', earShade: '#0d0e14',
+      stats: { speed: 3, accel: 5, handling: 5, weight: 1 }
+    }
+  ];
+
+  function makeCanvas(w, h) {
+    var c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    var ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    return { canvas: c, ctx: ctx };
+  }
+
+  function px(ctx, x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(w), Math.floor(h));
+  }
+
+  function dot(ctx, x, y, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.floor(x), Math.floor(y), 1, 1);
+  }
+
+  // Helper: Draw shaded rounded pixel block with crisp 1px dark outline
+  function boxOut(ctx, x, y, w, h, fill, outline) {
+    px(ctx, x + 1, y, w - 2, h, outline || '#10131e');
+    px(ctx, x, y + 1, w, h - 2, outline || '#10131e');
+    px(ctx, x + 1, y + 1, w - 2, h - 2, fill);
+  }
+
+  // --- 48x48 HIGH-DETAIL EXPRESSIVE PET PORTRAITS ---
+  function drawPetPortrait(c) {
+    var g = makeCanvas(48, 48);
+    var ctx = g.ctx;
+
+    // Rich framed arcade portrait backdrop
+    px(ctx, 0, 0, 48, 48, '#0c1020');
+    px(ctx, 1, 1, 46, 46, c.kartTrim);
+    px(ctx, 3, 3, 42, 42, '#18213d');
+    // Subtle diagonal racing stripe accent in background
+    px(ctx, 3, 3, 42, 8, '#202d54');
+    px(ctx, 3, 42, 42, 3, c.kartColor);
+    px(ctx, 3, 3, 9, 3, c.kartColor);
+    px(ctx, 36, 3, 9, 3, c.kartColor);
+
+    // Shoulders & neck with outline
+    boxOut(ctx, 12, 34, 24, 11, c.coatShade, '#10131e');
+    px(ctx, 14, 35, 20, 9, c.coat);
+    px(ctx, 16, 36, 16, 5, c.coatHi);
+
+    if (c.id === 'maxi' || c.id === 'tito') {
+      // Creamy white Husky/Pyrenees brothers
+      // Floppy tan ears with shading & outline
+      boxOut(ctx, 5, 11, 9, 14, c.earShade, '#16141a');
+      px(ctx, 7, 12, 6, 11, c.earColor);
+      px(ctx, 8, 13, 4, 6, '#e6c597');
+      boxOut(ctx, 34, 11, 9, 14, c.earShade, '#16141a');
+      px(ctx, 35, 12, 6, 11, c.earColor);
+      px(ctx, 36, 13, 4, 6, '#e6c597');
+
+      // Sculpted head with fluffy cheeks
+      boxOut(ctx, 11, 9, 26, 25, c.coatShade, '#141620');
+      px(ctx, 13, 10, 22, 22, c.coat);
+      px(ctx, 15, 11, 18, 9, c.coatHi);
+      // Cheek fluff
+      px(ctx, 10, 19, 3, 9, c.coat);
+      px(ctx, 35, 19, 3, 9, c.coat);
+      // Snout / Muzzle
+      px(ctx, 16, 22, 16, 10, '#ebe3ce');
+      px(ctx, 17, 23, 14, 8, '#faf7ed');
+      px(ctx, 19, 22, 10, 2, '#ffffff');
+
+      // Eyes!
+      if (c.id === 'maxi') {
+        // Maxi's happy relaxed slightly-squinted eyes!
+        // Right eye (viewer's LEFT): bright ice blue with warm brow & smiling lower cheek!
+        px(ctx, 14, 17, 7, 1, '#c9bfa6'); // soft relaxed brow
+        px(ctx, 15, 18, 5, 3, '#171c26');
+        px(ctx, 16, 19, 3, 2, '#4fd6ff');
+        dot(ctx, 16, 19, '#ffffff');
+        dot(ctx, 17, 19, '#0d1a26');
+        px(ctx, 15, 21, 5, 1, '#f5f0e1'); // smiling lower cheek push-up!
+        // Left eye (viewer's RIGHT): warm dark brown with matching happy squint!
+        px(ctx, 27, 17, 7, 1, '#c9bfa6');
+        px(ctx, 28, 18, 5, 3, '#1c140e');
+        px(ctx, 29, 19, 3, 2, '#7d4720');
+        dot(ctx, 29, 19, '#ffffff');
+        dot(ctx, 30, 19, '#1a0d05');
+        px(ctx, 28, 21, 5, 1, '#f5f0e1');
+      } else {
+        // Tito: warm amber-brown eyes
+        px(ctx, 15, 17, 5, 5, '#26150a');
+        px(ctx, 16, 18, 3, 3, '#a66428');
+        dot(ctx, 16, 18, '#ffffff');
+        px(ctx, 28, 17, 5, 5, '#26150a');
+        px(ctx, 29, 18, 3, 3, '#a66428');
+        dot(ctx, 29, 18, '#ffffff');
+      }
+
+      // Rosy-brown nose with shine
+      boxOut(ctx, 20, 23, 8, 5, '#593737', '#261616');
+      px(ctx, 22, 24, 4, 2, '#855858');
+      dot(ctx, 22, 24, '#b88888');
+
+      // Mouth
+      if (c.id === 'tito') {
+        px(ctx, 18, 29, 12, 3, '#291717');
+        px(ctx, 19, 29, 10, 1, '#ffffff');
+        px(ctx, 22, 31, 4, 2, '#ff7b96');
+      } else {
+        // Maxi's happy open panting doggy smile!
+        dot(ctx, 17, 28, '#4f3232'); // upturned left smile corner
+        dot(ctx, 30, 28, '#4f3232'); // upturned right smile corner
+        px(ctx, 18, 29, 12, 3, '#331c1c'); // open happy mouth
+        px(ctx, 19, 29, 10, 1, '#ffffff'); // little upper teeth peek
+        px(ctx, 21, 30, 6, 3, '#ff6e91');  // happy pink tongue!
+        px(ctx, 22, 31, 4, 1, '#ff9eb5');  // tongue highlight
+      }
+
+      // Collar + shiny tag
+      boxOut(ctx, 13, 34, 22, 5, c.collarColor, '#141620');
+      px(ctx, 15, 35, 18, 2, c.accentColor);
+      px(ctx, 22, 38, 4, 4, '#d8e0eb');
+      dot(ctx, 23, 39, '#ffffff');
+    } else if (c.id === 'lexi') {
+      // Golden Retriever with wavy golden ears & purple collar
+      boxOut(ctx, 5, 12, 9, 19, c.earShade, '#241608');
+      px(ctx, 7, 13, 6, 16, c.earColor);
+      px(ctx, 8, 15, 3, 12, c.coat);
+      boxOut(ctx, 34, 12, 9, 19, c.earShade, '#241608');
+      px(ctx, 35, 13, 6, 16, c.earColor);
+      px(ctx, 37, 15, 3, 12, c.coat);
+
+      boxOut(ctx, 11, 8, 26, 26, c.coatShade, '#241608');
+      px(ctx, 13, 9, 22, 24, c.coat);
+      px(ctx, 16, 10, 16, 8, c.coatHi);
+      // Cream chest feathering
+      px(ctx, 17, 38, 14, 6, '#f5dca8');
+      px(ctx, 19, 39, 10, 4, '#fff0cc');
+      // Muzzle
+      px(ctx, 16, 22, 16, 11, '#e8b360');
+      px(ctx, 18, 23, 12, 8, '#f5cf86');
+      // Warm soulful eyes
+      px(ctx, 15, 17, 5, 5, '#1c120a');
+      px(ctx, 16, 18, 3, 3, '#4a2b14');
+      dot(ctx, 16, 18, '#ffffff');
+      px(ctx, 28, 17, 5, 5, '#1c120a');
+      px(ctx, 29, 18, 3, 3, '#4a2b14');
+      dot(ctx, 29, 18, '#ffffff');
+      // Nose & friendly smile
+      boxOut(ctx, 20, 23, 8, 5, '#2b201c', '#120d0b');
+      px(ctx, 22, 24, 3, 2, '#59453e');
+      px(ctx, 19, 29, 10, 2, '#3b241c');
+      px(ctx, 22, 30, 4, 2, '#ff7d99');
+      // Royal purple collar with gold tag
+      boxOut(ctx, 13, 34, 22, 5, '#8b35db', '#1e0b36');
+      px(ctx, 15, 35, 18, 2, '#c88aff');
+      px(ctx, 22, 38, 4, 4, '#ffd54f');
+    } else if (c.id === 'ditto') {
+      // White & Chestnut patched hound with crisp white blaze
+      boxOut(ctx, 5, 12, 9, 16, c.earShade, '#1a0e06');
+      px(ctx, 7, 13, 6, 13, c.earColor);
+      boxOut(ctx, 34, 12, 9, 16, c.earShade, '#1a0e06');
+      px(ctx, 35, 13, 6, 13, c.earColor);
+
+      boxOut(ctx, 11, 9, 26, 25, c.coatShade, '#141620');
+      px(ctx, 13, 10, 22, 23, c.coat);
+      // Symmetrical chestnut eye patches
+      px(ctx, 12, 11, 9, 13, '#a65822');
+      px(ctx, 13, 12, 7, 11, '#bf6b2e');
+      px(ctx, 27, 11, 9, 13, '#a65822');
+      px(ctx, 28, 12, 7, 11, '#bf6b2e');
+      // Crisp white forehead blaze
+      px(ctx, 21, 10, 6, 16, '#ffffff');
+      // Broad white muzzle
+      px(ctx, 15, 22, 18, 11, '#ffffff');
+      // Pink smudge above black nose
+      px(ctx, 20, 22, 8, 2, '#f2b6c0');
+      boxOut(ctx, 20, 24, 8, 5, '#1a1c24', '#0b0c10');
+      px(ctx, 22, 25, 3, 2, '#474c5e');
+      // Expressive dark eyes
+      px(ctx, 16, 16, 5, 5, '#17110d');
+      dot(ctx, 16, 16, '#ffffff');
+      px(ctx, 27, 16, 5, 5, '#17110d');
+      dot(ctx, 27, 16, '#ffffff');
+      px(ctx, 19, 30, 10, 1, '#2b2326');
+      // Black collar + silver ring
+      boxOut(ctx, 13, 34, 22, 5, '#1e212b', '#0a0b0f');
+      px(ctx, 15, 35, 18, 1, '#474d61');
+      px(ctx, 22, 38, 4, 4, '#c8d0e0');
+    } else if (c.id === 'bruno') {
+      // Fluffy blonde terrier with grey plaid bandana & pink tongue
+      boxOut(ctx, 6, 9, 36, 24, c.coatShade, '#2b1e10');
+      px(ctx, 8, 8, 32, 24, c.coat);
+      px(ctx, 11, 7, 26, 14, c.coatHi);
+      // Shaggy cheek & ear tufts
+      px(ctx, 5, 14, 4, 14, c.earColor);
+      px(ctx, 39, 14, 4, 14, c.earColor);
+      px(ctx, 10, 30, 28, 4, c.coatShade);
+      // Shaggy muzzle fluff
+      px(ctx, 16, 20, 16, 10, '#dbb884');
+      px(ctx, 18, 21, 12, 8, '#f2dcba');
+      // Bright dark button eyes peeking out
+      px(ctx, 14, 16, 5, 5, '#121216');
+      dot(ctx, 15, 16, '#ffffff');
+      px(ctx, 29, 16, 5, 5, '#121216');
+      dot(ctx, 30, 16, '#ffffff');
+      // Cute button nose
+      boxOut(ctx, 20, 22, 8, 4, '#18181e', '#09090d');
+      px(ctx, 22, 23, 3, 1, '#474754');
+      // Pink tongue sticking out!
+      px(ctx, 19, 27, 10, 3, '#3b1822');
+      boxOut(ctx, 20, 27, 8, 6, '#ff698e', '#7a1c36');
+      px(ctx, 22, 28, 4, 3, '#ff9eb5');
+      // Grey plaid bandana
+      boxOut(ctx, 12, 34, 24, 7, '#6d7582', '#262a33');
+      px(ctx, 16, 40, 16, 4, '#6d7582');
+      px(ctx, 20, 43, 8, 2, '#555c69');
+      px(ctx, 14, 36, 20, 1, '#a7b0bf');
+      px(ctx, 14, 39, 20, 1, '#49505c');
+      px(ctx, 18, 34, 2, 8, '#49505c');
+      px(ctx, 24, 34, 2, 10, '#ffffff');
+      px(ctx, 30, 34, 2, 7, '#49505c');
+    } else if (c.id === 'frank') {
+      // Classic Fawn Pug in #00 jersey & shiny gold chain!
+      boxOut(ctx, 7, 11, 8, 12, '#1a1a20', '#09090c');
+      px(ctx, 9, 12, 4, 9, '#32333d');
+      boxOut(ctx, 33, 11, 8, 12, '#1a1a20', '#09090c');
+      px(ctx, 35, 12, 4, 9, '#32333d');
+
+      boxOut(ctx, 11, 9, 26, 24, c.coatShade, '#241c12');
+      px(ctx, 13, 10, 22, 22, c.coat);
+      px(ctx, 16, 11, 16, 6, c.coatHi);
+      // Iconic pug forehead wrinkles
+      px(ctx, 18, 13, 12, 1, '#9e8868');
+      px(ctx, 16, 15, 16, 2, '#8c7658');
+      // Dark velvety pug muzzle mask
+      boxOut(ctx, 16, 21, 16, 11, '#23232b', '#0f0f14');
+      px(ctx, 18, 22, 12, 8, '#343542');
+      px(ctx, 21, 22, 6, 4, '#141418');
+      // Huge glossy pug eyes
+      px(ctx, 13, 17, 6, 6, '#121218');
+      px(ctx, 14, 18, 4, 4, '#24222e');
+      px(ctx, 14, 18, 2, 2, '#ffffff');
+      px(ctx, 29, 17, 6, 6, '#121218');
+      px(ctx, 30, 18, 4, 4, '#24222e');
+      px(ctx, 30, 18, 2, 2, '#ffffff');
+      // #00 Football Jersey + Gold Chain!
+      boxOut(ctx, 10, 34, 28, 11, '#1a2f59', '#0a1429');
+      px(ctx, 12, 35, 24, 9, '#244178');
+      px(ctx, 11, 34, 26, 2, '#d62839'); // crimson collar trim
+      // Gold chain links
+      px(ctx, 14, 35, 20, 3, '#f2c94c');
+      px(ctx, 16, 35, 3, 2, '#fff4b8');
+      px(ctx, 23, 36, 3, 2, '#fff4b8');
+      px(ctx, 29, 35, 3, 2, '#fff4b8');
+      // Crisp white "00" on jersey
+      px(ctx, 17, 39, 5, 5, '#ffffff');
+      px(ctx, 19, 40, 1, 3, '#244178');
+      px(ctx, 26, 39, 5, 5, '#ffffff');
+      px(ctx, 28, 40, 1, 3, '#244178');
+    } else if (c.id === 'charlie') {
+      // German Shepherd: tall pointed ears, black saddle & mask
+      boxOut(ctx, 8, 3, 9, 14, '#231e1b', '#0d0b0a');
+      px(ctx, 10, 5, 5, 11, '#3b312b');
+      px(ctx, 11, 8, 3, 7, '#cf8b3c');
+      boxOut(ctx, 31, 3, 9, 14, '#231e1b', '#0d0b0a');
+      px(ctx, 33, 5, 5, 11, '#3b312b');
+      px(ctx, 34, 8, 3, 7, '#cf8b3c');
+
+      boxOut(ctx, 11, 11, 26, 23, '#a86b24', '#1a120a');
+      px(ctx, 13, 12, 22, 21, c.coat);
+      // Black forehead cap
+      px(ctx, 14, 11, 20, 6, '#231e1b');
+      px(ctx, 19, 16, 10, 4, '#231e1b');
+      // Dark muzzle mask
+      boxOut(ctx, 16, 22, 16, 11, '#29231f', '#120f0d');
+      px(ctx, 18, 23, 12, 8, '#3d342e');
+      // Alert eyes
+      px(ctx, 16, 18, 5, 5, '#17110d');
+      px(ctx, 17, 19, 3, 3, '#6e4018');
+      dot(ctx, 17, 19, '#ffffff');
+      px(ctx, 27, 18, 5, 5, '#17110d');
+      px(ctx, 28, 19, 3, 3, '#6e4018');
+      dot(ctx, 28, 19, '#ffffff');
+      // Nose & smile
+      px(ctx, 20, 23, 8, 4, '#121010');
+      px(ctx, 21, 30, 6, 2, '#ff7b93');
+      // Forest green collar + gold tag
+      boxOut(ctx, 13, 34, 22, 5, '#2d8a52', '#0f361e');
+      px(ctx, 22, 38, 4, 4, '#ffd54f');
+    } else if (c.id === 'winston') {
+      // Noble STEEL-GRAY Great Dane!
+      boxOut(ctx, 8, 4, 8, 14, '#565e6b', '#1b1f26');
+      px(ctx, 10, 6, 4, 10, '#788291');
+      boxOut(ctx, 32, 4, 8, 14, '#565e6b', '#1b1f26');
+      px(ctx, 34, 6, 4, 10, '#788291');
+
+      boxOut(ctx, 11, 10, 26, 24, '#606875', '#1b1f26');
+      px(ctx, 13, 11, 22, 22, '#8d96a3');
+      px(ctx, 16, 12, 16, 8, '#aeb7c4');
+      // Deep square slate-gray Dane muzzle
+      boxOut(ctx, 15, 21, 18, 13, '#58606e', '#1b1f26');
+      px(ctx, 17, 22, 14, 10, '#6f7887');
+      // Gentle soulful dark eyes
+      px(ctx, 16, 16, 5, 5, '#14171f');
+      px(ctx, 17, 17, 3, 3, '#3c4352');
+      dot(ctx, 17, 17, '#ffffff');
+      px(ctx, 27, 16, 5, 5, '#14171f');
+      px(ctx, 28, 17, 3, 3, '#3c4352');
+      dot(ctx, 28, 17, '#ffffff');
+      // Noble charcoal nose
+      boxOut(ctx, 19, 23, 10, 5, '#22252b', '#0e1014');
+      px(ctx, 21, 24, 5, 2, '#434957');
+      px(ctx, 18, 30, 12, 1, '#2b303a');
+      // Dark collar with bright gold buckle
+      boxOut(ctx, 13, 34, 22, 5, '#333845', '#12141a');
+      px(ctx, 21, 34, 6, 5, '#f2ca74');
+      px(ctx, 23, 35, 2, 3, '#333845');
+    } else if (c.id === 'lucy') {
+      // Scruffy black wiry terrier with TWIN RED POLKA-DOT BOWS!
+      boxOut(ctx, 6, 12, 8, 14, '#17191f', '#07080a');
+      boxOut(ctx, 34, 12, 8, 14, '#17191f', '#07080a');
+
+      boxOut(ctx, 10, 10, 28, 24, '#1b1d24', '#07080a');
+      px(ctx, 12, 11, 24, 22, '#282b36');
+      // Wiry fur texture & highlights
+      px(ctx, 9, 18, 3, 9, '#393d4d');
+      px(ctx, 36, 18, 3, 9, '#393d4d');
+      px(ctx, 15, 11, 18, 3, '#434859');
+      // Slightly frosty beard & muzzle
+      px(ctx, 16, 23, 16, 10, '#3a3e4d');
+      px(ctx, 18, 24, 12, 8, '#555b6e');
+      // Sparkling dark eyes
+      px(ctx, 15, 17, 5, 5, '#0a0b0f');
+      dot(ctx, 16, 18, '#ffffff');
+      dot(ctx, 18, 20, '#8ba6d9');
+      px(ctx, 28, 17, 5, 5, '#0a0b0f');
+      dot(ctx, 29, 18, '#ffffff');
+      dot(ctx, 31, 20, '#8ba6d9');
+      // Nose & cute smile
+      px(ctx, 20, 23, 8, 4, '#111217');
+      px(ctx, 21, 29, 6, 2, '#ff7a92');
+      // SIGNATURE TWIN RED POLKA-DOT BOWS!
+      boxOut(ctx, 6, 6, 9, 7, '#e62236', '#4d0810');
+      dot(ctx, 8, 8, '#ffffff');
+      dot(ctx, 12, 10, '#ffffff');
+      px(ctx, 10, 8, 1, 3, '#960c1a');
+      boxOut(ctx, 33, 6, 9, 7, '#e62236', '#4d0810');
+      dot(ctx, 35, 8, '#ffffff');
+      dot(ctx, 39, 10, '#ffffff');
+      px(ctx, 37, 8, 1, 3, '#960c1a');
+      // Red collar
+      boxOut(ctx, 13, 34, 22, 5, '#e63946', '#4d0a10');
+      px(ctx, 22, 38, 4, 4, '#ffd54f');
+    } else if (c.id === 'bella') {
+      // Sleek black short-haired cat with glowing yellow-green eyes & tiny white chest tuft
+      boxOut(ctx, 8, 4, 9, 13, '#14151c', '#07070a');
+      px(ctx, 10, 6, 5, 9, '#2a2d3b');
+      px(ctx, 11, 9, 3, 5, '#7c8194');
+      boxOut(ctx, 31, 4, 9, 13, '#14151c', '#07070a');
+      px(ctx, 33, 6, 5, 9, '#2a2d3b');
+      px(ctx, 34, 9, 3, 5, '#7c8194');
+
+      // Sleek cat head
+      boxOut(ctx, 10, 11, 28, 22, '#14151c', '#07070a');
+      px(ctx, 12, 12, 24, 20, '#20222e');
+      px(ctx, 15, 13, 18, 5, '#34384a'); // glossy coat sheen
+
+      // Luminous yellow-green cat eyes with vertical slit pupils!
+      boxOut(ctx, 14, 17, 7, 6, '#dcf564', '#090a0e');
+      px(ctx, 17, 18, 2, 4, '#090a0e');
+      dot(ctx, 15, 18, '#ffffff');
+      boxOut(ctx, 27, 17, 7, 6, '#dcf564', '#090a0e');
+      px(ctx, 30, 18, 2, 4, '#090a0e');
+      dot(ctx, 28, 18, '#ffffff');
+
+      // Cat nose & cute "w" mouth
+      px(ctx, 22, 24, 4, 3, '#3f4354');
+      px(ctx, 19, 27, 10, 1, '#585d73');
+      // Crisp cat whiskers
+      px(ctx, 4, 22, 7, 1, '#9ca3ba');
+      px(ctx, 4, 25, 7, 1, '#9ca3ba');
+      px(ctx, 37, 22, 7, 1, '#9ca3ba');
+      px(ctx, 37, 25, 7, 1, '#9ca3ba');
+      // Tiny white chest tuft!
+      px(ctx, 21, 36, 6, 7, '#edf0f7');
+      px(ctx, 23, 35, 2, 9, '#ffffff');
+      // Neon lime cat collar
+      boxOut(ctx, 14, 33, 20, 4, '#b8f230', '#2b4006');
+    }
+
+    return g.canvas;
+  }
+
+  // --- 56x56 HIGH-DETAIL 8-ANGLE KART + DRIVER SPRITES ---
+  function drawKartSprite(c, dir, frame) {
+    var g = makeCanvas(56, 56);
+    var ctx = g.ctx;
+    var bob = frame % 2;
+
+    if (dir >= 5) {
+      var mirrored = drawKartSprite(c, 8 - dir, frame);
+      ctx.save();
+      ctx.translate(56, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(mirrored, 0, 0);
+      ctx.restore();
+      return g.canvas;
+    }
+
+    // Soft grounded shadow ellipse
+    px(ctx, 8, 49, 40, 5, 'rgba(0,0,0,0.40)');
+    px(ctx, 13, 47, 30, 7, 'rgba(0,0,0,0.28)');
+
+    var y = bob;
+
+    // --- SCULPTED KART CHASSIS BY ANGLE ---
+    if (dir === 0) {
+      // BACK VIEW — Chunky tires with animated treads, dual chrome pipes, sculpted fairing & spoiler!
+      // Rear axle
+      px(ctx, 12, 41 + y, 32, 3, '#3b4052');
+      // Left & Right wide rubber rear tires
+      boxOut(ctx, 5, 33 + y, 11, 16, '#1f222b', '#0a0b0f');
+      px(ctx, 7, 34 + y, 7, 14, '#2d3240');
+      for (var t0 = 0; t0 < 3; t0++) {
+        px(ctx, 7, 35 + y + t0 * 4 + (frame % 2), 7, 2, '#4a5266');
+      }
+      boxOut(ctx, 40, 33 + y, 11, 16, '#1f222b', '#0a0b0f');
+      px(ctx, 42, 34 + y, 7, 14, '#2d3240');
+      for (var t1 = 0; t1 < 3; t1++) {
+        px(ctx, 42, 35 + y + t1 * 4 + ((frame + 1) % 2), 7, 2, '#4a5266');
+      }
+
+      // Dual Chrome Exhaust Pipes
+      boxOut(ctx, 16, 32 + y, 5, 9, '#9aa5ba', '#1a1e29');
+      px(ctx, 17, 33 + y, 2, 7, '#dce4f2');
+      px(ctx, 17, 37 + y, 3, 3, '#1e222e');
+      boxOut(ctx, 35, 32 + y, 5, 9, '#9aa5ba', '#1a1e29');
+      px(ctx, 36, 33 + y, 2, 7, '#dce4f2');
+      px(ctx, 36, 37 + y, 3, 3, '#1e222e');
+
+      // Main Sculpted Body Shell
+      boxOut(ctx, 13, 30 + y, 30, 15, c.kartTrim, '#10131e');
+      px(ctx, 15, 31 + y, 26, 12, c.kartColor);
+      px(ctx, 17, 31 + y, 22, 4, c.accentColor); // glossy bevel top
+      // Rear spoiler lip
+      boxOut(ctx, 12, 27 + y, 32, 4, c.kartColor, '#10131e');
+      px(ctx, 14, 28 + y, 28, 1, c.accentColor);
+
+      // Racing stripe & license badge
+      px(ctx, 25, 31 + y, 6, 11, c.kartTrim);
+      px(ctx, 26, 32 + y, 4, 9, '#ffffff');
+      // Rear bumper & glowing tail lights
+      boxOut(ctx, 14, 42 + y, 28, 5, '#2a2f3d', '#0e1017');
+      px(ctx, 16, 43 + y, 5, 3, '#ff3344');
+      px(ctx, 17, 43 + y, 2, 1, '#ff99a2');
+      px(ctx, 35, 43 + y, 5, 3, '#ff3344');
+      px(ctx, 36, 43 + y, 2, 1, '#ff99a2');
+    } else if (dir === 1) {
+      // BACK-RIGHT 3/4 VIEW (powersliding / cornering right!)
+      // Front-right tire peeking ahead
+      boxOut(ctx, 41, 29 + y, 8, 10, '#1f222b', '#0a0b0f');
+      // Rear tires
+      boxOut(ctx, 6, 34 + y, 10, 15, '#1f222b', '#0a0b0f');
+      px(ctx, 8, 36 + y + (frame % 2), 6, 10, '#373d4d');
+      boxOut(ctx, 36, 33 + y, 10, 15, '#1f222b', '#0a0b0f');
+      px(ctx, 38, 35 + y + (frame % 2), 6, 10, '#373d4d');
+      // Body
+      boxOut(ctx, 11, 30 + y, 32, 14, c.kartTrim, '#10131e');
+      px(ctx, 13, 31 + y, 28, 11, c.kartColor);
+      px(ctx, 16, 31 + y, 22, 4, c.accentColor);
+      boxOut(ctx, 10, 27 + y, 28, 4, c.kartColor, '#10131e');
+      // Exhaust & tail light
+      boxOut(ctx, 14, 33 + y, 5, 7, '#a6b1c7', '#1a1e29');
+      boxOut(ctx, 12, 41 + y, 26, 4, '#2a2f3d', '#0e1017');
+      px(ctx, 14, 42 + y, 5, 2, '#ff3344');
+    } else if (dir === 2) {
+      // SIDE PROFILE (facing right)
+      boxOut(ctx, 7, 30 + y, 42, 13, c.kartTrim, '#10131e');
+      px(ctx, 9, 31 + y, 38, 10, c.kartColor);
+      px(ctx, 12, 31 + y, 26, 3, c.accentColor);
+      // Aerodynamic nose cone & front bumper
+      boxOut(ctx, 38, 33 + y, 12, 9, c.kartColor, '#10131e');
+      px(ctx, 40, 34 + y, 8, 3, c.accentColor);
+      // Steering wheel column
+      px(ctx, 32, 23 + y, 3, 8, '#262b38');
+      px(ctx, 30, 22 + y, 6, 2, '#14171f');
+      // Rear spoiler
+      boxOut(ctx, 6, 25 + y, 8, 6, c.kartTrim, '#10131e');
+      px(ctx, 7, 26 + y, 6, 2, c.accentColor);
+      // Detailed Rear & Front Wheels with alloy hubcaps!
+      boxOut(ctx, 9, 36 + y, 12, 13, '#1a1d24', '#08090d');
+      px(ctx, 12, 39 + y, 6, 7, '#8d99b0');
+      px(ctx, 14, 41 + y, 2, 3, '#ffffff');
+      boxOut(ctx, 36, 37 + y, 11, 12, '#1a1d24', '#08090d');
+      px(ctx, 39, 40 + y, 5, 6, '#8d99b0');
+      px(ctx, 41, 42 + y, 2, 2, '#ffffff');
+    } else if (dir === 3) {
+      // FRONT-RIGHT 3/4 VIEW
+      boxOut(ctx, 7, 34 + y, 10, 14, '#1f222b', '#0a0b0f');
+      boxOut(ctx, 39, 35 + y, 10, 14, '#1f222b', '#0a0b0f');
+      boxOut(ctx, 11, 30 + y, 34, 14, c.kartTrim, '#10131e');
+      px(ctx, 13, 31 + y, 30, 11, c.kartColor);
+      px(ctx, 19, 33 + y, 20, 7, c.accentColor);
+      // Headlights
+      px(ctx, 15, 36 + y, 5, 3, '#fff7b2');
+      px(ctx, 37, 36 + y, 5, 3, '#fff7b2');
+      boxOut(ctx, 14, 42 + y, 28, 4, '#2a2f3d', '#0e1017');
+    } else {
+      // FRONT VIEW (dir === 4, used on Podium & Rearview!)
+      boxOut(ctx, 6, 35 + y, 10, 14, '#1f222b', '#0a0b0f');
+      px(ctx, 8, 37 + y, 6, 10, '#373d4d');
+      boxOut(ctx, 40, 35 + y, 10, 14, '#1f222b', '#0a0b0f');
+      px(ctx, 42, 37 + y, 6, 10, '#373d4d');
+      boxOut(ctx, 12, 30 + y, 32, 14, c.kartTrim, '#10131e');
+      px(ctx, 14, 31 + y, 28, 11, c.kartColor);
+      // Front hood badge
+      boxOut(ctx, 20, 32 + y, 16, 9, c.accentColor, c.kartTrim);
+      // Headlights & chrome bumper
+      px(ctx, 15, 34 + y, 4, 4, '#fff7b2');
+      px(ctx, 37, 34 + y, 4, 4, '#fff7b2');
+      boxOut(ctx, 13, 42 + y, 30, 4, '#2a2f3d', '#0e1017');
+    }
+
+    // --- HIGH-DETAIL PET DRIVER ---
+    var hx = dir === 1 ? 19 : (dir === 2 ? 17 : (dir === 3 ? 20 : 18));
+    var hy = 8 + y;
+
+    // Driver torso / jersey / collar
+    boxOut(ctx, hx + 2, hy + 16, 16, 9, c.id === 'frank' ? '#1e3a6e' : c.coatShade, '#10131e');
+    if (c.id === 'frank' && (dir === 0 || dir === 1)) {
+      // Frank's iconic #00 football jersey on his back!
+      px(ctx, hx + 3, hy + 17, 14, 1, '#d62839');
+      px(ctx, hx + 4, hy + 19, 5, 5, '#ffffff');
+      px(ctx, hx + 6, hy + 20, 1, 3, '#1e3a6e');
+      px(ctx, hx + 11, hy + 19, 5, 5, '#ffffff');
+      px(ctx, hx + 13, hy + 20, 1, 3, '#1e3a6e');
+    } else {
+      px(ctx, hx + 4, hy + 17, 12, 6, c.coat);
+      px(ctx, hx + 3, hy + 17, 14, 3, c.collarColor);
+    }
+
+    // Tail peeking out behind for back/side angles
+    if (dir <= 2) {
+      var tx = dir === 2 ? hx - 4 : hx + 7;
+      var ty = dir === 2 ? hy + 18 : hy + 20;
+      if (c.id === 'frank') {
+        boxOut(ctx, tx, ty - 2, 6, 6, '#e3d2b6', '#241c12');
+        px(ctx, tx + 2, ty, 2, 2, '#bfa884');
+      } else if (c.id === 'bella') {
+        px(ctx, tx, ty - 4, 3, 8, '#101118');
+        px(ctx, tx + 2, ty - 6, 4, 3, '#222430');
+      } else if (c.id === 'lexi' || c.id === 'maxi' || c.id === 'tito') {
+        boxOut(ctx, tx - 1 + bob, ty - 2, 8, 6, c.coat, '#141620');
+        px(ctx, tx + bob, ty - 1, 5, 3, c.coatHi);
+      }
+    }
+
+    // Driver Head & Ears
+    var headW = c.id === 'bruno' ? 22 : 20;
+    var headH = c.id === 'winston' ? 18 : 17;
+    var hOff = c.id === 'bruno' ? -1 : 0;
+
+    if (c.id === 'charlie' || c.id === 'bella' || c.id === 'winston') {
+      var earH = c.id === 'charlie' ? 9 : 8;
+      boxOut(ctx, hx + 1, hy - earH + 3, 5, earH, c.earColor, '#0e1017');
+      boxOut(ctx, hx + 14, hy - earH + 3, 5, earH, c.earColor, '#0e1017');
+      if (c.id === 'charlie') {
+        px(ctx, hx + 3, hy - 1, 2, 4, '#cf8b3c');
+        px(ctx, hx + 15, hy - 1, 2, 4, '#cf8b3c');
+      }
+    } else {
+      boxOut(ctx, hx - 4, hy + 3, 6, 10, c.earColor, '#141620');
+      boxOut(ctx, hx + headW - 2 + hOff, hy + 3, 6, 10, c.earColor, '#141620');
+    }
+
+    boxOut(ctx, hx + hOff, hy + 1, headW, headH, c.coatShade, '#10131e');
+    px(ctx, hx + 2 + hOff, hy + 2, headW - 4, headH - 2, c.coat);
+    px(ctx, hx + 4 + hOff, hy + 2, headW - 8, 5, c.coatHi);
+
+    // Character-specific head markings visible on track!
+    if (c.id === 'ditto') {
+      px(ctx, hx + 1, hy + 2, 6, 11, '#a65822');
+      px(ctx, hx + 13, hy + 2, 6, 11, '#a65822');
+      px(ctx, hx + 7, hy + 2, 6, 13, '#ffffff');
+    } else if (c.id === 'charlie') {
+      px(ctx, hx + 2, hy + 2, 16, 6, '#231e1b');
+      if (dir === 0) px(ctx, hx + 3, hy + 6, 14, 9, '#2e2722');
+    } else if (c.id === 'lucy') {
+      // Twin bright RED POLKA-DOT EAR BOWS!
+      boxOut(ctx, hx - 2, hy - 2, 7, 5, '#e62236', '#4d0810');
+      dot(ctx, hx, hy, '#ffffff');
+      dot(ctx, hx + 2, hy + 1, '#ffffff');
+      boxOut(ctx, hx + 15, hy - 2, 7, 5, '#e62236', '#4d0810');
+      dot(ctx, hx + 17, hy, '#ffffff');
+      dot(ctx, hx + 19, hy + 1, '#ffffff');
+    } else if (c.id === 'bruno') {
+      px(ctx, hx + 1, hy + 2, 18, 4, '#faebd0');
+      boxOut(ctx, hx + 5, hy + 17, 10, 5, '#6d7582', '#262a33');
+      px(ctx, hx + 9, hy + 18, 2, 3, '#ffffff');
+    } else if (c.id === 'frank') {
+      if (dir >= 2) px(ctx, hx + (dir === 2 ? 12 : 5), hy + 8, 10, 7, '#23232b');
+      px(ctx, hx + 3, hy + 16, 14, 3, '#f2c94c');
+    }
+
+    // Face features for side / 3/4 front / front views
+    if (dir === 2) {
+      boxOut(ctx, hx + 16, hy + 7, 7, 7, c.id === 'frank' ? '#23232b' : c.coat, '#10131e');
+      px(ctx, hx + 20, hy + 8, 3, 3, '#141418');
+      px(ctx, hx + 13, hy + 6, 3, 3, c.id === 'bella' ? '#dcf564' : (c.id === 'maxi' ? '#693c1c' : '#141418'));
+      if (c.id === 'bruno') px(ctx, hx + 19, hy + 14, 3, 3, '#ff698e');
+    } else if (dir === 3 || dir === 4) {
+      var sh = dir === 3 ? 2 : 0;
+      if (c.id === 'maxi') {
+        // Happy squinted blue right eye + brown left eye + open panting smile
+        px(ctx, hx + 3 + sh, hy + 7, 4, 2, '#4fd6ff');
+        dot(ctx, hx + 4 + sh, hy + 7, '#0d1a26');
+        px(ctx, hx + 12 + sh, hy + 7, 4, 2, '#70401c');
+        dot(ctx, hx + 13 + sh, hy + 7, '#1a0d05');
+        px(ctx, hx + 7 + sh, hy + 13, 6, 2, '#331c1c');
+        px(ctx, hx + 8 + sh, hy + 14, 4, 2, '#ff6e91');
+      } else if (c.id === 'bella') {
+        px(ctx, hx + 3 + sh, hy + 6, 5, 4, '#dcf564');
+        px(ctx, hx + 5 + sh, hy + 6, 1, 4, '#090a0e');
+        px(ctx, hx + 11 + sh, hy + 6, 5, 4, '#dcf564');
+        px(ctx, hx + 13 + sh, hy + 6, 1, 4, '#090a0e');
+      } else {
+        px(ctx, hx + 4 + sh, hy + 6, 3, 3, '#141418');
+        dot(ctx, hx + 4 + sh, hy + 6, '#ffffff');
+        px(ctx, hx + 12 + sh, hy + 6, 3, 3, '#141418');
+        dot(ctx, hx + 12 + sh, hy + 6, '#ffffff');
+      }
+      px(ctx, hx + 8 + sh, hy + 10, 4, 3, c.id === 'maxi' || c.id === 'tito' ? '#593737' : '#141418');
+      if (c.id === 'bruno') px(ctx, hx + 8 + sh, hy + 14, 4, 3, '#ff698e');
+      if (c.id === 'bella') px(ctx, hx + 8 + sh, hy + 18, 4, 5, '#ffffff');
+    }
+
+    return g.canvas;
+  }
+
+  // --- 32x32 DETAILED POWER-UP ITEM SPRITES ---
+  function drawItemSprite(type) {
+    var g = makeCanvas(32, 32);
+    var ctx = g.ctx;
+    if (type === 'box') {
+      boxOut(ctx, 2, 2, 28, 28, '#ffb703', '#ffffff');
+      px(ctx, 5, 5, 22, 22, '#fb8500');
+      px(ctx, 6, 6, 20, 20, '#ffd036');
+      px(ctx, 6, 6, 20, 4, '#fff1a8');
+      // Bold "?"
+      px(ctx, 11, 9, 10, 3, '#ffffff');
+      px(ctx, 18, 12, 3, 4, '#ffffff');
+      px(ctx, 14, 15, 5, 3, '#ffffff');
+      px(ctx, 14, 18, 3, 3, '#ffffff');
+      px(ctx, 14, 22, 3, 3, '#ffffff');
+    } else if (type === 'treat' || type === 'triple_treat') {
+      var bone = function (ox, oy) {
+        boxOut(ctx, ox + 3, oy + 5, 16, 6, '#f2c97d', '#5c3c14');
+        boxOut(ctx, ox, oy + 2, 6, 6, '#f2c97d', '#5c3c14');
+        boxOut(ctx, ox, oy + 8, 6, 6, '#f2c97d', '#5c3c14');
+        boxOut(ctx, ox + 16, oy + 2, 6, 6, '#f2c97d', '#5c3c14');
+        boxOut(ctx, ox + 16, oy + 8, 6, 6, '#f2c97d', '#5c3c14');
+        px(ctx, ox + 4, oy + 7, 14, 2, '#fff0c4');
+      };
+      if (type === 'treat') bone(5, 8);
+      else { bone(1, 2); bone(9, 10); bone(3, 17); }
+    } else if (type === 'tennis') {
+      boxOut(ctx, 5, 5, 22, 22, '#9ed91e', '#263d06');
+      px(ctx, 7, 7, 18, 18, '#c7ff33');
+      px(ctx, 9, 8, 10, 5, '#e8ff99');
+      px(ctx, 7, 10, 4, 2, '#ffffff');
+      px(ctx, 10, 12, 2, 8, '#ffffff');
+      px(ctx, 7, 20, 4, 2, '#ffffff');
+      px(ctx, 21, 10, 4, 2, '#ffffff');
+      px(ctx, 20, 12, 2, 8, '#ffffff');
+      px(ctx, 21, 20, 4, 2, '#ffffff');
+    } else if (type === 'squeaky') {
+      boxOut(ctx, 5, 5, 22, 22, '#e62236', '#4a060e');
+      px(ctx, 8, 8, 16, 16, '#ff596e');
+      px(ctx, 15, 6, 2, 20, '#ffe066');
+      px(ctx, 6, 15, 20, 2, '#ffe066');
+      boxOut(ctx, 12, 12, 8, 8, '#ffffff', '#b5172a');
+    } else if (type === 'yarn') {
+      boxOut(ctx, 5, 5, 22, 22, '#d62486', '#4a082d');
+      px(ctx, 7, 7, 18, 18, '#ff66be');
+      px(ctx, 7, 11, 18, 2, '#a81868');
+      px(ctx, 8, 18, 16, 2, '#a81868');
+      px(ctx, 12, 7, 2, 18, '#a81868');
+      px(ctx, 19, 7, 2, 18, '#a81868');
+      px(ctx, 23, 24, 6, 3, '#ff66be');
+    } else if (type === 'star') {
+      boxOut(ctx, 12, 2, 8, 28, '#ffd54f', '#6b4200');
+      boxOut(ctx, 2, 11, 28, 8, '#ffd54f', '#6b4200');
+      px(ctx, 8, 8, 16, 16, '#ffef85');
+      px(ctx, 12, 12, 3, 6, '#141620');
+      px(ctx, 17, 12, 3, 6, '#141620');
+    } else if (type === 'squirrel') {
+      boxOut(ctx, 18, 4, 10, 18, '#a85923', '#3b1c08');
+      px(ctx, 20, 6, 6, 14, '#d17838');
+      boxOut(ctx, 7, 11, 13, 14, '#b86428', '#3b1c08');
+      boxOut(ctx, 6, 6, 11, 10, '#cf7636', '#3b1c08');
+      px(ctx, 9, 9, 2, 2, '#111');
+      boxOut(ctx, 3, 17, 6, 6, '#6e3b17', '#261206');
+    } else if (type === 'coin') {
+      boxOut(ctx, 6, 4, 20, 24, '#e69b00', '#593700');
+      px(ctx, 8, 6, 16, 20, '#ffd54f');
+      px(ctx, 10, 7, 12, 18, '#fff099');
+      // Crisp paw print
+      px(ctx, 13, 15, 6, 6, '#b86e00');
+      px(ctx, 11, 11, 3, 3, '#b86e00');
+      px(ctx, 15, 10, 3, 3, '#b86e00');
+      px(ctx, 19, 11, 3, 3, '#b86e00');
+    }
+    return g.canvas;
+  }
+
+  // --- 48x60 RICH TRACKSIDE PROPS & VISIBLE BARRIER PANELS ---
+  function drawPropSprite(type) {
+    // Visible Barrier Panels (36x28 chunky trackside guardrails!)
+    if (type.indexOf('barrier_') === 0) {
+      var bg = makeCanvas(36, 28);
+      var bctx = bg.ctx;
+      px(bctx, 2, 24, 32, 4, 'rgba(0,0,0,0.35)');
+      if (type === 'barrier_park') {
+        // White & red park guardrail + wooden posts
+        boxOut(bctx, 3, 6, 6, 20, '#c48f5a', '#2b1b0e');
+        boxOut(bctx, 27, 6, 6, 20, '#c48f5a', '#2b1b0e');
+        boxOut(bctx, 1, 9, 34, 9, '#ffffff', '#1a1e29');
+        px(bctx, 4, 10, 7, 7, '#e63946');
+        px(bctx, 18, 10, 7, 7, '#e63946');
+        px(bctx, 2, 10, 32, 2, 'rgba(255,255,255,0.45)');
+      } else if (type === 'barrier_kitchen') {
+        // Brushed steel & oak kitchen safety gate rail
+        boxOut(bctx, 3, 6, 5, 20, '#6e7687', '#1a1e29');
+        boxOut(bctx, 28, 6, 5, 20, '#6e7687', '#1a1e29');
+        boxOut(bctx, 2, 8, 32, 5, '#d49a62', '#3d2410');
+        for (var kb = 9; kb <= 25; kb += 4) px(bctx, kb, 13, 2, 11, '#b8c2d4');
+        boxOut(bctx, 2, 21, 32, 4, '#8d96a8', '#1a1e29');
+      } else if (type === 'barrier_beach') {
+        // Wooden boardwalk posts + thick nautical rope
+        boxOut(bctx, 3, 5, 7, 21, '#9c6838', '#2b190a');
+        px(bctx, 4, 6, 2, 18, '#c78c52');
+        boxOut(bctx, 26, 5, 7, 21, '#9c6838', '#2b190a');
+        px(bctx, 27, 6, 2, 18, '#c78c52');
+        boxOut(bctx, 8, 11, 20, 4, '#f0d28c', '#5e4418');
+        boxOut(bctx, 8, 18, 20, 4, '#f0d28c', '#5e4418');
+      } else if (type === 'barrier_mud') {
+        // Rustic wooden farm rail + stacked tires
+        boxOut(bctx, 2, 6, 6, 20, '#784c28', '#211206');
+        boxOut(bctx, 28, 6, 6, 20, '#784c28', '#211206');
+        boxOut(bctx, 1, 9, 34, 5, '#a86e3b', '#2b1708');
+        boxOut(bctx, 1, 17, 34, 5, '#8f5b2e', '#2b1708');
+        boxOut(bctx, 12, 14, 12, 11, '#262933', '#0b0c10');
+        px(bctx, 15, 17, 6, 5, '#4c5266');
+      } else if (type === 'barrier_snow') {
+        // Blue & white alpine ski safety fence
+        boxOut(bctx, 3, 5, 5, 21, '#38bdf8', '#0c2c4a');
+        boxOut(bctx, 28, 5, 5, 21, '#38bdf8', '#0c2c4a');
+        boxOut(bctx, 2, 8, 32, 12, '#0ea5e9', '#0c2c4a');
+        px(bctx, 4, 10, 7, 8, '#ffffff');
+        px(bctx, 18, 10, 7, 8, '#ffffff');
+        px(bctx, 2, 7, 32, 3, '#eef8ff'); // snow cap!
+      } else if (type === 'barrier_neon') {
+        // Glowing cyan/magenta rooftop guardrail
+        boxOut(bctx, 3, 6, 6, 20, '#2b244d', '#0b091a');
+        boxOut(bctx, 27, 6, 6, 20, '#2b244d', '#0b091a');
+        boxOut(bctx, 1, 9, 34, 5, '#ff2e97', '#3b0622');
+        px(bctx, 3, 10, 30, 2, '#ff9ed0');
+        boxOut(bctx, 1, 17, 34, 4, '#38f2ff', '#073540');
+        px(bctx, 3, 18, 30, 1, '#c4fbff');
+      } else if (type === 'barrier_toy') {
+        // Interlocking colorful plastic toy bricks!
+        boxOut(bctx, 2, 10, 16, 15, '#ff595e', '#4a0d10');
+        boxOut(bctx, 18, 10, 16, 15, '#ffca3a', '#594205');
+        px(bctx, 5, 7, 4, 4, '#ff595e');
+        px(bctx, 11, 7, 4, 4, '#ff595e');
+        px(bctx, 21, 7, 4, 4, '#ffca3a');
+        px(bctx, 27, 7, 4, 4, '#ffca3a');
+      } else {
+        // barrier_rainbow — shimmering gold & prism rail
+        boxOut(bctx, 3, 5, 6, 21, '#ffd54f', '#543500');
+        boxOut(bctx, 27, 5, 6, 21, '#ffd54f', '#543500');
+        boxOut(bctx, 2, 10, 32, 6, '#38bdf8', '#141038');
+        px(bctx, 4, 11, 10, 4, '#ff4d6d');
+        px(bctx, 14, 11, 10, 4, '#ffd54f');
+        px(bctx, 24, 11, 8, 4, '#4ade80');
+      }
+      return bg.canvas;
+    }
+
+    // Full 48x60 Detailed Trackside Scenery Props
+    var g = makeCanvas(48, 60);
+    var ctx = g.ctx;
+
+    if (type === 'start_pylon') {
+      // Checkered Start/Finish Arch Pylon
+      boxOut(ctx, 16, 8, 16, 50, '#dfe6f5', '#121624');
+      for (var sy = 10; sy < 54; sy += 6) {
+        px(ctx, 18, sy, 6, 6, ((sy / 6) & 1) ? '#141620' : '#ffffff');
+        px(ctx, 24, sy, 6, 6, ((sy / 6) & 1) ? '#ffffff' : '#141620');
+      }
+      boxOut(ctx, 10, 2, 28, 10, '#ffd54f', '#4d3000');
+      px(ctx, 14, 5, 20, 4, '#e63946');
+    } else if (type === 'tree_oak') {
+      px(ctx, 14, 54, 20, 5, 'rgba(0,0,0,0.32)');
+      boxOut(ctx, 18, 34, 12, 24, '#6e4326', '#211208');
+      px(ctx, 20, 36, 4, 20, '#8f5b38');
+      boxOut(ctx, 6, 14, 36, 24, '#1f6e33', '#0c2e14');
+      boxOut(ctx, 10, 6, 28, 26, '#2d9447', '#0c2e14');
+      px(ctx, 14, 9, 18, 12, '#4cc466');
+      px(ctx, 17, 10, 10, 6, '#7be08f');
+    } else if (type === 'tree_blossom') {
+      px(ctx, 14, 54, 20, 5, 'rgba(0,0,0,0.32)');
+      boxOut(ctx, 18, 34, 12, 24, '#6b4636', '#211208');
+      boxOut(ctx, 6, 14, 36, 24, '#d95b8e', '#4d142c');
+      boxOut(ctx, 10, 6, 28, 25, '#ff85b3', '#4d142c');
+      px(ctx, 14, 9, 18, 10, '#ffb8d4');
+      px(ctx, 19, 11, 8, 5, '#ffe3ee');
+    } else if (type === 'hydrant') {
+      boxOut(ctx, 14, 50, 20, 8, '#8c1620', '#2b060a');
+      boxOut(ctx, 16, 24, 16, 28, '#d62839', '#3b080e');
+      px(ctx, 19, 26, 5, 23, '#ff5e6c');
+      boxOut(ctx, 10, 30, 6, 8, '#a81c28', '#3b080e');
+      boxOut(ctx, 32, 30, 6, 8, '#a81c28', '#3b080e');
+      boxOut(ctx, 13, 19, 22, 6, '#a81c28', '#3b080e');
+      boxOut(ctx, 17, 12, 14, 8, '#d62839', '#3b080e');
+      boxOut(ctx, 21, 8, 6, 5, '#ff7582', '#3b080e');
+    } else if (type === 'doghouse') {
+      boxOut(ctx, 6, 26, 36, 32, '#c27f42', '#2b190a');
+      px(ctx, 9, 28, 30, 28, '#de9b5b');
+      // Plank seams
+      for (var dy = 34; dy < 54; dy += 7) px(ctx, 8, dy, 32, 1, '#a66932');
+      // Pitched red roof
+      boxOut(ctx, 2, 20, 44, 9, '#b82525', '#3b0a0a');
+      boxOut(ctx, 8, 12, 32, 9, '#d93838', '#3b0a0a');
+      boxOut(ctx, 15, 6, 18, 7, '#f05454', '#3b0a0a');
+      // Doorway + bone plaque
+      boxOut(ctx, 16, 35, 16, 23, '#171212', '#3b2412');
+      px(ctx, 19, 27, 10, 4, '#fff2c4');
+    } else if (type === 'park_bench') {
+      boxOut(ctx, 6, 44, 5, 14, '#2a2e3b', '#0d0e14');
+      boxOut(ctx, 37, 44, 5, 14, '#2a2e3b', '#0d0e14');
+      boxOut(ctx, 4, 28, 40, 8, '#b5743c', '#2b190a');
+      boxOut(ctx, 4, 38, 40, 8, '#cf8c4e', '#2b190a');
+      px(ctx, 6, 30, 36, 2, '#e8ab6f');
+    } else if (type === 'flower_bush') {
+      boxOut(ctx, 6, 34, 36, 24, '#237838', '#0c2e14');
+      px(ctx, 10, 30, 28, 22, '#35a64e');
+      px(ctx, 13, 36, 4, 4, '#ffd54f');
+      px(ctx, 26, 33, 4, 4, '#ff5983');
+      px(ctx, 33, 42, 4, 4, '#ffffff');
+      px(ctx, 18, 46, 4, 4, '#56c2ff');
+    } else if (type === 'stool') {
+      boxOut(ctx, 11, 30, 5, 28, '#555c6e', '#1a1e29');
+      boxOut(ctx, 32, 30, 5, 28, '#555c6e', '#1a1e29');
+      px(ctx, 14, 44, 20, 3, '#7e889e');
+      boxOut(ctx, 6, 21, 36, 10, '#c77f3c', '#3b210b');
+      px(ctx, 9, 22, 30, 4, '#ebaa67');
+    } else if (type === 'pet_bowl') {
+      boxOut(ctx, 6, 40, 36, 18, '#2979ff', '#0d2659');
+      px(ctx, 9, 42, 30, 5, '#6eb0ff');
+      // Kibble mound!
+      boxOut(ctx, 11, 34, 26, 10, '#8c5326', '#2b1708');
+      px(ctx, 15, 36, 4, 3, '#b5723c');
+      px(ctx, 24, 35, 5, 3, '#b5723c');
+      px(ctx, 21, 47, 6, 4, '#ffffff');
+    } else if (type === 'herb_pot') {
+      boxOut(ctx, 12, 36, 24, 22, '#c95e34', '#401a0a');
+      boxOut(ctx, 9, 32, 30, 7, '#e07246', '#401a0a');
+      boxOut(ctx, 12, 12, 24, 22, '#2d9447', '#0c2e14');
+      px(ctx, 16, 15, 14, 12, '#52cc6e');
+    } else if (type === 'roomba') {
+      px(ctx, 4, 52, 40, 6, 'rgba(0,0,0,0.4)');
+      boxOut(ctx, 4, 36, 40, 19, '#1f232e', '#090a0f');
+      px(ctx, 7, 37, 34, 15, '#3d4559');
+      px(ctx, 11, 39, 26, 10, '#5a6580');
+      boxOut(ctx, 20, 41, 8, 7, '#38f26e', '#0d401c');
+      px(ctx, 10, 48, 28, 3, '#1a1e29');
+    } else if (type === 'palm') {
+      boxOut(ctx, 21, 22, 8, 36, '#9c6838', '#2b190a');
+      for (var py = 26; py < 56; py += 6) px(ctx, 22, py, 6, 2, '#784c24');
+      boxOut(ctx, 3, 12, 20, 8, '#288f3d', '#0c2e14');
+      boxOut(ctx, 25, 12, 20, 8, '#288f3d', '#0c2e14');
+      boxOut(ctx, 8, 5, 32, 9, '#48c45e', '#0c2e14');
+      boxOut(ctx, 1, 18, 12, 6, '#1f7030', '#0c2e14');
+      boxOut(ctx, 35, 18, 12, 6, '#1f7030', '#0c2e14');
+      boxOut(ctx, 18, 19, 6, 6, '#5c3b1e', '#1f1208');
+      boxOut(ctx, 25, 19, 6, 6, '#5c3b1e', '#1f1208');
+    } else if (type === 'umbrella') {
+      px(ctx, 23, 24, 3, 34, '#d9d2c5');
+      boxOut(ctx, 4, 14, 40, 12, '#e63946', '#4a0d12');
+      px(ctx, 12, 15, 8, 10, '#ffffff');
+      px(ctx, 28, 15, 8, 10, '#ffffff');
+      boxOut(ctx, 10, 8, 28, 8, '#ff5964', '#4a0d12');
+      px(ctx, 19, 9, 10, 6, '#ffffff');
+    } else if (type === 'sandcastle') {
+      boxOut(ctx, 6, 34, 36, 24, '#e6c585', '#5e4923');
+      boxOut(ctx, 8, 22, 10, 16, '#edd093', '#5e4923');
+      boxOut(ctx, 30, 22, 10, 16, '#edd093', '#5e4923');
+      boxOut(ctx, 18, 16, 12, 22, '#f5dc9f', '#5e4923');
+      px(ctx, 23, 8, 2, 9, '#5e4923');
+      px(ctx, 25, 8, 8, 5, '#ff4d6d');
+      px(ctx, 20, 44, 8, 14, '#5e4923');
+    } else if (type === 'surfboard') {
+      boxOut(ctx, 16, 6, 16, 52, '#38bdf8', '#0c304a');
+      px(ctx, 20, 8, 8, 48, '#ffd54f');
+      px(ctx, 17, 26, 14, 6, '#ff595e');
+    } else if (type === 'crab') {
+      boxOut(ctx, 8, 36, 32, 16, '#e63946', '#4a0d12');
+      px(ctx, 12, 38, 24, 10, '#ff636e');
+      boxOut(ctx, 2, 28, 9, 10, '#e63946', '#4a0d12');
+      boxOut(ctx, 37, 28, 9, 10, '#e63946', '#4a0d12');
+      boxOut(ctx, 14, 29, 5, 8, '#ffffff', '#141620');
+      boxOut(ctx, 29, 29, 5, 8, '#ffffff', '#141620');
+      px(ctx, 16, 31, 2, 3, '#111');
+      px(ctx, 31, 31, 2, 3, '#111');
+    } else if (type === 'hay_bale') {
+      boxOut(ctx, 5, 30, 38, 28, '#d9a43b', '#4d350b');
+      px(ctx, 8, 32, 32, 24, '#f0be54');
+      for (var hy = 35; hy < 54; hy += 5) px(ctx, 8, hy, 32, 1, '#c48d25');
+      px(ctx, 14, 31, 3, 26, '#8c4b1f');
+      px(ctx, 31, 31, 3, 26, '#8c4b1f');
+    } else if (type === 'mud_sign') {
+      boxOut(ctx, 22, 30, 5, 28, '#784c28', '#211206');
+      boxOut(ctx, 10, 10, 28, 22, '#ffd54f', '#211206');
+      px(ctx, 22, 14, 4, 9, '#141620');
+      px(ctx, 22, 25, 4, 4, '#141620');
+    } else if (type === 'pine_snow') {
+      boxOut(ctx, 19, 44, 10, 14, '#5e3c23', '#1f1208');
+      boxOut(ctx, 5, 34, 38, 12, '#1d5e45', '#0a261b');
+      boxOut(ctx, 9, 22, 30, 14, '#247556', '#0a261b');
+      boxOut(ctx, 14, 11, 20, 13, '#2d8f69', '#0a261b');
+      px(ctx, 17, 6, 14, 7, '#eef8ff');
+      px(ctx, 10, 22, 28, 4, '#dff2ff');
+      px(ctx, 6, 34, 36, 4, '#dff2ff');
+    } else if (type === 'snowman') {
+      boxOut(ctx, 10, 36, 28, 22, '#dceeff', '#3b5875');
+      boxOut(ctx, 13, 21, 22, 18, '#eef8ff', '#3b5875');
+      boxOut(ctx, 16, 9, 16, 14, '#ffffff', '#3b5875');
+      boxOut(ctx, 14, 21, 20, 5, '#e63946', '#4d0a10');
+      px(ctx, 22, 15, 8, 3, '#ff7b00');
+      px(ctx, 19, 12, 2, 2, '#111');
+      px(ctx, 26, 12, 2, 2, '#111');
+      boxOut(ctx, 15, 4, 18, 6, '#1f2330', '#0a0b0f');
+    } else if (type === 'ice_crystal') {
+      boxOut(ctx, 16, 10, 16, 48, '#38bdf8', '#0c3554');
+      boxOut(ctx, 8, 26, 12, 32, '#7dd3fc', '#0c3554');
+      boxOut(ctx, 28, 22, 12, 36, '#0ea5e9', '#0c3554');
+      px(ctx, 20, 14, 5, 36, '#e0f7ff');
+    } else if (type === 'ski_cabin') {
+      boxOut(ctx, 5, 26, 38, 32, '#7a4b2a', '#241409');
+      boxOut(ctx, 2, 16, 44, 12, '#eef8ff', '#3b5875');
+      boxOut(ctx, 10, 8, 28, 10, '#ffffff', '#3b5875');
+      boxOut(ctx, 12, 34, 10, 10, '#ffe066', '#241409');
+      boxOut(ctx, 27, 36, 10, 22, '#4a2912', '#241409');
+    } else if (type === 'neon_cat') {
+      boxOut(ctx, 21, 32, 6, 26, '#2d3142', '#0d0e14');
+      boxOut(ctx, 5, 8, 38, 26, '#ff2e97', '#140c29');
+      px(ctx, 8, 11, 32, 20, '#140e2b');
+      px(ctx, 14, 13, 5, 5, '#38f2ff');
+      px(ctx, 29, 13, 5, 5, '#38f2ff');
+      px(ctx, 14, 16, 20, 11, '#38f2ff');
+      px(ctx, 18, 19, 3, 3, '#140e2b');
+      px(ctx, 27, 19, 3, 3, '#140e2b');
+    } else if (type === 'alley_lamp') {
+      boxOut(ctx, 21, 14, 6, 44, '#363b4f', '#0d0e14');
+      boxOut(ctx, 13, 6, 22, 11, '#ffe880', '#2b2205');
+      px(ctx, 16, 8, 16, 6, '#ffffff');
+    } else if (type === 'dumpster') {
+      boxOut(ctx, 5, 28, 38, 30, '#2a6b48', '#0c2417');
+      boxOut(ctx, 3, 22, 42, 8, '#1f232e', '#090a0f');
+      px(ctx, 10, 34, 28, 4, '#3c8f62');
+      px(ctx, 10, 44, 28, 4, '#1e4f35');
+    } else if (type === 'toy_block') {
+      boxOut(ctx, 6, 18, 36, 40, '#e63946', '#4a0d12');
+      px(ctx, 9, 21, 30, 34, '#ffd54f');
+      px(ctx, 12, 24, 24, 28, '#4cc9f0');
+      px(ctx, 15, 28, 4, 20, '#ffffff');
+      px(ctx, 29, 28, 4, 20, '#ffffff');
+      px(ctx, 19, 31, 4, 6, '#ffffff');
+      px(ctx, 25, 31, 4, 6, '#ffffff');
+      px(ctx, 22, 34, 4, 6, '#ffffff');
+    } else if (type === 'plush_dice') {
+      boxOut(ctx, 8, 22, 32, 34, '#ffffff', '#2d3447');
+      px(ctx, 14, 28, 5, 5, '#e63946');
+      px(ctx, 29, 28, 5, 5, '#e63946');
+      px(ctx, 21, 36, 5, 5, '#2979ff');
+      px(ctx, 14, 45, 5, 5, '#e63946');
+      px(ctx, 29, 45, 5, 5, '#e63946');
+    } else if (type === 'crayon_post') {
+      boxOut(ctx, 14, 18, 20, 40, '#9b5de5', '#2a0f4d');
+      boxOut(ctx, 18, 6, 12, 14, '#c77dff', '#2a0f4d');
+      px(ctx, 15, 26, 18, 6, '#1a1a24');
+      px(ctx, 15, 44, 18, 6, '#1a1a24');
+    } else if (type === 'rainbow_pillar') {
+      var cols = ['#ff4d6d', '#ff9e00', '#ffd54f', '#4ade80', '#38bdf8', '#a855f7'];
+      boxOut(ctx, 14, 12, 20, 46, '#ffffff', '#141038');
+      for (var i = 0; i < 6; i++) px(ctx, 16, 14 + i * 7, 16, 7, cols[i]);
+      boxOut(ctx, 10, 4, 28, 10, '#fff6b0', '#594205');
+    } else if (type === 'star_crystal') {
+      boxOut(ctx, 18, 8, 12, 48, '#ffd54f', '#4d3000');
+      boxOut(ctx, 6, 22, 36, 14, '#ffd54f', '#4d3000');
+      px(ctx, 14, 18, 20, 22, '#fff5b8');
+      px(ctx, 20, 22, 8, 14, '#ffffff');
+    }
+
+    return g.canvas;
+  }
+
+  function buildSpriteBank() {
+    var bank = { portraits: {}, karts: {}, items: {}, props: {} };
+
+    CHARACTERS.forEach(function (c) {
+      bank.portraits[c.id] = drawPetPortrait(c);
+      bank.karts[c.id] = [];
+      for (var dir = 0; dir < 8; dir++) {
+        bank.karts[c.id][dir] = [drawKartSprite(c, dir, 0), drawKartSprite(c, dir, 1)];
+      }
+    });
+
+    ['box', 'treat', 'triple_treat', 'tennis', 'squeaky', 'yarn', 'star', 'squirrel', 'coin'].forEach(function (id) {
+      bank.items[id] = drawItemSprite(id);
+    });
+
+    [
+      'start_pylon',
+      'barrier_park', 'barrier_kitchen', 'barrier_beach', 'barrier_mud',
+      'barrier_snow', 'barrier_neon', 'barrier_toy', 'barrier_rainbow',
+      'tree_oak', 'tree_blossom', 'hydrant', 'doghouse', 'park_bench', 'flower_bush',
+      'stool', 'pet_bowl', 'herb_pot', 'roomba',
+      'palm', 'umbrella', 'sandcastle', 'surfboard', 'crab',
+      'hay_bale', 'mud_sign',
+      'pine_snow', 'snowman', 'ice_crystal', 'ski_cabin',
+      'neon_cat', 'alley_lamp', 'dumpster',
+      'toy_block', 'plush_dice', 'crayon_post',
+      'rainbow_pillar', 'star_crystal'
+    ].forEach(function (id) {
+      bank.props[id] = drawPropSprite(id);
+    });
+
+    return bank;
+  }
+
+  window.MaxiCart.Characters = CHARACTERS;
+  window.MaxiCart.getCharacter = function (id) {
+    for (var i = 0; i < CHARACTERS.length; i++) {
+      if (CHARACTERS[i].id === id) return CHARACTERS[i];
+    }
+    return CHARACTERS[0];
+  };
+  window.MaxiCart.Sprites = null;
+  window.MaxiCart.initSprites = function () {
+    if (!window.MaxiCart.Sprites) window.MaxiCart.Sprites = buildSpriteBank();
+    return window.MaxiCart.Sprites;
+  };
+})();

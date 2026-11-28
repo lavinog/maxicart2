@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maxi Cart 2 — Turbo Pet Grand Prix</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <!-- Upgraded 640x360 Mode 7 Racing Canvas -->
+    <canvas id="race-canvas" width="640" height="360"></canvas>
+
+    <!-- Optional CRT Scanline Overlay -->
+    <div id="crt-overlay" class="hidden" aria-hidden="true"></div>
+
+    <!-- Screen Overlays -->
+    <div id="ui-layer">
+
+      <!-- TITLE SCREEN -->
+      <section id="screen-title" class="screen active">
+        <div class="title-card">
+          <div class="title-badge">TURBO EDITION &bull; 32-BIT PIXEL RACER</div>
+          <h1 class="game-logo">
+            <span class="logo-maxi">MAXI</span><span class="logo-cart">CART</span><span class="logo-two">2</span>
+          </h1>
+          <p class="title-sub">HD Pixel Art &bull; Powerslide Drifting &bull; 8 Bespoke Tracks &bull; 1P &amp; 2P Split-Screen</p>
+          <div id="title-parade" class="title-parade"></div>
+          <div class="menu-stack">
+            <button class="pixel-btn primary" data-action="start-gp">GRAND PRIX</button>
+            <button class="pixel-btn" data-action="start-quick">QUICK RACE</button>
+            <button class="pixel-btn" data-action="start-tt">TIME TRIAL</button>
+            <button class="pixel-btn accent" data-action="start-2p">2P SPLIT-SCREEN</button>
+            <div class="menu-row">
+              <button class="pixel-btn small" data-action="open-controls">CONTROLS</button>
+              <button class="pixel-btn small" data-action="open-settings">SETTINGS</button>
+            </div>
+          </div>
+          <div class="title-hint">Press ENTER or Click to Race &bull; Gamepad Supported</div>
+        </div>
+      </section>
+
+      <!-- SPEED CLASS (CC) SELECT -->
+      <section id="screen-cc" class="screen">
+        <div class="panel">
+          <div class="panel-header">
+            <button class="pixel-btn small" data-action="back">BACK</button>
+            <h2 id="cc-title">SELECT SPEED CLASS</h2>
+            <div class="spacer"></div>
+          </div>
+          <div class="cc-grid">
+            <button class="cc-card" data-cc="50">
+              <div class="cc-badge">50cc</div>
+              <div class="cc-name">PUPPY CLASS</div>
+              <p>Relaxed pace &amp; friendly rivals. Great for mastering powerslides!</p>
+            </button>
+            <button class="cc-card recommended" data-cc="100">
+              <div class="cc-badge">100cc</div>
+              <div class="cc-name">GOOD BOY CLASS</div>
+              <p>Crisp arcade speed with smooth sweeping drifts &amp; competitive pack.</p>
+            </button>
+            <button class="cc-card intense" data-cc="150">
+              <div class="cc-badge">150cc</div>
+              <div class="cc-name">ZOOMIES CLASS</div>
+              <p>Blistering top speed! Chain 3-tier drift mini-turbos to dominate.</p>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHARACTER SELECT -->
+      <section id="screen-chars" class="screen">
+        <div class="panel wide">
+          <div class="panel-header">
+            <button class="pixel-btn small" data-action="back">BACK</button>
+            <h2 id="char-screen-title">CHOOSE YOUR RACER</h2>
+            <div id="char-turn-indicator" class="turn-pill">P1 SELECT</div>
+          </div>
+          <div class="char-layout">
+            <div id="char-grid" class="char-grid"></div>
+            <div class="char-sidebar">
+              <div id="char-preview-p1" class="char-preview"></div>
+              <div id="char-preview-p2" class="char-preview hidden"></div>
+              <button id="btn-char-confirm" class="pixel-btn primary full">CONFIRM RACER</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CUP & TRACK SELECT -->
+      <section id="screen-tracks" class="screen">
+        <div class="panel wide">
+          <div class="panel-header">
+            <button class="pixel-btn small" data-action="back">BACK</button>
+            <h2 id="track-screen-title">SELECT CUP &amp; TRACK</h2>
+            <div id="track-mode-pill" class="turn-pill">GRAND PRIX</div>
+          </div>
+          <div id="cups-container" class="cups-container"></div>
+          <div class="track-footer">
+            <div id="track-detail" class="track-detail"></div>
+            <button id="btn-race-start" class="pixel-btn primary">START RACE!</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- IN-RACE TOP BAR -->
+      <div id="race-overlay-controls" class="hidden">
+        <button id="btn-pause" class="hud-mini-btn" title="Pause (Esc / P)">II PAUSE</button>
+        <button id="btn-mute-quick" class="hud-mini-btn" title="Toggle Sound (M)">SFX ON</button>
+      </div>
+
+      <!-- PAUSE MODAL -->
+      <section id="screen-pause" class="screen modal">
+        <div class="panel compact">
+          <h2>RACE PAUSED</h2>
+          <div class="menu-stack">
+            <button class="pixel-btn primary" data-action="resume">RESUME RACE</button>
+            <button class="pixel-btn" data-action="restart-race">RESTART TRACK</button>
+            <button class="pixel-btn" data-action="open-settings-pause">SETTINGS</button>
+            <button class="pixel-btn danger" data-action="quit-menu">QUIT TO MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- POST-RACE RESULTS -->
+      <section id="screen-results" class="screen modal">
+        <div class="panel wide">
+          <h2 id="results-title">FINISH!</h2>
+          <p id="results-subtitle" class="results-sub"></p>
+          <div id="results-table" class="results-table"></div>
+          <div class="menu-row center">
+            <button id="btn-results-next" class="pixel-btn primary">NEXT TRACK</button>
+            <button id="btn-results-retry" class="pixel-btn">RACE AGAIN</button>
+            <button id="btn-results-menu" class="pixel-btn">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- GRAND PRIX PODIUM -->
+      <section id="screen-podium" class="screen modal">
+        <div class="panel wide podium-panel">
+          <div class="title-badge">MAXI CART 2 GRAND PRIX CEREMONY</div>
+          <h2 id="podium-title">CUP CHAMPIONS!</h2>
+          <canvas id="podium-canvas" width="460" height="210"></canvas>
+          <div id="podium-summary" class="podium-summary"></div>
+          <div class="menu-row center">
+            <button class="pixel-btn primary" data-action="podium-menu">RETURN TO TITLE</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- SETTINGS MODAL -->
+      <section id="screen-settings" class="screen modal">
+        <div class="panel compact">
+          <div class="panel-header">
+            <button class="pixel-btn small" data-action="close-settings">DONE</button>
+            <h2>SETTINGS</h2>
+            <div class="spacer"></div>
+          </div>
+          <div class="settings-list">
+            <label class="setting-row">
+              <span>Music Volume</span>
+              <input id="set-music" type="range" min="0" max="100" value="65" />
+            </label>
+            <label class="setting-row">
+              <span>SFX Volume</span>
+              <input id="set-sfx" type="range" min="0" max="100" value="80" />
+            </label>
+            <label class="setting-row">
+              <span>Retro CRT Scanlines</span>
+              <input id="set-crt" type="checkbox" />
+            </label>
+            <label class="setting-row">
+              <span>Show Minimap</span>
+              <input id="set-minimap" type="checkbox" checked />
+            </label>
+            <div class="setting-row">
+              <span>Saved Trophies &amp; Times</span>
+              <button id="btn-reset-save" class="pixel-btn small danger">RESET DATA</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CONTROLS MODAL -->
+      <section id="screen-controls" class="screen modal">
+        <div class="panel wide">
+          <div class="panel-header">
+            <button class="pixel-btn small" data-action="close-controls">CLOSE</button>
+            <h2>CONTROLS &amp; POWERSLIDE GUIDE</h2>
+            <div class="spacer"></div>
+          </div>
+          <div class="controls-columns">
+            <div class="ctrl-box">
+              <h3>1-PLAYER (Keyboard)</h3>
+              <ul>
+                <li><strong>Steer:</strong> Arrow Keys or A / D</li>
+                <li><strong>Accelerate / Brake:</strong> Up/W &amp; Down/S</li>
+                <li><strong>Hop &amp; Powerslide Drift:</strong> Space or Shift — counter-steer to widen your slide, steer in to tighten! Release on Cyan / Orange / Purple sparks for Mini-Turbo!</li>
+                <li><strong>Use Item:</strong> X, E, or Enter</li>
+                <li><strong>Pet Horn:</strong> H or C &bull; <strong>Rearview:</strong> V &bull; <strong>Pause:</strong> Esc / P</li>
+              </ul>
+            </div>
+            <div class="ctrl-box">
+              <h3>2-PLAYER SPLIT-SCREEN</h3>
+              <ul>
+                <li><strong>P1 (Top):</strong> W/A/S/D &bull; Drift: L-Shift or Space &bull; Item: E or F &bull; Horn: Q</li>
+                <li><strong>P2 (Bottom):</strong> Arrows &bull; Drift: R-Shift or / &bull; Item: Enter or . &bull; Horn: '</li>
+                <li><strong>Gamepads:</strong> Stick/D-Pad Steer, A/RT Gas, B Brake, RB/R1 Drift, X/LB Item, Y Horn</li>
+              </ul>
+            </div>
+          </div>
+          <div class="items-legend">
+            <h3>DOG BISCUITS &amp; PET POWER-UPS</h3>
+            <div class="item-chips">
+              <span><b>Dog Biscuits (Track):</b> Collect up to 10 to boost your top speed! Getting hit by a power-up or hazard knocks up to 3 biscuits loose.</span>
+              <span><b>Zoomies Treat:</b> Turbo burst</span>
+              <span><b>Triple Treats:</b> 3x Turbo bursts</span>
+              <span><b>Tennis Ball:</b> Bouncing shot</span>
+              <span><b>Squeaky Toy:</b> Homing shot</span>
+              <span><b>Yarn Ball:</b> Drop trap behind</span>
+              <span><b>Catnip Star:</b> Invincible speed!</span>
+              <span><b>Squirrel!:</b> Distracts leaders &amp; drops biscuits</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- Classic scripts in dependency order: 100% file:// compatible in Chrome -->
+  <script src="js/storage.js"></script>
+  <script src="js/characters.js"></script>
+  <script src="js/tracks.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
