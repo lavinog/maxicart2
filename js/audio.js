@@ -459,6 +459,7 @@
     window.setTimeout(function () { self.playTone(880, 0.12, 'square', 0.24); }, 65);
   };
   AudioEngine.prototype.sfxThrow = function () { this.playTone(520, 0.11, 'square', 0.22, this.sfxGain, 220); };
+  AudioEngine.prototype.sfxBounce = function () { this.playTone(340, 0.09, 'triangle', 0.22, this.sfxGain, 640); };
   AudioEngine.prototype.sfxSpinout = function () {
     this.playTone(480, 0.32, 'sawtooth', 0.26, this.sfxGain, 110);
     this.playNoise(0.25, 0.18, 700);

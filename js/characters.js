@@ -712,6 +712,22 @@
     return g.canvas;
   }
 
+  // Helper: Draw crisp pixel-art shaded circle with 1px dark outline
+  function pixelCircle(ctx, cx, cy, r, fill, outline) {
+    var r2 = r * r;
+    var ro2 = (r + 1) * (r + 1);
+    for (var y = -r - 1; y <= r + 1; y++) {
+      for (var x = -r - 1; x <= r + 1; x++) {
+        var d2 = x * x + y * y;
+        if (d2 <= r2) {
+          dot(ctx, cx + x, cy + y, fill);
+        } else if (d2 <= ro2) {
+          dot(ctx, cx + x, cy + y, outline);
+        }
+      }
+    }
+  }
+
   // --- 32x32 DETAILED POWER-UP ITEM SPRITES ---
   function drawItemSprite(type) {
     var g = makeCanvas(32, 32);
@@ -739,29 +755,66 @@
       if (type === 'treat') bone(5, 8);
       else { bone(1, 2); bone(9, 10); bone(3, 17); }
     } else if (type === 'tennis') {
-      boxOut(ctx, 5, 5, 22, 22, '#9ed91e', '#263d06');
-      px(ctx, 7, 7, 18, 18, '#c7ff33');
-      px(ctx, 9, 8, 10, 5, '#e8ff99');
-      px(ctx, 7, 10, 4, 2, '#ffffff');
-      px(ctx, 10, 12, 2, 8, '#ffffff');
-      px(ctx, 7, 20, 4, 2, '#ffffff');
-      px(ctx, 21, 10, 4, 2, '#ffffff');
-      px(ctx, 20, 12, 2, 8, '#ffffff');
-      px(ctx, 21, 20, 4, 2, '#ffffff');
+      // Truly round pixel-art Tennis Ball with spherical shading & curved white seams!
+      pixelCircle(ctx, 16, 16, 12, '#b8f01f', '#243b06');
+      // Spherical shadow along lower-right & bright sunlit upper-left highlight
+      for (var ty = -11; ty <= 11; ty++) {
+        for (var tx = -11; tx <= 11; tx++) {
+          var td2 = tx * tx + ty * ty;
+          if (td2 > 121) continue;
+          if (tx + ty > 7) dot(ctx, 16 + tx, 16 + ty, '#8cc714');
+          else if (tx + ty < -6 && td2 < 95) dot(ctx, 16 + tx, 16 + ty, '#e3ff7a');
+        }
+      }
+      // Glossy fuzzy specular spot
+      px(ctx, 10, 9, 4, 2, '#f5ffcc');
+      px(ctx, 9, 11, 2, 2, '#f5ffcc');
+      // Curved white tennis seams (left arc & right arc)
+      var seamL = [[7, 10], [8, 11], [9, 12], [10, 14], [10, 16], [10, 18], [9, 20], [8, 21], [7, 22]];
+      var seamR = [[25, 10], [24, 11], [23, 12], [22, 14], [22, 16], [22, 18], [23, 20], [24, 21], [25, 22]];
+      for (var si = 0; si < seamL.length; si++) {
+        px(ctx, seamL[si][0], seamL[si][1], 2, 2, '#ffffff');
+        px(ctx, seamR[si][0] - 1, seamR[si][1], 2, 2, '#ffffff');
+      }
     } else if (type === 'squeaky') {
-      boxOut(ctx, 5, 5, 22, 22, '#e62236', '#4a060e');
-      px(ctx, 8, 8, 16, 16, '#ff596e');
-      px(ctx, 15, 6, 2, 20, '#ffe066');
-      px(ctx, 6, 15, 20, 2, '#ffe066');
-      boxOut(ctx, 12, 12, 8, 8, '#ffffff', '#b5172a');
+      // Truly round glossy red Squeaky Ball with golden paw/squeaker emblem & shine!
+      pixelCircle(ctx, 16, 16, 12, '#f02b42', '#4d0610');
+      for (var sy = -11; sy <= 11; sy++) {
+        for (var sx = -11; sx <= 11; sx++) {
+          var sd2 = sx * sx + sy * sy;
+          if (sd2 > 121) continue;
+          if (sx + sy > 7) dot(ctx, 16 + sx, 16 + sy, '#b51428');
+          else if (sx + sy < -6 && sd2 < 95) dot(ctx, 16 + sx, 16 + sy, '#ff6e7f');
+        }
+      }
+      // Curved specular rubber shine
+      px(ctx, 9, 8, 5, 2, '#ffd6dc');
+      px(ctx, 8, 10, 3, 2, '#ffffff');
+      // Golden center squeaker / paw target
+      pixelCircle(ctx, 16, 16, 4, '#ffe066', '#9e1022');
+      px(ctx, 15, 15, 2, 2, '#ffffff');
+      // Little yellow racing stripe band around equator
+      px(ctx, 6, 15, 5, 2, '#ffd54f');
+      px(ctx, 21, 15, 5, 2, '#ffd54f');
     } else if (type === 'yarn') {
-      boxOut(ctx, 5, 5, 22, 22, '#d62486', '#4a082d');
-      px(ctx, 7, 7, 18, 18, '#ff66be');
-      px(ctx, 7, 11, 18, 2, '#a81868');
-      px(ctx, 8, 18, 16, 2, '#a81868');
-      px(ctx, 12, 7, 2, 18, '#a81868');
-      px(ctx, 19, 7, 2, 18, '#a81868');
-      px(ctx, 23, 24, 6, 3, '#ff66be');
+      // Truly round magenta Yarn Ball with wound yarn strands & trailing string!
+      pixelCircle(ctx, 15, 15, 11, '#f042a5', '#4a082d');
+      for (var yy = -10; yy <= 10; yy++) {
+        for (var yx = -10; yx <= 10; yx++) {
+          if (yx * yx + yy * yy > 100) continue;
+          if (yx + yy > 6) dot(ctx, 15 + yx, 15 + yy, '#b51b71');
+          else if (yx + yy < -5) dot(ctx, 15 + yx, 15 + yy, '#ff80ca');
+        }
+      }
+      // Diagonal wound yarn grooves
+      for (var k = -8; k <= 8; k++) {
+        if (k * k + (k - 4) * (k - 4) < 92) dot(ctx, 15 + k, 11 + k, '#871052');
+        if (k * k + (k + 4) * (k + 4) < 92) dot(ctx, 15 + k, 19 + k, '#871052');
+        if (k * k + (-k) * (-k) < 92) dot(ctx, 15 + k, 15 - k, '#871052');
+      }
+      // Trailing yarn tail
+      px(ctx, 22, 23, 5, 2, '#ff66be');
+      px(ctx, 25, 25, 5, 2, '#e6399b');
     } else if (type === 'star') {
       boxOut(ctx, 12, 2, 8, 28, '#ffd54f', '#6b4200');
       boxOut(ctx, 2, 11, 28, 8, '#ffd54f', '#6b4200');

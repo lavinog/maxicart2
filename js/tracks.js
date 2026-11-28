@@ -450,7 +450,10 @@
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
-    mctx.fillStyle = def.isRainbow ? 'rgb(7,0,0)' : 'rgb(8,0,0)';
+    // Orthogonal RGB-cube terrain mask colors (100% immune to Canvas anti-aliasing edge misreads!):
+    // WALL=(255,0,0), OFFROAD/FALL_VOID=(0,0,0), CURB=(0,255,0), ROAD=(0,0,255),
+    // ICE=(0,255,255), HAZARD_SLOW=(255,0,255), BOOST=(255,255,0), JUMP=(255,255,255)
+    mctx.fillStyle = def.isRainbow ? 'rgb(0,0,0)' : 'rgb(255,0,0)';
     mctx.fillRect(0, 0, W, H);
 
     function traceSpline(c2d) {
@@ -492,7 +495,7 @@
 
     // 3. Draw Rumble Curbs
     traceSpline(mctx);
-    mctx.strokeStyle = 'rgb(2,0,0)';
+    mctx.strokeStyle = 'rgb(0,255,0)';
     mctx.lineWidth = rw + 22;
     mctx.stroke();
 
@@ -509,7 +512,7 @@
 
     // 4. Draw Rich Multi-Layered Road Surface Textures!
     traceSpline(mctx);
-    mctx.strokeStyle = 'rgb(1,0,0)';
+    mctx.strokeStyle = 'rgb(0,0,255)';
     mctx.lineWidth = rw;
     mctx.stroke();
 
@@ -686,7 +689,7 @@
       ctx.strokeStyle = '#dbf7ff';
       ctx.lineWidth = rw * 0.42;
       ctx.stroke();
-      mctx.strokeStyle = 'rgb(6,0,0)';
+      mctx.strokeStyle = 'rgb(0,255,255)';
       mctx.lineWidth = rw * 0.86;
       mctx.stroke();
     });
@@ -704,7 +707,7 @@
       ctx.beginPath();
       ctx.arc(mx - mp.r * 0.25, my - mp.r * 0.25, mp.r * 0.35, 0, Math.PI * 2);
       ctx.fill();
-      mctx.fillStyle = 'rgb(5,0,0)';
+      mctx.fillStyle = 'rgb(255,0,255)';
       mctx.beginPath();
       mctx.arc(mx, my, mp.r, 0, Math.PI * 2);
       mctx.fill();
@@ -737,7 +740,7 @@
       mctx.save();
       mctx.translate(wp.x, wp.y);
       mctx.rotate(wp.angle);
-      mctx.fillStyle = 'rgb(3,0,0)';
+      mctx.fillStyle = 'rgb(255,255,0)';
       mctx.fillRect(-bw * 0.5, -bh * 0.5, bw, bh);
       mctx.restore();
     });
@@ -758,7 +761,7 @@
       mctx.save();
       mctx.translate(wp.x, wp.y);
       mctx.rotate(wp.angle);
-      mctx.fillStyle = 'rgb(4,0,0)';
+      mctx.fillStyle = 'rgb(255,255,255)';
       mctx.fillRect(-jw * 0.5, -jh * 0.5, jw, jh);
       mctx.restore();
     });
@@ -782,7 +785,23 @@
     var texPixels = new Uint32Array(imgData.data.buffer);
     var maskData = mctx.getImageData(0, 0, W, H).data;
     var terrain = new Uint8Array(W * H);
-    for (var pi = 0; pi < W * H; pi++) terrain[pi] = maskData[pi * 4];
+    var baseOutside = def.isRainbow ? TERRAIN.FALL_VOID : TERRAIN.OFFROAD;
+    for (var pi = 0; pi < W * H; pi++) {
+      var off4 = pi << 2;
+      var mr = maskData[off4];
+      var mg = maskData[off4 + 1];
+      var mb = maskData[off4 + 2];
+      var code;
+      if (mr > 180 && mg > 180 && mb > 180) code = TERRAIN.JUMP;
+      else if (mr > 160 && mg > 160 && mb < 120) code = TERRAIN.BOOST;
+      else if (mr > 160 && mg < 80 && mb > 160) code = TERRAIN.HAZARD_SLOW;
+      else if (mr < 80 && mg > 160 && mb > 160) code = TERRAIN.ICE;
+      else if (mr >= 128 && mg < 100 && mb < 100) code = TERRAIN.WALL;
+      else if (mb >= 128 && mb >= mg) code = TERRAIN.ROAD;
+      else if (mg >= 128) code = TERRAIN.CURB;
+      else code = baseOutside;
+      terrain[pi] = code;
+    }
 
     // 10. Item Box Rows
     var itemBoxes = [];

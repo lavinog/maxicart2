@@ -508,8 +508,8 @@
 
     var terr = this.track.getTerrain(k.x, k.y);
 
-    // Check Rainbow Collar Road Fall-Off Hazard!
-    if (terr === TERRAIN.FALL_VOID && k.z <= 0.5) {
+    // Check Rainbow Collar Road Fall-Off Hazard (ONLY on Rainbow Collar Road!)
+    if (this.track.def.isRainbow && terr === TERRAIN.FALL_VOID && k.z <= 0.5) {
       k.fallTimer = 0.90;
       k.driftDir = 0;
       k.driftSlip = 0;
@@ -795,13 +795,29 @@
       if (k.isHuman) audio.sfxThrow();
       k.item = null;
       k.itemCharges = 0;
-    } else if (item === 'tennis' || item === 'squeaky') {
-      var spd = item === 'squeaky' ? 285 : 315;
+    } else if (item === 'tennis') {
+      var tSpd = 320;
       this.hazards.push({
-        type: item, owner: k,
+        type: 'tennis', owner: k,
         x: k.x + Math.cos(k.angle) * 18, y: k.y + Math.sin(k.angle) * 18,
-        vx: Math.cos(k.angle) * spd, vy: Math.sin(k.angle) * spd,
-        z: 3, life: 6.5, bounces: 3, homing: item === 'squeaky', speed: spd
+        vx: Math.cos(k.angle) * tSpd, vy: Math.sin(k.angle) * tSpd,
+        z: 3, life: 12.0, bouncesLeft: 5, homing: false, speed: tSpd, wpIdx: k.wpIdx
+      });
+      if (k.isHuman) audio.sfxThrow();
+      k.item = null;
+      k.itemCharges = 0;
+    } else if (item === 'squeaky') {
+      var sSpd = 295;
+      var sx = k.x + Math.cos(k.angle) * 18;
+      var sy = k.y + Math.sin(k.angle) * 18;
+      // Lock onto closest rival currently in the player's forward view cone!
+      var initTarget = this.findTargetInView(k, sx, sy, k.angle, 560, 0.72);
+      this.hazards.push({
+        type: 'squeaky', owner: k,
+        x: sx, y: sy,
+        vx: Math.cos(k.angle) * sSpd, vy: Math.sin(k.angle) * sSpd,
+        z: 3, life: 8.0, chaseTimer: 5.0, bouncesLeft: 1,
+        homing: true, lockedTarget: initTarget, speed: sSpd, wpIdx: k.wpIdx
       });
       if (k.isHuman) audio.sfxThrow();
       k.item = null;
@@ -887,26 +903,113 @@
     }
   };
 
+  // Find closest rival within a forward view cone (for Squeaky Toy lock-on!)
+  RaceSession.prototype.findTargetInView = function (owner, ox, oy, heading, maxDist, halfConeRad) {
+    var best = null;
+    var bestDist = maxDist;
+    for (var i = 0; i < this.karts.length; i++) {
+      var cand = this.karts[i];
+      if (cand === owner || cand.finished || cand.fallTimer > 0) continue;
+      var dx = cand.x - ox;
+      var dy = cand.y - oy;
+      var d = Math.hypot(dx, dy);
+      if (d < 12 || d > bestDist) continue;
+      var ang = Math.atan2(dy, dx);
+      if (Math.abs(normAngle(ang - heading)) <= halfConeRad) {
+        bestDist = d;
+        best = cand;
+      }
+    }
+    return best;
+  };
+
+  // Compute true inward wall normal at impact point (x, y) by sampling terrain ring!
+  RaceSession.prototype.estimateWallNormal = function (x, y, wpIdx) {
+    var TERRAIN = window.MaxiCart.TERRAIN;
+    var gx = 0;
+    var gy = 0;
+    var r = 6;
+    for (var a = 0; a < 16; a++) {
+      var rad = (a / 16) * Math.PI * 2;
+      var sx = x + Math.cos(rad) * r;
+      var sy = y + Math.sin(rad) * r;
+      if (this.track.getTerrain(sx, sy) === TERRAIN.WALL) {
+        gx += Math.cos(rad);
+        gy += Math.sin(rad);
+      }
+    }
+    var len = Math.hypot(gx, gy);
+    if (len > 0.2) {
+      // Point AWAY from wall (inward toward track)
+      return { nx: -gx / len, ny: -gy / len };
+    }
+    // Fallback: vector pointing toward nearest track waypoint
+    var wp = this.track.waypoints[wpIdx || 0];
+    var tx = wp.x - x;
+    var ty = wp.y - y;
+    var tlen = Math.hypot(tx, ty) || 1;
+    return { nx: tx / tlen, ny: ty / tlen };
+  };
+
   RaceSession.prototype.updateHazards = function (dt) {
     var TERRAIN = window.MaxiCart.TERRAIN;
+    var wps = this.track.waypoints;
+    var nWp = wps.length;
+
     for (var i = this.hazards.length - 1; i >= 0; i--) {
       var hz = this.hazards[i];
       hz.life -= dt;
       if (hz.life <= 0) { this.hazards.splice(i, 1); continue; }
 
-      if (hz.homing) {
-        var bestTarget = null;
-        var bestDist = 420;
-        for (var ti = 0; ti < this.karts.length; ti++) {
-          var cand = this.karts[ti];
-          if (cand === hz.owner || cand.finished) continue;
-          var td = Math.hypot(cand.x - hz.x, cand.y - hz.y);
-          if (td < bestDist) { bestDist = td; bestTarget = cand; }
+      // Track nearest spline waypoint for moving projectiles
+      if (hz.vx !== 0 || hz.vy !== 0) {
+        var bIdx = hz.wpIdx || 0;
+        var bD2 = Infinity;
+        for (var off = -12; off <= 16; off++) {
+          var idx = (bIdx + off + nWp) % nWp;
+          var wdx = wps[idx].x - hz.x;
+          var wdy = wps[idx].y - hz.y;
+          var d2 = wdx * wdx + wdy * wdy;
+          if (d2 < bD2) { bD2 = d2; bIdx = idx; }
         }
-        if (bestTarget) {
-          var curA = Math.atan2(hz.vy, hz.vx);
-          var wantA = Math.atan2(bestTarget.y - hz.y, bestTarget.x - hz.x);
-          var newA = curA + normAngle(wantA - curA) * Math.min(1, dt * 6.5);
+        hz.wpIdx = bIdx;
+      }
+
+      // --- SQUEAKY TOY: LOCK-ON IN VIEW & FOLLOW TRACK TO CHASE FOR ~5 SECONDS ---
+      if (hz.homing) {
+        var curA = Math.atan2(hz.vy, hz.vx);
+        // If not yet locked onto a rival, scan forward view cone to acquire one!
+        if (!hz.lockedTarget || hz.lockedTarget.finished || hz.lockedTarget.fallTimer > 0) {
+          hz.lockedTarget = this.findTargetInView(hz.owner, hz.x, hz.y, curA, 540, 0.78);
+        }
+
+        if (hz.lockedTarget) {
+          hz.chaseTimer -= dt;
+          if (hz.chaseTimer <= 0) {
+            this.hazards.splice(i, 1);
+            continue;
+          }
+          var td = Math.hypot(hz.lockedTarget.x - hz.x, hz.lockedTarget.y - hz.y);
+          var wantA;
+          var steerRate;
+          if (td < 165) {
+            // Close range: home straight into the rival kart!
+            wantA = Math.atan2(hz.lockedTarget.y - hz.y, hz.lockedTarget.x - hz.x);
+            steerRate = 10.5;
+          } else {
+            // Mid/long range: follow the track spline forward to chase them smoothly around corners!
+            var lookWp = wps[(hz.wpIdx + 6) % nWp];
+            var targetWp = wps[hz.lockedTarget.wpIdx];
+            // Match rival's lateral lane on the road
+            var latProj = (hz.lockedTarget.x - targetWp.x) * targetWp.nx + (hz.lockedTarget.y - targetWp.y) * targetWp.ny;
+            var maxLat = this.track.def.roadWidth * 0.42;
+            latProj = Math.max(-maxLat, Math.min(maxLat, latProj));
+            var aimX = lookWp.x + lookWp.nx * latProj;
+            var aimY = lookWp.y + lookWp.ny * latProj;
+            wantA = Math.atan2(aimY - hz.y, aimX - hz.x);
+            steerRate = 8.5;
+          }
+          var newA = curA + normAngle(wantA - curA) * Math.min(1, dt * steerRate);
           hz.vx = Math.cos(newA) * hz.speed;
           hz.vy = Math.sin(newA) * hz.speed;
         }
@@ -917,10 +1020,55 @@
         var ny = hz.y + hz.vy * dt;
         var t = this.track.getTerrain(nx, ny);
         if (t === TERRAIN.WALL) {
-          if (hz.bounces > 0) {
-            hz.bounces--;
-            hz.vx = -hz.vx;
-            hz.vy = -hz.vy;
+          var norm = this.estimateWallNormal(nx, ny, hz.wpIdx);
+          if (hz.type === 'tennis') {
+            // Tennis ball: reflect with respect to wall impact angle, stop after 5 rebounds!
+            if (hz.bouncesLeft > 0) {
+              hz.bouncesLeft--;
+              var dotV = hz.vx * norm.nx + hz.vy * norm.ny;
+              if (dotV < 0) {
+                hz.vx -= 2 * dotV * norm.nx;
+                hz.vy -= 2 * dotV * norm.ny;
+              } else {
+                // Ensure it always points away from wall
+                hz.vx = norm.nx * hz.speed;
+                hz.vy = norm.ny * hz.speed;
+              }
+              hz.x += norm.nx * 4;
+              hz.y += norm.ny * 4;
+              if (hz.owner && hz.owner.isHuman) window.MaxiCart.Audio.sfxBounce();
+            } else {
+              // Already completed 5 rebounds -> stop!
+              this.hazards.splice(i, 1);
+              continue;
+            }
+          } else if (hz.type === 'squeaky') {
+            // Squeaky toy can rebound off the wall ONCE before locking onto a rival!
+            if (!hz.lockedTarget && hz.bouncesLeft > 0) {
+              hz.bouncesLeft--;
+              var dotS = hz.vx * norm.nx + hz.vy * norm.ny;
+              if (dotS < 0) {
+                hz.vx -= 2 * dotS * norm.nx;
+                hz.vy -= 2 * dotS * norm.ny;
+              }
+              hz.x += norm.nx * 4;
+              hz.y += norm.ny * 4;
+              if (hz.owner && hz.owner.isHuman) window.MaxiCart.Audio.sfxBounce();
+              // After wall rebound, try to lock onto a rival along the new heading or ahead on track!
+              var rebA = Math.atan2(hz.vy, hz.vx);
+              hz.lockedTarget = this.findTargetInView(hz.owner, hz.x, hz.y, rebA, 620, 1.15);
+            } else if (hz.lockedTarget) {
+              // If chasing along a tight corner, deflect cleanly back onto the road without breaking
+              var wpAim = wps[(hz.wpIdx + 4) % nWp];
+              var recA = Math.atan2(wpAim.y - hz.y, wpAim.x - hz.x);
+              hz.vx = Math.cos(recA) * hz.speed;
+              hz.vy = Math.sin(recA) * hz.speed;
+              hz.x += norm.nx * 4;
+              hz.y += norm.ny * 4;
+            } else {
+              this.hazards.splice(i, 1);
+              continue;
+            }
           } else {
             this.hazards.splice(i, 1);
             continue;
@@ -934,8 +1082,9 @@
       var hit = false;
       for (var ki = 0; ki < this.karts.length; ki++) {
         var k = this.karts[ki];
-        if (k === hz.owner && hz.life > (hz.type === 'yarn' ? 34.4 : 6.2)) continue;
-        if (k.z > 8) continue;
+        var grace = hz.type === 'yarn' ? 34.4 : (hz.type === 'tennis' ? 11.75 : 7.75);
+        if (k === hz.owner && hz.life > grace) continue;
+        if (k.z > 8 || k.fallTimer > 0) continue;
         if (Math.hypot(k.x - hz.x, k.y - hz.y) < 13) {
           if (k.starTimer <= 0) this.triggerSpinout(k);
           hit = true;
