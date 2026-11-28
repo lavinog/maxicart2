@@ -51,9 +51,11 @@
       curbColors: ['#e63946', '#f7f7f7'],
       propTypes: ['tree_oak', 'tree_blossom', 'hydrant', 'doghouse', 'park_bench', 'flower_bush'],
       boostIndices: [0.12, 0.36, 0.72, 0.90],
-      jumpIndices: [],
+      jumpIndices: [{ s: 0.537, side: 0.0 }],
       itemBoxIndices: [0.16, 0.44, 0.76],
-      mudPatches: [],
+      mudPatches: [
+        { s: 0.56, side: 0.0, r: 34, color: '#38bdf8' }
+      ],
       icePatches: [],
       movers: [],
       points: [
@@ -83,7 +85,13 @@
       tileStyle: 'kitchen',
       propTypes: ['stool', 'pet_bowl', 'herb_pot', 'doghouse'],
       boostIndices: [0.11, 0.35, 0.62, 0.87],
-      jumpIndices: [],
+      jumpIndices: [
+        { s: 0.228, side: 0.0 },
+        { s: 0.268, side: 0.26 },
+        { s: 0.548, side: 0.0 },
+        { s: 0.728, side: -0.26 },
+        { s: 0.818, side: 0.0 }
+      ],
       itemBoxIndices: [0.15, 0.42, 0.72],
       mudPatches: [
         { s: 0.29, side: 0.26, r: 34, color: '#58b4e8' },
@@ -122,7 +130,12 @@
       tileStyle: 'boardwalk',
       propTypes: ['palm', 'umbrella', 'sandcastle', 'surfboard'],
       boostIndices: [0.14, 0.37, 0.74, 0.91],
-      jumpIndices: [0.54],
+      jumpIndices: [
+        { s: 0.288, side: 0.0 },
+        { s: 0.54, side: 0.0 },
+        { s: 0.608, side: 0.34 },
+        { s: 0.798, side: 0.0 }
+      ],
       itemBoxIndices: [0.18, 0.46, 0.80],
       mudPatches: [{ s: 0.63, side: 0.34, r: 36, color: '#29b6cc' }],
       icePatches: [],
@@ -157,7 +170,11 @@
       tileStyle: 'dirt',
       propTypes: ['doghouse', 'tree_oak', 'hay_bale', 'mud_sign', 'hydrant'],
       boostIndices: [0.10, 0.42, 0.70, 0.90],
-      jumpIndices: [0.30, 0.80],
+      jumpIndices: [
+        { s: 0.218, side: -0.25 },
+        { s: 0.538, side: 0.24 },
+        { s: 0.838, side: 0.0 }
+      ],
       itemBoxIndices: [0.15, 0.48, 0.76],
       mudPatches: [
         { s: 0.24, side: -0.25, r: 36, color: '#59371c' },
@@ -193,7 +210,11 @@
       tileStyle: 'snow',
       propTypes: ['pine_snow', 'snowman', 'ice_crystal', 'ski_cabin'],
       boostIndices: [0.12, 0.40, 0.66, 0.89],
-      jumpIndices: [0.48],
+      jumpIndices: [
+        { s: 0.220, side: 0.0 },
+        { s: 0.48, side: 0.0 },
+        { s: 0.660, side: 0.0 }
+      ],
       itemBoxIndices: [0.16, 0.50, 0.80],
       mudPatches: [],
       icePatches: [
@@ -228,9 +249,15 @@
       tileStyle: 'neon',
       propTypes: ['neon_cat', 'alley_lamp', 'dumpster'],
       boostIndices: [0.10, 0.36, 0.62, 0.86],
-      jumpIndices: [0.28, 0.72],
+      jumpIndices: [
+        { s: 0.28, side: 0.0 },
+        { s: 0.518, side: 0.0 },
+        { s: 0.728, side: 0.0 }
+      ],
       itemBoxIndices: [0.15, 0.44, 0.76],
-      mudPatches: [],
+      mudPatches: [
+        { s: 0.75, side: 0.0, r: 34, color: '#2b1e4a' }
+      ],
       icePatches: [],
       movers: [
         { type: 'roomba', s: 0.54, amp: 30, speed: 2.0, phase: 1.2 }
@@ -262,9 +289,15 @@
       tileStyle: 'checker',
       propTypes: ['toy_block', 'plush_dice', 'crayon_post'],
       boostIndices: [0.10, 0.32, 0.58, 0.84],
-      jumpIndices: [0.22, 0.72],
+      jumpIndices: [
+        { s: 0.228, side: 0.0 },
+        { s: 0.718, side: -0.20 }
+      ],
       itemBoxIndices: [0.14, 0.45, 0.78],
-      mudPatches: [],
+      mudPatches: [
+        { s: 0.25, side: 0.0, r: 32, color: '#ff595e' },
+        { s: 0.74, side: -0.20, r: 32, color: '#1982c4' }
+      ],
       icePatches: [],
       movers: [],
       points: [
@@ -713,53 +746,68 @@
       mctx.fill();
     });
 
-    // 7. Boost Pads
-    (def.boostIndices || []).forEach(function (bs) {
+    // 7. Narrow Precision Boost Pads (takes careful line aiming!)
+    (def.boostIndices || []).forEach(function (entry) {
+      var bs = typeof entry === 'number' ? entry : entry.s;
+      var side = typeof entry === 'number' ? 0 : (entry.side || 0);
       var wp = sampleAtS(waypoints, bs);
+      var px0 = wp.x + wp.nx * (rw * side);
+      var py0 = wp.y + wp.ny * (rw * side);
       ctx.save();
-      ctx.translate(wp.x, wp.y);
+      ctx.translate(px0, py0);
       ctx.rotate(wp.angle);
-      var bw = 48, bh = rw * 0.56;
+      var bw = 46, bh = Math.max(22, rw * 0.24);
+      ctx.fillStyle = '#141724';
+      ctx.fillRect(-bw * 0.5 - 2, -bh * 0.5 - 2, bw + 4, bh + 4);
       if (def.id === 'kitchen_tile') {
         ctx.fillStyle = '#c94c4c';
         ctx.fillRect(-bw * 0.5, -bh * 0.5, bw, bh);
         ctx.fillStyle = '#ffd54f';
-        ctx.fillRect(-bw * 0.38, -bh * 0.38, bw * 0.76, bh * 0.76);
+        ctx.fillRect(-bw * 0.36, -bh * 0.34, bw * 0.72, bh * 0.68);
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-bw * 0.2, -bh * 0.22, bw * 0.4, bh * 0.44);
+        ctx.fillRect(-bw * 0.18, -bh * 0.18, bw * 0.36, bh * 0.36);
       } else {
         ctx.fillStyle = '#ff5400';
         ctx.fillRect(-bw * 0.5, -bh * 0.5, bw, bh);
         ctx.fillStyle = '#ffea00';
-        ctx.fillRect(-bw * 0.30, -bh * 0.42, bw * 0.60, bh * 0.84);
+        ctx.fillRect(-bw * 0.30, -bh * 0.40, bw * 0.60, bh * 0.80);
         ctx.fillStyle = '#38f2ff';
-        ctx.fillRect(5, -bh * 0.30, 12, bh * 0.60);
+        ctx.fillRect(5, -bh * 0.28, 12, bh * 0.56);
       }
       ctx.restore();
 
       mctx.save();
-      mctx.translate(wp.x, wp.y);
+      mctx.translate(px0, py0);
       mctx.rotate(wp.angle);
       mctx.fillStyle = 'rgb(255,255,0)';
       mctx.fillRect(-bw * 0.5, -bh * 0.5, bw, bh);
       mctx.restore();
     });
 
-    // 8. Jump Pads
-    (def.jumpIndices || []).forEach(function (js) {
+    // 8. Narrow Precision Jump Pads (aligned ahead of road obstacles to leap over them!)
+    (def.jumpIndices || []).forEach(function (entry) {
+      var js = typeof entry === 'number' ? entry : entry.s;
+      var side = typeof entry === 'number' ? 0 : (entry.side || 0);
       var wp = sampleAtS(waypoints, js);
+      var px0 = wp.x + wp.nx * (rw * side);
+      var py0 = wp.y + wp.ny * (rw * side);
       ctx.save();
-      ctx.translate(wp.x, wp.y);
+      ctx.translate(px0, py0);
       ctx.rotate(wp.angle);
-      var jw = 36, jh = rw * 0.72;
+      var jw = 38, jh = Math.max(26, rw * 0.28);
+      ctx.fillStyle = '#141724';
+      ctx.fillRect(-jw * 0.5 - 2, -jh * 0.5 - 2, jw + 4, jh + 4);
       ctx.fillStyle = '#ffd54f';
       ctx.fillRect(-jw * 0.5, -jh * 0.5, jw, jh);
       ctx.fillStyle = '#1b1d26';
-      for (var st = -jh * 0.45; st < jh * 0.45; st += 14) ctx.fillRect(-jw * 0.5, st, jw, 6);
+      for (var st = -jh * 0.42; st < jh * 0.42; st += 10) ctx.fillRect(-jw * 0.5, st, jw, 4);
+      // Forward green launch arrow tip
+      ctx.fillStyle = '#38f2ff';
+      ctx.fillRect(jw * 0.5 - 6, -jh * 0.42, 6, jh * 0.84);
       ctx.restore();
 
       mctx.save();
-      mctx.translate(wp.x, wp.y);
+      mctx.translate(px0, py0);
       mctx.rotate(wp.angle);
       mctx.fillStyle = 'rgb(255,255,255)';
       mctx.fillRect(-jw * 0.5, -jh * 0.5, jw, jh);

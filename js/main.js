@@ -194,6 +194,11 @@
     $('set-crt').checked = !!s.crt;
     $('set-minimap').checked = s.minimap !== false;
     $('set-touch').checked = !!s.touchControls;
+    var diff = s.aiDifficulty || 'normal';
+    var diffBtns = document.querySelectorAll('[data-ai-diff]');
+    for (var db = 0; db < diffBtns.length; db++) {
+      diffBtns[db].classList.toggle('active', diffBtns[db].getAttribute('data-ai-diff') === diff);
+    }
     $('btn-mute-quick').textContent = s.muted ? 'SFX OFF' : 'SFX ON';
     updateTouchControlsVisibility();
   }
@@ -561,6 +566,7 @@
     app.race = new window.MaxiCart.RaceSession({
       mode: app.mode,
       cc: app.mode === 'tt' ? 100 : app.cc,
+      aiDifficulty: window.MaxiCart.Storage.getSettings().aiDifficulty || 'normal',
       trackId: trackId,
       p1CharId: app.p1Char,
       p2CharId: app.p2Char,
@@ -895,6 +901,14 @@
     $('set-touch').addEventListener('change', function () {
       window.MaxiCart.Storage.updateSettings({ touchControls: this.checked });
       applySettingsToUI();
+    });
+    document.querySelectorAll('[data-ai-diff]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var val = btn.getAttribute('data-ai-diff');
+        window.MaxiCart.Storage.updateSettings({ aiDifficulty: val });
+        window.MaxiCart.Audio.sfxClick();
+        applySettingsToUI();
+      });
     });
     $('btn-reset-save').addEventListener('click', function () {
       window.MaxiCart.Storage.resetAll();

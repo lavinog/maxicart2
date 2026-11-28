@@ -476,6 +476,25 @@
       window.setTimeout(function () { self.playTone(f, 0.06, 'square', 0.2); }, idx * 55);
     });
   };
+  AudioEngine.prototype.sfxTurkey = function () {
+    var self = this;
+    [420, 580, 390, 560, 340].forEach(function (f, idx) {
+      window.setTimeout(function () { self.playTone(f, 0.055, 'sawtooth', 0.18, self.sfxGain, f * 0.85); }, idx * 45);
+    });
+  };
+  AudioEngine.prototype.sfxEggBlast = function () {
+    this.playTone(220, 0.28, 'sawtooth', 0.28, this.sfxGain, 55);
+    this.playNoise(0.26, 0.24, 900);
+  };
+  AudioEngine.prototype.sfxLeashShoot = function () {
+    this.playTone(280, 0.14, 'triangle', 0.22, this.sfxGain, 840);
+  };
+  AudioEngine.prototype.sfxLeashSwap = function () {
+    var self = this;
+    [523, 784, 1046, 1319].forEach(function (f, idx) {
+      window.setTimeout(function () { self.playTone(f, 0.08, 'square', 0.22); }, idx * 45);
+    });
+  };
   AudioEngine.prototype.sfxLap = function (isFinal) {
     var notes = isFinal ? [523, 659, 784, 1046] : [523, 659, 784];
     var self = this;

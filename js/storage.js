@@ -16,6 +16,7 @@
         crt: false,
         minimap: true,
         touchControls: isTouchDevice(),
+        aiDifficulty: 'normal',
         muted: false
       },
       trophies: {},

@@ -12,7 +12,9 @@
     squeaky: 'SQUEAKY',
     yarn: 'YARN',
     star: 'CATNIP!',
-    squirrel: 'SQUIRREL!'
+    squirrel: 'SQUIRREL!',
+    turkey: 'TURKEY!',
+    leash: 'LEASH SWAP'
   };
 
   // --- CRISP 5x7 BITMAP PIXEL FONT (ZERO SUBPIXEL HINTING!) ---
@@ -96,9 +98,9 @@
     var baseY = vy + horizonY;
     var scaleH = horizonY < 80 ? 0.52 : 1.0;
 
-    // Celestial Anchor (Sun / Moon / Ringed Planet) — ultra-slow 0.14x parallax!
-    var celX = Math.floor((((0.25 - scroll * 1.0) % 1) + 1) % 1 * (vw + 120)) - 60;
-    var celY = vy + Math.floor(horizonY * 0.28);
+    // FURTHEST BACKGROUND LAYER (0.14x parallax): Round Sun / Moon / Cosmic Planet behind ALL clouds & mountains!
+    var celX = Math.floor((((0.28 - scroll * 0.14) % 1) + 1) % 1 * (vw + 80)) - 40;
+    var celY = vy + Math.floor(horizonY * 0.40);
 
     if (trackDef.horizonType === 'space') {
       // Layer 1 (Space): Deep multi-depth starfield + colorful cosmic nebula bands + ringed planet!
@@ -640,16 +642,69 @@
       });
     }
 
-    // 3f. Dropped Hazards & Projectiles
+    // 3f. Dropped Hazards, Projectiles, Flying Turkey, Falling Egg & 3D Retractable Leash!
     var hazards = opts.hazards || [];
     for (var hi = 0; hi < hazards.length; hi++) {
       var hz = hazards[hi];
-      var hImg = sprites.items[hz.type] || sprites.items.yarn;
-      (function (img) {
-        projectPush(hz.x, hz.y, hz.z || 0, 13, 13, 850, function (s) {
-          ctx.drawImage(img, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
-        });
-      })(hImg);
+      if (hz.type === 'turkey') {
+        var tImg = (Math.floor(timeSec * 12) % 2 === 0) ? sprites.items.turkey : (sprites.items.turkey_flap || sprites.items.turkey);
+        (function (img, zH) {
+          projectPush(hz.x, hz.y, zH, 20, 20, 960, function (s) {
+            var shW = Math.max(4, s.dw * 0.40);
+            var shH = Math.max(2, s.dh * 0.13);
+            ctx.fillStyle = 'rgba(0,0,0,0.40)';
+            ctx.beginPath();
+            ctx.ellipse(Math.floor(s.sx), Math.floor(s.groundSy), shW, shH, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.drawImage(img, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
+          });
+        })(tImg, (hz.z || 18) + Math.sin(timeSec * 10) * 1.8);
+      } else if (hz.type === 'egg') {
+        (function (img) {
+          projectPush(hz.x, hz.y, hz.z || 0, 12, 12, 900, function (s) {
+            ctx.fillStyle = 'rgba(0,0,0,0.36)';
+            ctx.beginPath();
+            ctx.ellipse(Math.floor(s.sx), Math.floor(s.groundSy), Math.max(3, s.dw * 0.36), Math.max(1.5, s.dh * 0.12), 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.drawImage(img, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
+          });
+        })(sprites.items.egg || sprites.items.yarn);
+      } else if (hz.type === 'leash') {
+        // Project 3D segmented retractable leash cord from owner kart to extending brass clasp!
+        if (hz.owner) {
+          var ox = hz.owner.x, oy = hz.owner.y, oz = (hz.owner.z || 0) + 5;
+          var segCount = 12;
+          for (var ls = 1; ls < segCount; ls++) {
+            var frac = ls / segCount;
+            var lx = ox + (hz.x - ox) * frac;
+            var ly = oy + (hz.y - oy) * frac;
+            var lz = oz + ((hz.z || 5) - oz) * frac + Math.sin(frac * Math.PI) * 1.6;
+            projectPush(lx, ly, lz, 4.5, 4.5, 900, function (s) {
+              var sz = Math.max(2, Math.ceil(s.dw));
+              ctx.fillStyle = '#0f2e2b';
+              ctx.fillRect(Math.floor(s.sx - sz * 0.5) - 1, Math.floor(s.sy - sz * 0.5) - 1, sz + 2, sz + 2);
+              ctx.fillStyle = '#ffd54f';
+              ctx.fillRect(Math.floor(s.sx - sz * 0.5), Math.floor(s.sy - sz * 0.5), sz, sz);
+            });
+          }
+        }
+        (function (img) {
+          projectPush(hz.x, hz.y, hz.z || 5, 13, 13, 920, function (s) {
+            ctx.fillStyle = 'rgba(0,0,0,0.32)';
+            ctx.beginPath();
+            ctx.ellipse(Math.floor(s.sx), Math.floor(s.groundSy), Math.max(3, s.dw * 0.36), Math.max(1.5, s.dh * 0.12), 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.drawImage(img, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
+          });
+        })(sprites.items.leash_clasp || sprites.items.leash);
+      } else {
+        var hImg = sprites.items[hz.type] || sprites.items.yarn;
+        (function (img) {
+          projectPush(hz.x, hz.y, hz.z || 0, 13, 13, 850, function (s) {
+            ctx.drawImage(img, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
+          });
+        })(hImg);
+      }
     }
 
     // 3g. Drift Tire Smoke, Spark & Popped Biscuit Particles

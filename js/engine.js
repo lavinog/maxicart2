@@ -3,14 +3,20 @@
   window.MaxiCart = window.MaxiCart || {};
 
   var TOTAL_LAPS = 3;
-  var GP_POINTS = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1];
-  var RANK_SCORE_RATE = [0, 50, 40, 32, 25, 20, 16, 12, 9, 6, 4]; // pts/sec in 1st..10th
-  var FINISH_SCORE_BONUS = [1000, 750, 550, 400, 300, 220, 160, 110, 70, 40];
+  var GP_POINTS = [15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1, 0];
+  var RANK_SCORE_RATE = [0, 50, 40, 32, 26, 22, 18, 15, 12, 10, 8, 6, 4]; // pts/sec in 1st..12th
+  var FINISH_SCORE_BONUS = [1000, 750, 550, 420, 320, 240, 180, 140, 100, 70, 50, 30];
   var KART_WALL_RADIUS = 12; // Full kart-width barrier collision radius!
   var ITEM_POOL_FRONT = ['yarn', 'yarn', 'tennis', 'treat'];
-  var ITEM_POOL_MID = ['treat', 'tennis', 'squeaky', 'yarn', 'triple_treat'];
-  var ITEM_POOL_BACK = ['triple_treat', 'star', 'squirrel', 'squeaky', 'triple_treat'];
-  var ALL_ITEMS = ['treat', 'triple_treat', 'tennis', 'squeaky', 'yarn', 'star', 'squirrel'];
+  var ITEM_POOL_MID = ['treat', 'tennis', 'squeaky', 'yarn', 'leash', 'turkey', 'triple_treat'];
+  var ITEM_POOL_BACK = ['triple_treat', 'star', 'turkey', 'leash', 'squirrel', 'squeaky'];
+  var ALL_ITEMS = ['treat', 'triple_treat', 'tennis', 'squeaky', 'yarn', 'star', 'squirrel', 'turkey', 'leash'];
+
+  var AI_DIFFICULTY = {
+    easy:   { label: 'EASY',   paceMult: 0.85, rbMin: -0.10, rbMax: 0.03, itemDelayMult: 1.55, driftEnabled: false, steerThresh: 0.11, skillSpread: 0.08 },
+    normal: { label: 'NORMAL', paceMult: 1.00, rbMin: -0.07, rbMax: 0.08, itemDelayMult: 1.00, driftEnabled: true,  steerThresh: 0.07, skillSpread: 0.11 },
+    hard:   { label: 'HARD',   paceMult: 1.09, rbMin: -0.03, rbMax: 0.13, itemDelayMult: 0.65, driftEnabled: true,  steerThresh: 0.04, skillSpread: 0.09 }
+  };
 
   var CC_CONFIG = {
     50:  { speedBase: 146, accelScale: 0.94, aiPace: 0.83 },
@@ -90,6 +96,9 @@
     this.mode = opts.mode;
     this.cc = opts.cc || 100;
     this.ccCfg = CC_CONFIG[this.cc] || CC_CONFIG[100];
+    var diffKey = opts.aiDifficulty || (window.MaxiCart.Storage.getSettings().aiDifficulty) || 'normal';
+    this.aiDifficulty = AI_DIFFICULTY[diffKey] ? diffKey : 'normal';
+    this.aiCfg = AI_DIFFICULTY[this.aiDifficulty];
     this.track = window.MaxiCart.buildTrack(opts.trackId);
     // Wipe previous race's tire marks cleanly on start!
     this.track.clearSkidMarks();
@@ -241,11 +250,11 @@
         lapStartMs: 0,
         bestLapMs: Infinity,
 
-        // AI personality
+        // AI personality (scaled by 3-level AI Difficulty!)
         aiLane: (Math.random() - 0.5) * 0.56,
         aiLaneTimer: 2 + Math.random() * 4,
-        aiSkill: self.ccCfg.aiPace * (0.94 + Math.random() * 0.11),
-        aiItemDelay: 1.5 + Math.random() * 2.5
+        aiSkill: self.ccCfg.aiPace * self.aiCfg.paceMult * (0.94 + Math.random() * self.aiCfg.skillSpread),
+        aiItemDelay: (1.5 + Math.random() * 2.5) * self.aiCfg.itemDelayMult
       };
 
       self.karts.push(kart);
@@ -436,12 +445,13 @@
     var desiredAngle = Math.atan2(ty - k.y, tx - k.x);
     var diff = normAngle(desiredAngle - k.angle);
 
+    var aiCfg = this.aiCfg || AI_DIFFICULTY.normal;
     var inp = {
       gas: true,
       brake: false,
-      left: diff < -0.07,
-      right: diff > 0.07,
-      drift: Math.abs(diff) > 0.44 && k.speed > k.baseMaxSpeed * 0.72,
+      left: diff < -aiCfg.steerThresh,
+      right: diff > aiCfg.steerThresh,
+      drift: aiCfg.driftEnabled && Math.abs(diff) > (this.aiDifficulty === 'hard' ? 0.34 : 0.44) && k.speed > k.baseMaxSpeed * 0.68,
       item: false,
       horn: false,
       rear: false
@@ -451,7 +461,7 @@
       k.aiItemDelay -= dt;
       if (k.aiItemDelay <= 0) {
         inp.item = true;
-        k.aiItemDelay = 1.6 + Math.random() * 2.2;
+        k.aiItemDelay = (1.6 + Math.random() * 2.2) * aiCfg.itemDelayMult;
       }
     }
     return inp;
@@ -572,8 +582,8 @@
         if (k.isHuman) audio.sfxBoost();
       }
     } else if (terr === TERRAIN.JUMP && k.z <= 1) {
-      k.vz = 120;
-      k.boostTimer = Math.max(k.boostTimer, 0.45);
+      k.vz = 132;
+      k.boostTimer = Math.max(k.boostTimer, 0.50);
       if (k.isHuman) audio.sfxHop();
     }
 
@@ -583,7 +593,7 @@
     if (!k.isHuman) {
       var humanProg = this.humanKarts.length > 0 ? this.humanKarts[0].progress : k.progress;
       var gap = humanProg - k.progress;
-      var rb = Math.max(-0.07, Math.min(0.08, gap * 0.28));
+      var rb = Math.max(this.aiCfg.rbMin, Math.min(this.aiCfg.rbMax, gap * 0.28));
       topSpd *= (k.aiSkill + rb);
     }
     if (k.starTimer > 0) topSpd *= 1.26;
@@ -664,12 +674,12 @@
           k.driftDir = 0;
           k.driftCharge = 0;
         } else {
-          // SMOOTH, WIDE POWERSLIDE CURVE CONTROL!
-          // Steer IN (+1) = tightens smoothly (0.94x)
-          // Neutral  (0)  = comfortable wide drift (0.56x)
-          // Counter (-1)  = wide sweeping outward slide (0.18x) — never yanks harshly!
+          // SMOOTH, EXTRA-SLIDEY POWERSLIDE CURVE CONTROL!
+          // Steer IN (+1) = sweeps tightly (0.88x)
+          // Neutral  (0)  = wide sliding drift (0.50x)
+          // Counter (-1)  = wide outward powerslide (0.12x)
           var align = steerInput * k.driftDir; // -1, 0, or +1
-          var turnMult = align > 0 ? 0.94 : (align < 0 ? 0.18 : 0.56);
+          var turnMult = align > 0 ? 0.88 : (align < 0 ? 0.12 : 0.50);
           k.angle += k.driftDir * k.turnRate * turnMult * dt * iceFactor;
 
           // Build mini-turbo faster when leaning into the turn
@@ -682,13 +692,13 @@
       }
     }
 
-    // Smooth Drift Slip Angle + Velocity Inertia (gives genuine rear-end slide feel!)
-    var targetSlip = k.driftDir !== 0 ? (k.driftDir * 0.36) : 0;
-    k.driftSlip += (targetSlip - k.driftSlip) * Math.min(1, dt * (k.driftDir !== 0 ? 6.5 : 8.5));
+    // Extra-Slidey Drift Slip Angle + Velocity Inertia (wider rear-end lateral slide!)
+    var targetSlip = k.driftDir !== 0 ? (k.driftDir * 0.48) : 0;
+    k.driftSlip += (targetSlip - k.driftSlip) * Math.min(1, dt * (k.driftDir !== 0 ? 5.6 : 7.8));
 
-    // Actual travel heading lags behind nose angle when drifting or on ice!
-    var targetMoveAngle = k.angle - k.driftSlip * 0.82;
-    var gripRate = (terr === TERRAIN.ICE) ? 3.2 : (k.driftDir !== 0 ? 5.2 : 13.5);
+    // Actual travel heading lags further behind nose angle when drifting or on ice!
+    var targetMoveAngle = k.angle - k.driftSlip * 0.94;
+    var gripRate = (terr === TERRAIN.ICE) ? 2.6 : (k.driftDir !== 0 ? 3.5 : 13.0);
     k.velAngle = normAngle(k.velAngle + normAngle(targetMoveAngle - k.velAngle) * Math.min(1, dt * gripRate));
 
     // Vertical Hop/Jump Physics
@@ -916,6 +926,30 @@
       }
       k.item = null;
       k.itemCharges = 0;
+    } else if (item === 'turkey') {
+      // Flying Turkey! Soars fast along the track until it catches 1st place & lays an explosive egg!
+      var tkSpd = Math.max(415, this.ccCfg.speedBase * 2.15);
+      this.hazards.push({
+        type: 'turkey', owner: k,
+        x: k.x + Math.cos(k.angle) * 16, y: k.y + Math.sin(k.angle) * 16,
+        vx: Math.cos(k.angle) * tkSpd, vy: Math.sin(k.angle) * tkSpd,
+        z: 18, life: 24.0, homing: false, speed: tkSpd, wpIdx: k.wpIdx
+      });
+      if (k.isHuman && audio.sfxTurkey) audio.sfxTurkey();
+      k.item = null;
+      k.itemCharges = 0;
+    } else if (item === 'leash') {
+      // Retractable Leash! Extends forward up to 2s; snags first rival to SWAP PLACES! Cancels on wall or timeout.
+      var lsSpd = Math.max(440, k.speed + 245);
+      this.hazards.push({
+        type: 'leash', owner: k,
+        x: k.x + Math.cos(k.angle) * 14, y: k.y + Math.sin(k.angle) * 14,
+        vx: Math.cos(k.angle) * lsSpd, vy: Math.sin(k.angle) * lsSpd,
+        z: 5, life: 2.0, homing: false, speed: lsSpd, wpIdx: k.wpIdx
+      });
+      if (k.isHuman && audio.sfxLeashShoot) audio.sfxLeashShoot();
+      k.item = null;
+      k.itemCharges = 0;
     }
   };
 
@@ -1076,6 +1110,67 @@
     return { nx: tx / tlen, ny: ty / tlen };
   };
 
+  // Helper: Shortest distance from point (px, py) to segment (ax, ay)-(bx, by)
+  function pointToSegDist(px, py, ax, ay, bx, by) {
+    var abx = bx - ax, aby = by - ay;
+    var len2 = abx * abx + aby * aby;
+    if (len2 < 0.001) return Math.hypot(px - ax, py - ay);
+    var t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / len2));
+    return Math.hypot(px - (ax + abx * t), py - (ay + aby * t));
+  }
+
+  RaceSession.prototype.findFirstPlaceTarget = function (owner) {
+    var best = null;
+    for (var i = 0; i < this.karts.length; i++) {
+      var c = this.karts[i];
+      if (c.finished || c.fallTimer > 0) continue;
+      if (c === owner && this.karts.length > 1) continue;
+      if (!best || c.rank < best.rank) best = c;
+    }
+    // Prefer strict 1st place (even if owner is 2nd+, best is rank 1; if owner IS 1st, targets 2nd!)
+    return best || owner;
+  };
+
+  RaceSession.prototype.swapKartPlaces = function (a, b) {
+    var fields = ['x', 'y', 'z', 'angle', 'velAngle', 'camAngle', 'wpIdx', 'lap', 'sectorMask', 'progress'];
+    for (var f = 0; f < fields.length; f++) {
+      var key = fields[f];
+      var tmp = a[key];
+      a[key] = b[key];
+      b[key] = tmp;
+    }
+    a.driftDir = 0; a.driftSlip = 0; a.driftCharge = 0;
+    b.driftDir = 0; b.driftSlip = 0; b.driftCharge = 0;
+    a.speed = Math.max(a.speed, a.baseMaxSpeed * 0.55);
+    b.speed = Math.max(b.speed, b.baseMaxSpeed * 0.45);
+
+    // Teleport-swap sparkle bursts at BOTH swapped karts!
+    var cols = ['#38f2ff', '#ffd54f', '#ffffff', '#2dd4bf'];
+    var pair = [a, b];
+    for (var p = 0; p < 2; p++) {
+      var pk = pair[p];
+      for (var s = 0; s < 8; s++) {
+        var ang = (s / 8) * Math.PI * 2;
+        this.spawnParticle(pk.x, pk.y, pk.z + 8, Math.cos(ang) * 52, Math.sin(ang) * 52, 55, 5, cols[s % cols.length], 0.55, null, 150);
+      }
+    }
+    this.addScore(a, 150, 'LEASH SWAP!');
+    this.triggerCelebration(a);
+    if (a.isHuman) {
+      a.bannerText = 'SWAPPED WITH ' + b.charDef.name.toUpperCase() + '!';
+      a.bannerColor = '#2dd4bf';
+      a.bannerTimer = 1.6;
+    }
+    if (b.isHuman) {
+      b.bannerText = 'LEASH SWAPPED!';
+      b.bannerColor = '#ff9e00';
+      b.bannerTimer = 1.6;
+    }
+    if ((a.isHuman || b.isHuman) && window.MaxiCart.Audio.sfxLeashSwap) {
+      window.MaxiCart.Audio.sfxLeashSwap();
+    }
+  };
+
   RaceSession.prototype.updateHazards = function (dt) {
     var TERRAIN = window.MaxiCart.TERRAIN;
     var wps = this.track.waypoints;
@@ -1085,6 +1180,145 @@
       var hz = this.hazards[i];
       hz.life -= dt;
       if (hz.life <= 0) { this.hazards.splice(i, 1); continue; }
+
+      // --- FALLING TURKEY EGG: DROPS ONTO LEADER & KNOCKS OUT NEARBY PLAYERS! ---
+      if (hz.type === 'egg') {
+        if (hz.target && !hz.target.fallTimer) {
+          hz.x += (hz.target.x - hz.x) * Math.min(1, dt * 16);
+          hz.y += (hz.target.y - hz.y) * Math.min(1, dt * 16);
+        }
+        hz.z += (hz.vz || -130) * dt;
+        if (hz.z <= 1) {
+          var rad = hz.blastRadius || 52;
+          // Yolk & eggshell blast particles!
+          for (var ep = 0; ep < 14; ep++) {
+            var ea = (ep / 14) * Math.PI * 2;
+            var es = 38 + (ep % 3) * 24;
+            this.spawnParticle(
+              hz.x, hz.y, 4,
+              Math.cos(ea) * es, Math.sin(ea) * es, 68 + (ep % 2) * 28,
+              5.5, (ep % 2 === 0) ? '#ffd54f' : '#fff7e6', 0.65, null, 210
+            );
+          }
+          if (window.MaxiCart.Audio.sfxEggBlast) window.MaxiCart.Audio.sfxEggBlast();
+          for (var ek = 0; ek < this.karts.length; ek++) {
+            var victim = this.karts[ek];
+            if (victim.fallTimer > 0 || victim.finished) continue;
+            if (Math.hypot(victim.x - hz.x, victim.y - hz.y) <= rad) {
+              if (victim.starTimer <= 0) {
+                this.triggerSpinout(victim, hz.owner);
+                if (victim.isHuman) {
+                  victim.bannerText = 'TURKEY EGGED!!';
+                  victim.bannerColor = '#ffd54f';
+                  victim.bannerTimer = 1.6;
+                }
+              }
+            }
+          }
+          this.hazards.splice(i, 1);
+        }
+        continue;
+      }
+
+      // --- FLYING TURKEY: FLIES ALONG TRACK TO 1ST PLACE & LAYS AN EGG ON THEM! ---
+      if (hz.type === 'turkey') {
+        // Update nearest waypoint
+        var tbIdx = hz.wpIdx || 0;
+        var tbD2 = Infinity;
+        for (var toff = -10; toff <= 22; toff++) {
+          var tidx = (tbIdx + toff + nWp) % nWp;
+          var twdx = wps[tidx].x - hz.x;
+          var twdy = wps[tidx].y - hz.y;
+          var td2 = twdx * twdx + twdy * twdy;
+          if (td2 < tbD2) { tbD2 = td2; tbIdx = tidx; }
+        }
+        hz.wpIdx = tbIdx;
+
+        var leader = this.findFirstPlaceTarget(hz.owner);
+        var distLeader = leader ? Math.hypot(leader.x - hz.x, leader.y - hz.y) : 9999;
+        var tCurA = Math.atan2(hz.vy, hz.vx);
+        var tWantA;
+        if (leader && distLeader < 185) {
+          tWantA = Math.atan2(leader.y - hz.y, leader.x - hz.x);
+          hz.z += (14 - hz.z) * Math.min(1, dt * 6);
+        } else {
+          var tLookWp = wps[(hz.wpIdx + 8) % nWp];
+          tWantA = Math.atan2(tLookWp.y - hz.y, tLookWp.x - hz.x);
+          hz.z += (18 - hz.z) * Math.min(1, dt * 5);
+        }
+        var tNewA = tCurA + normAngle(tWantA - tCurA) * Math.min(1, dt * 11.5);
+        hz.vx = Math.cos(tNewA) * hz.speed;
+        hz.vy = Math.sin(tNewA) * hz.speed;
+        hz.x += hz.vx * dt;
+        hz.y += hz.vy * dt;
+
+        // Lay the egg once caught up to 1st place!
+        if (leader && Math.hypot(leader.x - hz.x, leader.y - hz.y) < 24) {
+          this.hazards.push({
+            type: 'egg', owner: hz.owner, target: leader,
+            x: leader.x, y: leader.y, vx: 0, vy: 0,
+            z: 15, vz: -125, life: 0.6, blastRadius: 54
+          });
+          // Feathers puff as turkey zooms away!
+          for (var fp = 0; fp < 6; fp++) {
+            var fa = (fp / 6) * Math.PI * 2;
+            this.spawnParticle(hz.x, hz.y, 16, Math.cos(fa) * 35, Math.sin(fa) * 35, 35, 4.5, (fp % 2 === 0) ? '#e63946' : '#ff9e00', 0.55, null, 90);
+          }
+          if (window.MaxiCart.Audio.sfxTurkey) window.MaxiCart.Audio.sfxTurkey();
+          this.hazards.splice(i, 1);
+        }
+        continue;
+      }
+
+      // --- RETRACTABLE LEASH: EXTENDS FORWARD, SNAGS FIRST RIVAL TO SWAP PLACES! ---
+      if (hz.type === 'leash') {
+        var lStepDist = Math.hypot(hz.vx * dt, hz.vy * dt);
+        var lSubs = Math.max(1, Math.min(4, Math.ceil(lStepDist / 7)));
+        var lSubDt = dt / lSubs;
+        var lCanceled = false;
+        var lSnagged = null;
+
+        for (var ls = 0; ls < lSubs; ls++) {
+          var lnx = hz.x + hz.vx * lSubDt;
+          var lny = hz.y + hz.vy * lSubDt;
+          if (this.track.getTerrain(lnx, lny) === TERRAIN.WALL) {
+            // Canceled on wall impact!
+            for (var wp2 = 0; wp2 < 5; wp2++) {
+              var wa2 = (wp2 / 5) * Math.PI * 2;
+              this.spawnParticle(lnx, lny, 5, Math.cos(wa2) * 35, Math.sin(wa2) * 35, 35, 3.5, '#ffd54f', 0.35, null, 150);
+            }
+            if (hz.owner && hz.owner.isHuman) window.MaxiCart.Audio.sfxBounce();
+            lCanceled = true;
+            break;
+          }
+          hz.x = lnx;
+          hz.y = lny;
+
+          // Contact check against every rival along clasp tip & leash cord!
+          for (var lk = 0; lk < this.karts.length; lk++) {
+            var lCand = this.karts[lk];
+            if (lCand === hz.owner || lCand.finished || lCand.fallTimer > 0) continue;
+            var dTip = Math.hypot(lCand.x - hz.x, lCand.y - hz.y);
+            var dSeg = hz.owner ? pointToSegDist(lCand.x, lCand.y, hz.owner.x, hz.owner.y, hz.x, hz.y) : dTip;
+            if (dTip < 16 || dSeg < 12) {
+              lSnagged = lCand;
+              break;
+            }
+          }
+          if (lSnagged) break;
+        }
+
+        if (lSnagged && hz.owner && !hz.owner.finished && hz.owner.fallTimer <= 0) {
+          this.swapKartPlaces(hz.owner, lSnagged);
+          this.hazards.splice(i, 1);
+          continue;
+        }
+        if (lCanceled) {
+          this.hazards.splice(i, 1);
+          continue;
+        }
+        continue;
+      }
 
       // Track nearest spline waypoint for moving projectiles
       if (hz.vx !== 0 || hz.vy !== 0) {
@@ -1284,7 +1518,7 @@
       if (k.lap > this.totalLaps) {
         k.finished = true;
         k.finishTimeMs = this.elapsedMs;
-        this.addScore(k, FINISH_SCORE_BONUS[(k.rank || 10) - 1] || 40, 'FINISH');
+        this.addScore(k, FINISH_SCORE_BONUS[(k.rank || 12) - 1] || 30, 'FINISH');
         if (k.isHuman) {
           k.bannerText = 'FINISH!';
           k.bannerColor = '#4ade80';

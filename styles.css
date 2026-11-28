@@ -260,15 +260,15 @@ html, body {
 .cc-name { font-size: 14px; font-weight: 900; margin-bottom: 6px; letter-spacing: 1px; }
 .cc-card p { margin: 0; font-size: 12px; color: #c5d2f5; line-height: 1.4; }
 
-/* Character Select */
-.char-layout { display: grid; grid-template-columns: 1.55fr 1fr; gap: 14px; }
-.char-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+/* Character Select (12 Racers: 6x2 Desktop, 4x3 Mobile) */
+.char-layout { display: grid; grid-template-columns: 1.7fr 1fr; gap: 14px; }
+.char-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; }
 .char-card {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 7px 4px 5px;
+  padding: 6px 3px 4px;
   background: #192242;
   border: 3px solid #3c4f87;
   cursor: pointer;
@@ -277,7 +277,7 @@ html, body {
 .char-card:hover { transform: translateY(-2px); border-color: #a8c4ff; }
 .char-card.selected-p1 { border-color: #ffd54f; background: #2c355f; box-shadow: 0 0 12px rgba(255, 213, 79, 0.5); }
 .char-card.selected-p2 { border-color: #56c2ff; background: #20375e; box-shadow: 0 0 12px rgba(86, 194, 255, 0.5); }
-.char-card canvas { width: 64px; height: 64px; image-rendering: pixelated; }
+.char-card canvas { width: 54px; height: 54px; image-rendering: pixelated; }
 .char-card-name { margin-top: 4px; font-size: 12px; font-weight: 900; color: #fff; letter-spacing: 0.5px; }
 .char-card-class { font-size: 10px; color: #9cb4f0; }
 .char-tag { position: absolute; top: 3px; right: 3px; font-size: 10px; font-weight: 900; padding: 1px 4px; background: #ffd54f; color: #111; }
@@ -445,7 +445,38 @@ html, body {
 #podium-canvas { width: min(560px, 92%); height: auto; image-rendering: pixelated; border: 3px solid #ffd54f; background: #101630; margin: 10px auto; display: block; }
 .podium-summary { font-size: 13px; color: #dce6ff; margin-bottom: 8px; }
 
-/* Settings & Controls */
+/* Settings, AI Difficulty & Controls */
+.cc-diff-bar {
+  margin-top: 14px;
+  padding: 10px 14px;
+  background: #141c38;
+  border: 2px solid #3b4f8c;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cc-diff-label { font-size: 12px; font-weight: 900; color: #a8c4ff; letter-spacing: 1px; }
+.diff-group { display: flex; gap: 6px; }
+.diff-btn {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  padding: 6px 11px;
+  background: #1d284d;
+  color: #b7c8f7;
+  border: 2px solid #485e99;
+  cursor: pointer;
+}
+.diff-btn:hover { border-color: #a8c4ff; color: #ffffff; }
+.diff-btn.active {
+  background: #f0a500;
+  color: #111116;
+  border-color: #fff2b2;
+  box-shadow: 0 2px 0 #7a4b00;
+}
 .settings-list { display: flex; flex-direction: column; gap: 10px; text-align: left; }
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; background: #141c38; border: 2px solid #304173; font-size: 13px; }
 .setting-row input[type="range"] { width: 140px; accent-color: #ffd54f; }
@@ -461,8 +492,8 @@ html, body {
 
 @media (max-width: 780px) {
   .cc-grid, .char-layout, .cups-container, .controls-columns, .results-table { grid-template-columns: 1fr; }
-  .char-grid { grid-template-columns: repeat(5, 1fr); gap: 6px; }
-  .char-card canvas { width: 48px; height: 48px; }
+  .char-grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .char-card canvas { width: 46px; height: 46px; }
   .char-card-name { font-size: 10px; }
   .touch-btn.steer { width: 60px; height: 60px; font-size: 22px; }
   .touch-btn.action { width: 60px; height: 48px; font-size: 12px; }

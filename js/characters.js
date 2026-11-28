@@ -72,6 +72,20 @@
       kartColor: '#4c1d7a', kartTrim: '#b8f230', accentColor: '#dff576', collarColor: '#b8f230',
       coat: '#1a1b22', coatShade: '#0f1016', coatHi: '#383c4d', earColor: '#16171f', earShade: '#0d0e14',
       stats: { speed: 3, accel: 5, handling: 5, weight: 1 }
+    },
+    {
+      id: 'dale', name: 'Dale', weightClass: 'Heavy', species: 'dog', number: '11',
+      voice: { type: 'woof', pitch: 245, pitchEnd: 165, dur: 0.16 },
+      kartColor: '#20b8d6', kartTrim: '#0f6c80', accentColor: '#e8fbff', collarColor: '#b81d2c',
+      coat: '#f5f0e3', coatShade: '#d6ccb8', coatHi: '#ffffff', earColor: '#efe5d0', earShade: '#cfb8a4',
+      stats: { speed: 4, accel: 3, handling: 3, weight: 4 }
+    },
+    {
+      id: 'tori', name: 'Tori', weightClass: 'Light', species: 'cat', number: '12',
+      voice: { type: 'meow', pitch: 560, pitchEnd: 430, dur: 0.20 },
+      kartColor: '#f0876c', kartTrim: '#a84732', accentColor: '#ffe0b5', collarColor: '#b5c95c',
+      coat: '#6c707a', coatShade: '#4a4e57', coatHi: '#8b909c', earColor: '#5c606b', earShade: '#3d404a',
+      stats: { speed: 3, accel: 5, handling: 5, weight: 2 }
     }
   ];
 
@@ -464,6 +478,112 @@
       px(ctx, 23, 35, 2, 9, '#ffffff');
       // Neon lime cat collar
       boxOut(ctx, 14, 33, 20, 4, '#b8f230', '#2b4006');
+    } else if (c.id === 'dale') {
+      // Dale — Creamy-white Husky with dark charcoal saddle back, upright pointy ears, amber eyes & red snowflake bandana!
+      // Dark charcoal/black husky saddle visible behind shoulders
+      boxOut(ctx, 9, 28, 30, 14, '#2c2f38', '#0e1017');
+      px(ctx, 11, 29, 26, 7, '#3f4452');
+      px(ctx, 14, 30, 20, 12, '#f5f0e3');
+
+      // Pointy upright creamy husky ears with warm peachy-pink inner ear
+      boxOut(ctx, 8, 4, 9, 14, '#f0e6d2', '#1a1a22');
+      px(ctx, 10, 6, 5, 10, '#ffffff');
+      px(ctx, 11, 9, 3, 6, '#ddb4a2');
+      boxOut(ctx, 31, 4, 9, 14, '#f0e6d2', '#1a1a22');
+      px(ctx, 33, 6, 5, 10, '#ffffff');
+      px(ctx, 34, 9, 3, 6, '#ddb4a2');
+
+      // Creamy white fluffy husky head & cheeks
+      boxOut(ctx, 10, 11, 28, 22, '#e3dac6', '#1a1a22');
+      px(ctx, 12, 12, 24, 20, '#f5f0e3');
+      px(ctx, 14, 12, 20, 7, '#ffffff');
+      // Subtle dark forehead/crown shadowing
+      px(ctx, 13, 11, 22, 2, '#d8ceb8');
+
+      // Warm amber-brown husky eyes with dark eyeliner rims!
+      boxOut(ctx, 14, 17, 6, 5, '#7a4d23', '#1c1d24');
+      px(ctx, 16, 18, 2, 3, '#1a1008');
+      dot(ctx, 15, 18, '#ffffff');
+      boxOut(ctx, 28, 17, 6, 5, '#7a4d23', '#1c1d24');
+      px(ctx, 30, 18, 2, 3, '#1a1008');
+      dot(ctx, 29, 18, '#ffffff');
+
+      // Long creamy muzzle with light speckled bridge, dark nose & happy open smile
+      boxOut(ctx, 17, 22, 14, 10, '#f5f0e3', '#9e9584');
+      px(ctx, 19, 22, 10, 2, '#d6d2cc');
+      boxOut(ctx, 21, 23, 6, 4, '#241d1e', '#0d0a0b');
+      dot(ctx, 22, 24, '#594c4e');
+      // Happy dark lip line + smiling open mouth
+      px(ctx, 18, 28, 12, 2, '#241b1c');
+      px(ctx, 20, 29, 8, 2, '#4d2128');
+      px(ctx, 22, 30, 4, 2, '#ff7a98');
+
+      // Signature RED SNOWFLAKE BANDANA!
+      boxOut(ctx, 13, 33, 22, 5, '#b81d2c', '#4d0810');
+      boxOut(ctx, 16, 37, 16, 6, '#b81d2c', '#4d0810');
+      px(ctx, 19, 42, 10, 2, '#8c121e');
+      // Crisp white snowflake pattern on the red bandana
+      dot(ctx, 16, 35, '#ffffff');
+      dot(ctx, 23, 35, '#ffffff');
+      dot(ctx, 24, 34, '#ffffff');
+      dot(ctx, 24, 36, '#ffffff');
+      dot(ctx, 25, 35, '#ffffff');
+      dot(ctx, 31, 35, '#ffffff');
+      dot(ctx, 20, 39, '#ffffff');
+      dot(ctx, 27, 39, '#ffffff');
+      dot(ctx, 24, 41, '#ffffff');
+    } else if (c.id === 'tori') {
+      // Tori — Dilute Tortoiseshell Cat with slate-gray & peach/cream patches, olive-green slit eyes & white chest!
+      // Tall upright tortoiseshell cat ears with warm peachy-pink inner ear
+      boxOut(ctx, 7, 4, 10, 14, '#5e626e', '#14161f');
+      px(ctx, 9, 6, 6, 10, '#787d8a');
+      px(ctx, 10, 8, 4, 7, '#e3b69b');
+      boxOut(ctx, 31, 4, 10, 14, '#5e626e', '#14161f');
+      px(ctx, 33, 6, 6, 10, '#787d8a');
+      px(ctx, 34, 8, 4, 7, '#d9ab91');
+
+      // Round expressive dilute-tortie cat head
+      boxOut(ctx, 10, 11, 28, 22, '#4e525c', '#14161f');
+      px(ctx, 12, 12, 24, 20, '#6c707a');
+      // Warm peach & cream mottled tortie forehead & cheek patches (matching tori_1.jpg!)
+      px(ctx, 15, 13, 8, 5, '#ecc59e');
+      px(ctx, 17, 14, 5, 3, '#f7dec3');
+      px(ctx, 26, 14, 6, 4, '#dfb28c');
+      px(ctx, 12, 23, 7, 5, '#e3ba96');
+      px(ctx, 30, 24, 5, 5, '#d9ab84');
+      // Soft gray nose bridge
+      px(ctx, 21, 18, 6, 7, '#7d828f');
+      px(ctx, 22, 19, 4, 4, '#959ba8');
+
+      // Gorgeous olive/sage yellow-green almond cat eyes with crisp vertical black slits!
+      boxOut(ctx, 13, 17, 7, 6, '#b5c95c', '#121417');
+      px(ctx, 14, 18, 5, 4, '#cfe079');
+      px(ctx, 16, 18, 1, 4, '#0c0d10');
+      dot(ctx, 14, 18, '#ffffff');
+
+      boxOut(ctx, 28, 17, 7, 6, '#b5c95c', '#121417');
+      px(ctx, 29, 18, 5, 4, '#cfe079');
+      px(ctx, 31, 18, 1, 4, '#0c0d10');
+      dot(ctx, 29, 18, '#ffffff');
+
+      // Cute dusty-pink nose & soft white/cream chin
+      px(ctx, 22, 24, 4, 3, '#d99595');
+      px(ctx, 23, 26, 2, 1, '#523437');
+      px(ctx, 18, 27, 12, 5, '#edeef2');
+      px(ctx, 20, 28, 8, 3, '#ffffff');
+
+      // Long crisp white cat whiskers!
+      px(ctx, 3, 21, 8, 1, '#ffffff');
+      px(ctx, 3, 24, 8, 1, '#e6e8f0');
+      px(ctx, 37, 21, 8, 1, '#ffffff');
+      px(ctx, 37, 24, 8, 1, '#e6e8f0');
+
+      // Snowy white fluffy chest bib!
+      boxOut(ctx, 13, 33, 22, 10, '#f2f4f7', '#4a4e57');
+      px(ctx, 15, 34, 18, 8, '#ffffff');
+      // Subtle sage-green collar trim peeking at sides
+      px(ctx, 13, 33, 4, 3, '#b5c95c');
+      px(ctx, 31, 33, 4, 3, '#b5c95c');
     }
 
     return g.canvas;
@@ -636,11 +756,11 @@
       if (c.id === 'frank') {
         boxOut(ctx, tx, ty - 2, 6, 6, '#e3d2b6', '#241c12');
         px(ctx, tx + 2, ty, 2, 2, '#bfa884');
-      } else if (c.id === 'bella') {
-        px(ctx, tx, ty - 4, 3, 8, '#101118');
-        px(ctx, tx + 2, ty - 6, 4, 3, '#222430');
-      } else if (c.id === 'lexi' || c.id === 'maxi' || c.id === 'tito') {
-        boxOut(ctx, tx - 1 + bob, ty - 2, 8, 6, c.coat, '#141620');
+      } else if (c.id === 'bella' || c.id === 'tori') {
+        px(ctx, tx, ty - 4, 3, 8, c.id === 'tori' ? '#5e626e' : '#101118');
+        px(ctx, tx + 2, ty - 6, 4, 3, c.id === 'tori' ? '#e3ba96' : '#222430');
+      } else if (c.id === 'lexi' || c.id === 'maxi' || c.id === 'tito' || c.id === 'dale') {
+        boxOut(ctx, tx - 1 + bob, ty - 2, 8, 6, c.id === 'dale' ? '#3a3e4a' : c.coat, '#141620');
         px(ctx, tx + bob, ty - 1, 5, 3, c.coatHi);
       }
     }
@@ -650,13 +770,16 @@
     var headH = c.id === 'winston' ? 18 : 17;
     var hOff = c.id === 'bruno' ? -1 : 0;
 
-    if (c.id === 'charlie' || c.id === 'bella' || c.id === 'winston') {
-      var earH = c.id === 'charlie' ? 9 : 8;
+    if (c.id === 'charlie' || c.id === 'bella' || c.id === 'winston' || c.id === 'dale' || c.id === 'tori') {
+      var earH = (c.id === 'charlie' || c.id === 'dale' || c.id === 'tori') ? 9 : 8;
       boxOut(ctx, hx + 1, hy - earH + 3, 5, earH, c.earColor, '#0e1017');
       boxOut(ctx, hx + 14, hy - earH + 3, 5, earH, c.earColor, '#0e1017');
       if (c.id === 'charlie') {
         px(ctx, hx + 3, hy - 1, 2, 4, '#cf8b3c');
         px(ctx, hx + 15, hy - 1, 2, 4, '#cf8b3c');
+      } else if (c.id === 'dale' || c.id === 'tori') {
+        px(ctx, hx + 3, hy - 1, 2, 4, '#dfb4a0');
+        px(ctx, hx + 15, hy - 1, 2, 4, '#dfb4a0');
       }
     } else {
       boxOut(ctx, hx - 4, hy + 3, 6, 10, c.earColor, '#141620');
@@ -675,6 +798,18 @@
     } else if (c.id === 'charlie') {
       px(ctx, hx + 2, hy + 2, 16, 6, '#231e1b');
       if (dir === 0) px(ctx, hx + 3, hy + 6, 14, 9, '#2e2722');
+    } else if (c.id === 'dale') {
+      // Dale's dark charcoal husky saddle on his back + red snowflake bandana!
+      if (dir === 0 || dir === 1) px(ctx, hx + 3, hy + 17, 14, 7, '#2e3138');
+      boxOut(ctx, hx + 4, hy + 17, 12, 5, '#b81d2c', '#4d0810');
+      dot(ctx, hx + 7, hy + 19, '#ffffff');
+      dot(ctx, hx + 10, hy + 18, '#ffffff');
+      dot(ctx, hx + 13, hy + 19, '#ffffff');
+    } else if (c.id === 'tori') {
+      // Tori's warm peach/cream dilute-tortie patches!
+      px(ctx, hx + 4, hy + 3, 6, 4, '#ecc59e');
+      px(ctx, hx + 12, hy + 4, 5, 4, '#dfb28c');
+      if (dir === 0) px(ctx, hx + 5, hy + 10, 5, 5, '#e3ba96');
     } else if (c.id === 'lucy') {
       // Twin bright RED POLKA-DOT EAR BOWS!
       boxOut(ctx, hx - 2, hy - 2, 7, 5, '#e62236', '#4d0810');
@@ -695,8 +830,8 @@
     // Face features for side / 3/4 front / front views
     if (dir === 2) {
       boxOut(ctx, hx + 16, hy + 7, 7, 7, c.id === 'frank' ? '#23232b' : c.coat, '#10131e');
-      px(ctx, hx + 20, hy + 8, 3, 3, '#141418');
-      px(ctx, hx + 13, hy + 6, 3, 3, c.id === 'bella' ? '#dcf564' : (c.id === 'maxi' ? '#693c1c' : '#141418'));
+      px(ctx, hx + 20, hy + 8, 3, 3, c.id === 'tori' ? '#d99595' : '#141418');
+      px(ctx, hx + 13, hy + 6, 3, 3, (c.id === 'bella' || c.id === 'tori') ? '#c8de68' : ((c.id === 'maxi' || c.id === 'dale') ? '#70441f' : '#141418'));
       if (c.id === 'bruno') px(ctx, hx + 19, hy + 14, 3, 3, '#ff698e');
     } else if (dir === 3 || dir === 4) {
       var sh = dir === 3 ? 2 : 0;
@@ -708,20 +843,21 @@
         dot(ctx, hx + 13 + sh, hy + 7, '#1a0d05');
         px(ctx, hx + 7 + sh, hy + 13, 6, 2, '#331c1c');
         px(ctx, hx + 8 + sh, hy + 14, 4, 2, '#ff6e91');
-      } else if (c.id === 'bella') {
-        px(ctx, hx + 3 + sh, hy + 6, 5, 4, '#dcf564');
+      } else if (c.id === 'bella' || c.id === 'tori') {
+        var catEye = c.id === 'tori' ? '#b5c95c' : '#dcf564';
+        px(ctx, hx + 3 + sh, hy + 6, 5, 4, catEye);
         px(ctx, hx + 5 + sh, hy + 6, 1, 4, '#090a0e');
-        px(ctx, hx + 11 + sh, hy + 6, 5, 4, '#dcf564');
+        px(ctx, hx + 11 + sh, hy + 6, 5, 4, catEye);
         px(ctx, hx + 13 + sh, hy + 6, 1, 4, '#090a0e');
       } else {
-        px(ctx, hx + 4 + sh, hy + 6, 3, 3, '#141418');
+        px(ctx, hx + 4 + sh, hy + 6, 3, 3, c.id === 'dale' ? '#70441f' : '#141418');
         dot(ctx, hx + 4 + sh, hy + 6, '#ffffff');
-        px(ctx, hx + 12 + sh, hy + 6, 3, 3, '#141418');
+        px(ctx, hx + 12 + sh, hy + 6, 3, 3, c.id === 'dale' ? '#70441f' : '#141418');
         dot(ctx, hx + 12 + sh, hy + 6, '#ffffff');
       }
-      px(ctx, hx + 8 + sh, hy + 10, 4, 3, c.id === 'maxi' || c.id === 'tito' ? '#593737' : '#141418');
+      px(ctx, hx + 8 + sh, hy + 10, 4, 3, c.id === 'tori' ? '#d99595' : (c.id === 'maxi' || c.id === 'tito' ? '#593737' : '#141418'));
       if (c.id === 'bruno') px(ctx, hx + 8 + sh, hy + 14, 4, 3, '#ff698e');
-      if (c.id === 'bella') px(ctx, hx + 8 + sh, hy + 18, 4, 5, '#ffffff');
+      if (c.id === 'bella' || c.id === 'tori') px(ctx, hx + 7 + sh, hy + 17, 6, 6, '#ffffff');
     }
 
     return g.canvas;
@@ -923,6 +1059,67 @@
       px(ctx, 11, 11, 3, 3, '#b86e00');
       px(ctx, 15, 10, 3, 3, '#b86e00');
       px(ctx, 19, 11, 3, 3, '#b86e00');
+    } else if (type === 'turkey' || type === 'turkey_flap') {
+      // Flying Turkey! Colorful autumn fanned tail feathers + flapping wings + red wattle!
+      var flapDown = type === 'turkey_flap';
+      // Fanned tail feathers in back
+      boxOut(ctx, 8, 2, 16, 14, '#e63946', '#3d0c11');
+      px(ctx, 10, 4, 4, 9, '#ff9e00');
+      px(ctx, 14, 3, 4, 10, '#ffd54f');
+      px(ctx, 18, 4, 4, 9, '#ff6b00');
+      px(ctx, 10, 3, 12, 2, '#fff5b8');
+      // Flapping wings!
+      var wy = flapDown ? 17 : 8;
+      boxOut(ctx, 1, wy, 9, 8, '#7a4722', '#261206');
+      px(ctx, 2, wy + 2, 6, 3, '#a86534');
+      boxOut(ctx, 22, wy, 9, 8, '#7a4722', '#261206');
+      px(ctx, 24, wy + 2, 6, 3, '#a86534');
+      // Plump turkey body
+      boxOut(ctx, 9, 12, 14, 14, '#6e3d1c', '#211005');
+      px(ctx, 11, 14, 10, 10, '#96562a');
+      px(ctx, 13, 15, 6, 5, '#b87240');
+      // Turkey head, beak & red wattle/snood
+      boxOut(ctx, 12, 9, 8, 8, '#a64d3a', '#2e0e08');
+      px(ctx, 13, 11, 2, 2, '#ffffff');
+      dot(ctx, 14, 12, '#111116');
+      px(ctx, 17, 11, 2, 2, '#ffffff');
+      dot(ctx, 17, 12, '#111116');
+      boxOut(ctx, 14, 14, 4, 4, '#ffd54f', '#5c3c00'); // beak
+      px(ctx, 17, 16, 3, 5, '#e62236'); // bright red wattle!
+      // Little dangling turkey feet
+      px(ctx, 12, 26, 2, 4, '#ff9e00');
+      px(ctx, 18, 26, 2, 4, '#ff9e00');
+    } else if (type === 'egg') {
+      // Crisp white/cream Turkey Egg with glossy shine!
+      pixelCircle(ctx, 16, 18, 9, '#fff7e6', '#4a3c28');
+      pixelCircle(ctx, 16, 13, 7, '#fff7e6', '#4a3c28');
+      px(ctx, 10, 13, 12, 9, '#fff7e6');
+      px(ctx, 12, 11, 4, 4, '#ffffff');
+      px(ctx, 18, 20, 4, 4, '#e6d6b8');
+      // Subtle speckle dots
+      dot(ctx, 19, 14, '#c7ae87');
+      dot(ctx, 13, 21, '#c7ae87');
+      dot(ctx, 21, 18, '#c7ae87');
+    } else if (type === 'leash') {
+      // Retractable Leash! Teal ergonomic handle + coiled cord + shiny golden snap-hook!
+      boxOut(ctx, 3, 8, 16, 16, '#14b8a6', '#0a3d38');
+      px(ctx, 5, 10, 12, 12, '#2dd4bf');
+      // Handle finger cutout
+      boxOut(ctx, 6, 13, 5, 7, '#0d2624', '#0a3d38');
+      // Red thumb brake button on top
+      boxOut(ctx, 11, 5, 6, 5, '#ff4d6d', '#4d0a16');
+      // Extending bright neon-yellow leash cord!
+      px(ctx, 18, 15, 6, 3, '#ffd54f');
+      px(ctx, 18, 16, 6, 1, '#fff8b8');
+      // Shiny brass snap-clasp at tip
+      boxOut(ctx, 23, 12, 7, 9, '#f5b800', '#4d3200');
+      px(ctx, 25, 14, 3, 5, '#1b1d26');
+      px(ctx, 24, 13, 5, 2, '#fff5a8');
+    } else if (type === 'leash_clasp') {
+      // Extending Brass Snap-Hook Clasp for 3D Retractable Leash!
+      pixelCircle(ctx, 16, 16, 9, '#ffd54f', '#4d3200');
+      pixelCircle(ctx, 16, 16, 5, '#fff7b2', '#8c5e00');
+      px(ctx, 14, 14, 4, 4, '#ff4d6d');
     }
     return g.canvas;
   }
@@ -1236,7 +1433,7 @@
       }
     });
 
-    ['box', 'box2', 'treat', 'triple_treat', 'tennis', 'squeaky', 'yarn', 'star', 'squirrel', 'coin'].forEach(function (id) {
+    ['box', 'box2', 'treat', 'triple_treat', 'tennis', 'squeaky', 'yarn', 'star', 'squirrel', 'turkey', 'turkey_flap', 'egg', 'leash', 'leash_clasp', 'coin'].forEach(function (id) {
       bank.items[id] = drawItemSprite(id);
     });
 
