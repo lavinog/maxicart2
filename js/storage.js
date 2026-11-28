@@ -4,6 +4,10 @@
 
   var STORAGE_KEY = 'maxicart2_save_v1';
 
+  function isTouchDevice() {
+    return ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  }
+
   function defaultData() {
     return {
       settings: {
@@ -11,6 +15,7 @@
         sfxVol: 0.80,
         crt: false,
         minimap: true,
+        touchControls: isTouchDevice(),
         muted: false
       },
       trophies: {},
@@ -73,6 +78,19 @@
       }
     },
     getRecord: function (trackId) { return state.records[trackId] || null; },
+    saveTrackScore: function (trackId, score, charId) {
+      var rec = state.records[trackId] || {};
+      var rounded = Math.round(score || 0);
+      var isNewHigh = false;
+      if (!rec.bestScore || rounded > rec.bestScore) {
+        rec.bestScore = rounded;
+        rec.bestScoreChar = charId;
+        isNewHigh = true;
+        state.records[trackId] = rec;
+        save(state);
+      }
+      return isNewHigh;
+    },
     saveTimeTrial: function (trackId, raceMs, lapMs, charId, ghostFrames) {
       var rec = state.records[trackId] || {};
       var newRaceRecord = false;

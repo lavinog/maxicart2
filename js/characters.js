@@ -116,10 +116,13 @@
     px(ctx, 3, 3, 9, 3, c.kartColor);
     px(ctx, 36, 3, 9, 3, c.kartColor);
 
-    // Shoulders & neck with outline
-    boxOut(ctx, 12, 34, 24, 11, c.coatShade, '#10131e');
-    px(ctx, 14, 35, 20, 9, c.coat);
-    px(ctx, 16, 36, 16, 5, c.coatHi);
+    // Continuous Neck + Shoulders (starts at y=29 behind chin so there is ZERO head-to-body gap!)
+    boxOut(ctx, 14, 29, 20, 12, c.coatShade, '#10131e');
+    px(ctx, 16, 30, 16, 10, c.coat);
+    boxOut(ctx, 11, 34, 26, 11, c.coatShade, '#10131e');
+    px(ctx, 13, 35, 22, 9, c.coat);
+    px(ctx, 16, 31, 16, 10, c.coat);
+    px(ctx, 17, 36, 14, 5, c.coatHi);
 
     if (c.id === 'maxi' || c.id === 'tito') {
       // Creamy white Husky/Pyrenees brothers
@@ -466,11 +469,54 @@
     return g.canvas;
   }
 
-  // --- 56x56 HIGH-DETAIL 8-ANGLE KART + DRIVER SPRITES ---
+  // Helper: Draw a 4-frame rolling front/back tire with scrolling tread lugs!
+  function drawRollingTire(ctx, x, y, w, h, frame) {
+    boxOut(ctx, x, y, w, h, '#1c1f28', '#090a0e');
+    px(ctx, x + 2, y + 1, w - 4, h - 2, '#2a2f3d');
+    // Subtle specular sheen along tire crown
+    px(ctx, x + 2, y + 2, w - 4, 2, '#3d4559');
+    // Scrolling tread lugs across 4 smooth rotation phases (0..3)
+    var step = 4;
+    var phase = (frame % 4);
+    for (var ty = y + 1 + phase; ty < y + h - 2; ty += step) {
+      px(ctx, x + 2, ty, w - 4, 2, '#545e75');
+      if (ty + 2 < y + h - 1) px(ctx, x + 2, ty + 2, w - 4, 1, '#12141b');
+      // Alternating side shoulder notches
+      dot(ctx, x + 1, ty, '#3f4759');
+      dot(ctx, x + w - 2, ty, '#3f4759');
+    }
+  }
+
+  // Helper: Draw a 4-frame spinning side-profile wheel with rotating spokes & tire tread notches!
+  function drawSpinningSideWheel(ctx, cx, cy, r, frame) {
+    pixelCircle(ctx, cx, cy, r, '#1d2029', '#08090d');
+    // Rotating outer rubber tread notches around perimeter
+    var baseAng = (frame % 4) * (Math.PI / 8);
+    for (var n = 0; n < 8; n++) {
+      var na = baseAng + (n * Math.PI) / 4;
+      var nx = Math.round(cx + Math.cos(na) * (r - 1));
+      var ny = Math.round(cy + Math.sin(na) * (r - 1));
+      dot(ctx, nx, ny, '#475066');
+    }
+    // Inner metallic alloy rim
+    var rimR = Math.max(2, r - 3);
+    pixelCircle(ctx, cx, cy, rimR, '#6e798f', '#14171f');
+    // 4 rotating bright spokes!
+    for (var sp = 0; sp < 4; sp++) {
+      var sa = baseAng + (sp * Math.PI) / 2;
+      for (var d = 1; d <= rimR; d++) {
+        dot(ctx, Math.round(cx + Math.cos(sa) * d), Math.round(cy + Math.sin(sa) * d), '#e6eefc');
+      }
+    }
+    // Center lug cap
+    dot(ctx, cx, cy, '#ffffff');
+  }
+
+  // --- 56x56 HIGH-DETAIL 8-ANGLE KART + DRIVER SPRITES (4 ROTATING-TIRE FRAMES!) ---
   function drawKartSprite(c, dir, frame) {
     var g = makeCanvas(56, 56);
     var ctx = g.ctx;
-    var bob = frame % 2;
+    var bob = (frame % 2);
 
     if (dir >= 5) {
       var mirrored = drawKartSprite(c, 8 - dir, frame);
@@ -490,20 +536,10 @@
 
     // --- SCULPTED KART CHASSIS BY ANGLE ---
     if (dir === 0) {
-      // BACK VIEW — Chunky tires with animated treads, dual chrome pipes, sculpted fairing & spoiler!
-      // Rear axle
+      // BACK VIEW — Wide rolling rubber tires with 4-frame scrolling treads!
       px(ctx, 12, 41 + y, 32, 3, '#3b4052');
-      // Left & Right wide rubber rear tires
-      boxOut(ctx, 5, 33 + y, 11, 16, '#1f222b', '#0a0b0f');
-      px(ctx, 7, 34 + y, 7, 14, '#2d3240');
-      for (var t0 = 0; t0 < 3; t0++) {
-        px(ctx, 7, 35 + y + t0 * 4 + (frame % 2), 7, 2, '#4a5266');
-      }
-      boxOut(ctx, 40, 33 + y, 11, 16, '#1f222b', '#0a0b0f');
-      px(ctx, 42, 34 + y, 7, 14, '#2d3240');
-      for (var t1 = 0; t1 < 3; t1++) {
-        px(ctx, 42, 35 + y + t1 * 4 + ((frame + 1) % 2), 7, 2, '#4a5266');
-      }
+      drawRollingTire(ctx, 5, 33 + y, 11, 16, frame);
+      drawRollingTire(ctx, 40, 33 + y, 11, 16, (frame + 2) % 4);
 
       // Dual Chrome Exhaust Pipes
       boxOut(ctx, 16, 32 + y, 5, 9, '#9aa5ba', '#1a1e29');
@@ -516,81 +552,60 @@
       // Main Sculpted Body Shell
       boxOut(ctx, 13, 30 + y, 30, 15, c.kartTrim, '#10131e');
       px(ctx, 15, 31 + y, 26, 12, c.kartColor);
-      px(ctx, 17, 31 + y, 22, 4, c.accentColor); // glossy bevel top
-      // Rear spoiler lip
+      px(ctx, 17, 31 + y, 22, 4, c.accentColor);
       boxOut(ctx, 12, 27 + y, 32, 4, c.kartColor, '#10131e');
       px(ctx, 14, 28 + y, 28, 1, c.accentColor);
 
-      // Racing stripe & license badge
       px(ctx, 25, 31 + y, 6, 11, c.kartTrim);
       px(ctx, 26, 32 + y, 4, 9, '#ffffff');
-      // Rear bumper & glowing tail lights
       boxOut(ctx, 14, 42 + y, 28, 5, '#2a2f3d', '#0e1017');
       px(ctx, 16, 43 + y, 5, 3, '#ff3344');
       px(ctx, 17, 43 + y, 2, 1, '#ff99a2');
       px(ctx, 35, 43 + y, 5, 3, '#ff3344');
       px(ctx, 36, 43 + y, 2, 1, '#ff99a2');
     } else if (dir === 1) {
-      // BACK-RIGHT 3/4 VIEW (powersliding / cornering right!)
-      // Front-right tire peeking ahead
-      boxOut(ctx, 41, 29 + y, 8, 10, '#1f222b', '#0a0b0f');
-      // Rear tires
-      boxOut(ctx, 6, 34 + y, 10, 15, '#1f222b', '#0a0b0f');
-      px(ctx, 8, 36 + y + (frame % 2), 6, 10, '#373d4d');
-      boxOut(ctx, 36, 33 + y, 10, 15, '#1f222b', '#0a0b0f');
-      px(ctx, 38, 35 + y + (frame % 2), 6, 10, '#373d4d');
-      // Body
+      // BACK-RIGHT 3/4 VIEW
+      drawRollingTire(ctx, 41, 29 + y, 8, 10, frame);
+      drawRollingTire(ctx, 6, 34 + y, 10, 15, frame);
+      drawRollingTire(ctx, 36, 33 + y, 10, 15, (frame + 1) % 4);
       boxOut(ctx, 11, 30 + y, 32, 14, c.kartTrim, '#10131e');
       px(ctx, 13, 31 + y, 28, 11, c.kartColor);
       px(ctx, 16, 31 + y, 22, 4, c.accentColor);
       boxOut(ctx, 10, 27 + y, 28, 4, c.kartColor, '#10131e');
-      // Exhaust & tail light
       boxOut(ctx, 14, 33 + y, 5, 7, '#a6b1c7', '#1a1e29');
       boxOut(ctx, 12, 41 + y, 26, 4, '#2a2f3d', '#0e1017');
       px(ctx, 14, 42 + y, 5, 2, '#ff3344');
     } else if (dir === 2) {
-      // SIDE PROFILE (facing right)
+      // SIDE PROFILE (facing right) — Spinning 4-spoke alloy wheels!
       boxOut(ctx, 7, 30 + y, 42, 13, c.kartTrim, '#10131e');
       px(ctx, 9, 31 + y, 38, 10, c.kartColor);
       px(ctx, 12, 31 + y, 26, 3, c.accentColor);
-      // Aerodynamic nose cone & front bumper
       boxOut(ctx, 38, 33 + y, 12, 9, c.kartColor, '#10131e');
       px(ctx, 40, 34 + y, 8, 3, c.accentColor);
-      // Steering wheel column
       px(ctx, 32, 23 + y, 3, 8, '#262b38');
       px(ctx, 30, 22 + y, 6, 2, '#14171f');
-      // Rear spoiler
       boxOut(ctx, 6, 25 + y, 8, 6, c.kartTrim, '#10131e');
       px(ctx, 7, 26 + y, 6, 2, c.accentColor);
-      // Detailed Rear & Front Wheels with alloy hubcaps!
-      boxOut(ctx, 9, 36 + y, 12, 13, '#1a1d24', '#08090d');
-      px(ctx, 12, 39 + y, 6, 7, '#8d99b0');
-      px(ctx, 14, 41 + y, 2, 3, '#ffffff');
-      boxOut(ctx, 36, 37 + y, 11, 12, '#1a1d24', '#08090d');
-      px(ctx, 39, 40 + y, 5, 6, '#8d99b0');
-      px(ctx, 41, 42 + y, 2, 2, '#ffffff');
+      // True rotating spoked wheels!
+      drawSpinningSideWheel(ctx, 15, 42 + y, 6, frame);
+      drawSpinningSideWheel(ctx, 41, 43 + y, 5, frame);
     } else if (dir === 3) {
       // FRONT-RIGHT 3/4 VIEW
-      boxOut(ctx, 7, 34 + y, 10, 14, '#1f222b', '#0a0b0f');
-      boxOut(ctx, 39, 35 + y, 10, 14, '#1f222b', '#0a0b0f');
+      drawRollingTire(ctx, 7, 34 + y, 10, 14, (4 - (frame % 4)) % 4);
+      drawRollingTire(ctx, 39, 35 + y, 10, 14, (4 - (frame % 4)) % 4);
       boxOut(ctx, 11, 30 + y, 34, 14, c.kartTrim, '#10131e');
       px(ctx, 13, 31 + y, 30, 11, c.kartColor);
       px(ctx, 19, 33 + y, 20, 7, c.accentColor);
-      // Headlights
       px(ctx, 15, 36 + y, 5, 3, '#fff7b2');
       px(ctx, 37, 36 + y, 5, 3, '#fff7b2');
       boxOut(ctx, 14, 42 + y, 28, 4, '#2a2f3d', '#0e1017');
     } else {
-      // FRONT VIEW (dir === 4, used on Podium & Rearview!)
-      boxOut(ctx, 6, 35 + y, 10, 14, '#1f222b', '#0a0b0f');
-      px(ctx, 8, 37 + y, 6, 10, '#373d4d');
-      boxOut(ctx, 40, 35 + y, 10, 14, '#1f222b', '#0a0b0f');
-      px(ctx, 42, 37 + y, 6, 10, '#373d4d');
+      // FRONT VIEW (dir === 4)
+      drawRollingTire(ctx, 6, 35 + y, 10, 14, (4 - (frame % 4)) % 4);
+      drawRollingTire(ctx, 40, 35 + y, 10, 14, (4 - (frame % 4)) % 4);
       boxOut(ctx, 12, 30 + y, 32, 14, c.kartTrim, '#10131e');
       px(ctx, 14, 31 + y, 28, 11, c.kartColor);
-      // Front hood badge
       boxOut(ctx, 20, 32 + y, 16, 9, c.accentColor, c.kartTrim);
-      // Headlights & chrome bumper
       px(ctx, 15, 34 + y, 4, 4, '#fff7b2');
       px(ctx, 37, 34 + y, 4, 4, '#fff7b2');
       boxOut(ctx, 13, 42 + y, 30, 4, '#2a2f3d', '#0e1017');
@@ -732,17 +747,88 @@
   function drawItemSprite(type) {
     var g = makeCanvas(32, 32);
     var ctx = g.ctx;
-    if (type === 'box') {
-      boxOut(ctx, 2, 2, 28, 28, '#ffb703', '#ffffff');
-      px(ctx, 5, 5, 22, 22, '#fb8500');
-      px(ctx, 6, 6, 20, 20, '#ffd036');
-      px(ctx, 6, 6, 20, 4, '#fff1a8');
-      // Bold "?"
-      px(ctx, 11, 9, 10, 3, '#ffffff');
-      px(ctx, 18, 12, 3, 4, '#ffffff');
-      px(ctx, 14, 15, 5, 3, '#ffffff');
-      px(ctx, 14, 18, 3, 3, '#ffffff');
-      px(ctx, 14, 22, 3, 3, '#ffffff');
+    if (type === 'box' || type === 'box2') {
+      // Isometric 3D Glowing Crystal Item Cube!
+      var alt = type === 'box2';
+      // 3D Cube Silhouette Outline
+      ctx.fillStyle = '#2b1600';
+      ctx.beginPath();
+      ctx.moveTo(16, 1);
+      ctx.lineTo(30, 8);
+      ctx.lineTo(30, 23);
+      ctx.lineTo(16, 30);
+      ctx.lineTo(2, 23);
+      ctx.lineTo(2, 8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Top Sunlit Diamond Face
+      ctx.fillStyle = alt ? '#fff394' : '#ffe45c';
+      ctx.beginPath();
+      ctx.moveTo(16, 3);
+      ctx.lineTo(28, 9);
+      ctx.lineTo(16, 15);
+      ctx.lineTo(4, 9);
+      ctx.closePath();
+      ctx.fill();
+      // Iridescent top crystal sheen
+      ctx.fillStyle = alt ? '#9bf6ff' : '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(16, 4);
+      ctx.lineTo(23, 8);
+      ctx.lineTo(16, 11);
+      ctx.lineTo(9, 8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Left Mid-Lit Bevel Face
+      ctx.fillStyle = alt ? '#ffad29' : '#ff9914';
+      ctx.beginPath();
+      ctx.moveTo(4, 10);
+      ctx.lineTo(15, 16);
+      ctx.lineTo(15, 28);
+      ctx.lineTo(4, 22);
+      ctx.closePath();
+      ctx.fill();
+      // Left facet highlight strip
+      ctx.fillStyle = alt ? '#ffd670' : '#ffbf47';
+      px(ctx, 6, 13, 3, 9, alt ? '#ffd670' : '#ffbf47');
+
+      // Right Deep-Shaded Bevel Face
+      ctx.fillStyle = alt ? '#e06400' : '#cc5500';
+      ctx.beginPath();
+      ctx.moveTo(17, 16);
+      ctx.lineTo(28, 10);
+      ctx.lineTo(28, 22);
+      ctx.lineTo(17, 28);
+      ctx.closePath();
+      ctx.fill();
+      // Iridescent pink/cyan crystal reflection on right face
+      px(ctx, 23, 14, 3, 8, alt ? '#ff70c8' : '#5ce8ff');
+
+      // Glowing crisp bevel ridge lines
+      ctx.strokeStyle = '#fff9d6';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(4, 9);
+      ctx.lineTo(16, 15);
+      ctx.lineTo(28, 9);
+      ctx.moveTo(16, 15);
+      ctx.lineTo(16, 29);
+      ctx.stroke();
+
+      // Embossed 3D "?" centered with dark drop shadow
+      px(ctx, 13, 12, 8, 2, '#4d1f00');
+      px(ctx, 19, 14, 2, 4, '#4d1f00');
+      px(ctx, 16, 17, 4, 2, '#4d1f00');
+      px(ctx, 16, 19, 2, 2, '#4d1f00');
+      px(ctx, 16, 23, 2, 2, '#4d1f00');
+
+      px(ctx, 12, 11, 8, 2, '#ffffff');
+      px(ctx, 18, 13, 2, 4, '#ffffff');
+      px(ctx, 15, 16, 4, 2, '#ffffff');
+      px(ctx, 15, 18, 2, 2, '#ffffff');
+      px(ctx, 15, 22, 2, 2, '#ffffff');
     } else if (type === 'treat' || type === 'triple_treat') {
       var bone = function (ox, oy) {
         boxOut(ctx, ox + 3, oy + 5, 16, 6, '#f2c97d', '#5c3c14');
@@ -1141,11 +1227,16 @@
       bank.portraits[c.id] = drawPetPortrait(c);
       bank.karts[c.id] = [];
       for (var dir = 0; dir < 8; dir++) {
-        bank.karts[c.id][dir] = [drawKartSprite(c, dir, 0), drawKartSprite(c, dir, 1)];
+        bank.karts[c.id][dir] = [
+          drawKartSprite(c, dir, 0),
+          drawKartSprite(c, dir, 1),
+          drawKartSprite(c, dir, 2),
+          drawKartSprite(c, dir, 3)
+        ];
       }
     });
 
-    ['box', 'treat', 'triple_treat', 'tennis', 'squeaky', 'yarn', 'star', 'squirrel', 'coin'].forEach(function (id) {
+    ['box', 'box2', 'treat', 'triple_treat', 'tennis', 'squeaky', 'yarn', 'star', 'squirrel', 'coin'].forEach(function (id) {
       bank.items[id] = drawItemSprite(id);
     });
 

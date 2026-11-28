@@ -826,7 +826,7 @@
     // Rainbow Collar Road only gets short starter rails near the start/finish line — the rest is open space!
     var wallSegments = [];
     var wallDist = def.isRainbow ? (rw * 0.5 + 12) : (rw * 0.5 + sh + 1);
-    var wallStep = 3;
+    var wallStep = 2;
     var nWp = waypoints.length;
     for (var bi = 0; bi < nWp; bi += wallStep) {
       var w1 = waypoints[bi];
@@ -892,16 +892,27 @@
       else mn.lineTo(mx2, my2);
     }
     mn.closePath();
-    mn.strokeStyle = '#0d1326';
-    mn.lineWidth = 8;
+    mn.strokeStyle = '#090d1c';
+    mn.lineWidth = 9;
     mn.stroke();
-    mn.strokeStyle = def.isRainbow ? '#ffd54f' : '#dce6ff';
-    mn.lineWidth = 4.5;
+    mn.strokeStyle = def.isRainbow ? '#c4962b' : '#6c82b5';
+    mn.lineWidth = 5.5;
     mn.stroke();
+
+    // Crisp Checkered Finish Line across the minimap track!
     var smx = (startWp.x / W) * 96;
     var smy = (startWp.y / H) * 96;
-    mn.fillStyle = '#ff3b3b';
-    mn.fillRect(smx - 3, smy - 3, 6, 6);
+    mn.save();
+    mn.translate(smx, smy);
+    mn.rotate(startWp.angle);
+    var msq = 2;
+    for (var mr = -1; mr <= 0; mr++) {
+      for (var mc = -3; mc <= 2; mc++) {
+        mn.fillStyle = ((mr + mc) & 1) ? '#111116' : '#ffffff';
+        mn.fillRect(mr * msq, mc * msq, msq, msq);
+      }
+    }
+    mn.restore();
 
     // Persistent Skid Mark Stamper with Fast Undo Map (zero 16MB cloning!)
     var skidUndoMap = new Map();

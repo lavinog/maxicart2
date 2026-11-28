@@ -4,6 +4,9 @@
 
   var TOTAL_LAPS = 3;
   var GP_POINTS = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1];
+  var RANK_SCORE_RATE = [0, 50, 40, 32, 25, 20, 16, 12, 9, 6, 4]; // pts/sec in 1st..10th
+  var FINISH_SCORE_BONUS = [1000, 750, 550, 400, 300, 220, 160, 110, 70, 40];
+  var KART_WALL_RADIUS = 12; // Full kart-width barrier collision radius!
   var ITEM_POOL_FRONT = ['yarn', 'yarn', 'tennis', 'treat'];
   var ITEM_POOL_MID = ['treat', 'tennis', 'squeaky', 'yarn', 'triple_treat'];
   var ITEM_POOL_BACK = ['triple_treat', 'star', 'squirrel', 'squeaky', 'triple_treat'];
@@ -21,8 +24,9 @@
     return a;
   }
 
-  // --- INPUT MANAGER (Keyboard + Native Chrome Gamepad API) ---
+  // --- INPUT MANAGER (Keyboard + Phone Multi-Touch + Native Chrome Gamepad API) ---
   var keys = {};
+  window.MaxiCart.TouchState = { left: false, right: false, gas: false, brake: false, drift: false, item: false, horn: false, rear: false };
   window.addEventListener('keydown', function (e) {
     keys[e.code] = true;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(e.code) !== -1) {
@@ -35,14 +39,15 @@
   function readInput(playerIndex, is2P) {
     var inp = { gas: false, brake: false, left: false, right: false, drift: false, item: false, horn: false, rear: false };
     if (!is2P) {
-      inp.gas = !!(keys.ArrowUp || keys.KeyW);
-      inp.brake = !!(keys.ArrowDown || keys.KeyS);
-      inp.left = !!(keys.ArrowLeft || keys.KeyA);
-      inp.right = !!(keys.ArrowRight || keys.KeyD);
-      inp.drift = !!(keys.Space || keys.ShiftLeft || keys.ShiftRight);
-      inp.item = !!(keys.KeyX || keys.KeyE || keys.Enter || keys.KeyZ);
-      inp.horn = !!(keys.KeyH || keys.KeyC || keys.KeyQ);
-      inp.rear = !!keys.KeyV;
+      var ts = window.MaxiCart.TouchState;
+      inp.gas = !!(keys.ArrowUp || keys.KeyW || ts.gas);
+      inp.brake = !!(keys.ArrowDown || keys.KeyS || ts.brake);
+      inp.left = !!(keys.ArrowLeft || keys.KeyA || ts.left);
+      inp.right = !!(keys.ArrowRight || keys.KeyD || ts.right);
+      inp.drift = !!(keys.Space || keys.ShiftLeft || keys.ShiftRight || ts.drift);
+      inp.item = !!(keys.KeyX || keys.KeyE || keys.Enter || keys.KeyZ || ts.item);
+      inp.horn = !!(keys.KeyH || keys.KeyC || keys.KeyQ || ts.horn);
+      inp.rear = !!(keys.KeyV || ts.rear);
     } else if (playerIndex === 0) {
       inp.gas = !!keys.KeyW;
       inp.brake = !!keys.KeyS;
@@ -202,6 +207,7 @@
         squirrelTimer: 0,
         fallTimer: 0,
         hornTimer: 0,
+        celebrateTimer: 0,
         bannerTimer: 0,
         bannerText: '',
         bannerColor: '#ffd54f',
@@ -209,9 +215,17 @@
         wrongWayTimer: 0,
         animPhase: 0,
 
+        // Live Score & Position-Hold Rate
+        score: 0,
+        placeHoldSec: 0,
+        prevRank: idx + 1,
+        scorePopTimer: 0,
+        scorePopText: '',
+
         // Items
         item: self.mode === 'tt' ? 'triple_treat' : null,
         itemCharges: self.mode === 'tt' ? 3 : 0,
+        holdingYarn: false,
         itemSpinTimer: 0,
         itemSpinPreview: 'treat',
         itemTickAccum: 0,
@@ -452,8 +466,22 @@
     if (k.spinTimer > 0) k.spinTimer = Math.max(0, k.spinTimer - dt);
     if (k.squirrelTimer > 0) k.squirrelTimer = Math.max(0, k.squirrelTimer - dt);
     if (k.hornTimer > 0) k.hornTimer = Math.max(0, k.hornTimer - dt);
+    if (k.celebrateTimer > 0) k.celebrateTimer = Math.max(0, k.celebrateTimer - dt);
+    if (k.scorePopTimer > 0) k.scorePopTimer = Math.max(0, k.scorePopTimer - dt);
     if (k.bannerTimer > 0) k.bannerTimer = Math.max(0, k.bannerTimer - dt);
     if (k.wallBumpCooldown > 0) k.wallBumpCooldown = Math.max(0, k.wallBumpCooldown - dt);
+
+    // Continuous Score Accumulation (increases with rank AND time held in current place!)
+    if (!k.finished && this.countdownTimer <= 0) {
+      if (k.rank === k.prevRank) {
+        k.placeHoldSec += dt;
+      } else {
+        k.prevRank = k.rank;
+        k.placeHoldSec = 0;
+      }
+      var holdMult = 1 + Math.min(1.5, k.placeHoldSec * 0.06);
+      k.score += (RANK_SCORE_RATE[k.rank] || 4) * holdMult * dt;
+    }
 
     if (k.itemSpinTimer > 0) {
       k.itemSpinTimer -= dt;
@@ -502,7 +530,21 @@
     k.prevHornHeld = inp.horn;
 
     if (inp.item && !k.prevItemHeld && k.item && k.itemSpinTimer <= 0 && k.spinTimer <= 0) {
-      this.activateItem(k);
+      if (k.item === 'yarn' && k.isHuman) {
+        // Hold Yarn behind kart as a defensive shield until released!
+        k.holdingYarn = true;
+      } else {
+        this.activateItem(k, inp);
+      }
+    }
+    // Release held Yarn Ball to drop it onto the road behind the kart!
+    if (k.holdingYarn && k.item === 'yarn') {
+      if (!inp.item || k.spinTimer > 0 || k.fallTimer > 0) {
+        k.holdingYarn = false;
+        this.activateItem(k, inp);
+      }
+    } else if (k.holdingYarn && k.item !== 'yarn') {
+      k.holdingYarn = false;
     }
     k.prevItemHeld = inp.item;
 
@@ -578,12 +620,15 @@
       // 3-Tier Drift Mini-Turbo Release! (Cyan -> Orange -> Purple Ultra!)
       if (k.driftCharge >= 2.0) {
         k.boostTimer = Math.max(k.boostTimer, 1.40);
+        this.addScore(k, 200, 'ULTRA DRIFT');
         if (k.isHuman) audio.sfxBoost();
       } else if (k.driftCharge >= 1.15) {
         k.boostTimer = Math.max(k.boostTimer, 0.95);
+        this.addScore(k, 100, 'SUPER DRIFT');
         if (k.isHuman) audio.sfxBoost();
       } else if (k.driftCharge >= 0.38) {
         k.boostTimer = Math.max(k.boostTimer, 0.55);
+        this.addScore(k, 50, 'MINI DRIFT');
         if (k.isHuman) audio.sfxBoost();
       }
       k.driftDir = 0;
@@ -657,27 +702,47 @@
     var nx = k.x + Math.cos(k.velAngle) * k.speed * dt;
     var ny = k.y + Math.sin(k.velAngle) * k.speed * dt;
 
-    // --- SMOOTH ANTI-CUT BARRIER COLLISION & WALL SLIDE ---
-    var nextTerr = this.track.getTerrain(nx, ny);
-    if (nextTerr === TERRAIN.WALL) {
+    // --- FULL KART-WIDTH BARRIER COLLISION (PREVENTS WALL CLIPPING & Z-FIGHTING!) ---
+    var wallHits = 0;
+    var pushX = 0;
+    var pushY = 0;
+    if (this.track.getTerrain(nx, ny) === TERRAIN.WALL) wallHits++;
+    for (var ca = 0; ca < 8; ca++) {
+      var cRad = (ca / 8) * Math.PI * 2;
+      var cxp = nx + Math.cos(cRad) * KART_WALL_RADIUS;
+      var cyp = ny + Math.sin(cRad) * KART_WALL_RADIUS;
+      if (this.track.getTerrain(cxp, cyp) === TERRAIN.WALL) {
+        wallHits++;
+        pushX -= Math.cos(cRad);
+        pushY -= Math.sin(cRad);
+      }
+    }
+
+    if (wallHits > 0) {
       var wpHome = this.track.waypoints[k.wpIdx];
-      // Slide cleanly along the track tangent direction while pushing gently back inside the barrier!
       var dotT = Math.cos(k.velAngle) * wpHome.tx + Math.sin(k.velAngle) * wpHome.ty;
       var slideSpd = k.speed * Math.max(0.45, Math.abs(dotT));
       var slideSign = dotT >= 0 ? 1 : -1;
-      var sx = k.x + wpHome.tx * slideSign * slideSpd * dt * 0.82;
-      var sy = k.y + wpHome.ty * slideSign * slideSpd * dt * 0.82;
+      var sx = k.x + wpHome.tx * slideSign * slideSpd * dt * 0.85;
+      var sy = k.y + wpHome.ty * slideSign * slideSpd * dt * 0.85;
 
-      // Push gently back toward centerline so kart never penetrates barrier
-      var toCenterX = wpHome.x - sx;
-      var toCenterY = wpHome.y - sy;
-      var toLen = Math.hypot(toCenterX, toCenterY) || 1;
-      k.x = sx + (toCenterX / toLen) * 4.5;
-      k.y = sy + (toCenterY / toLen) * 4.5;
-      k.speed = Math.max(35, k.speed * 0.82);
-
-      // Gently align velocity slightly away from wall
-      k.velAngle = normAngle(k.velAngle + normAngle(wpHome.angle - k.velAngle) * 0.25);
+      // Push kart cleanly inward away from colliding barrier perimeter so full kart width stays clear!
+      var pLen = Math.hypot(pushX, pushY);
+      if (pLen > 0.1) {
+        pushX /= pLen;
+        pushY /= pLen;
+      } else {
+        var toCX = wpHome.x - sx;
+        var toCY = wpHome.y - sy;
+        var toCL = Math.hypot(toCX, toCY) || 1;
+        pushX = toCX / toCL;
+        pushY = toCY / toCL;
+      }
+      var pushAmt = Math.min(7.5, 2.8 + wallHits * 0.9);
+      k.x = sx + pushX * pushAmt;
+      k.y = sy + pushY * pushAmt;
+      k.speed = Math.max(35, k.speed * 0.85);
+      k.velAngle = normAngle(k.velAngle + normAngle(wpHome.angle - k.velAngle) * 0.28);
 
       if (k.isHuman && k.wallBumpCooldown <= 0) {
         audio.sfxBump();
@@ -711,10 +776,10 @@
       }
     }
 
-    // Smooth camera follow yaw (follows travel direction slightly during drift so sightlines stay wide!)
+    // Smooth camera follow yaw & speed-locked 4-frame wheel rotation!
     var camTarget = normAngle(k.angle - k.driftSlip * 0.28);
     k.camAngle = normAngle(k.camAngle + normAngle(camTarget - k.camAngle) * Math.min(1, dt * 7.8));
-    k.animPhase += dt * (Math.abs(k.speed) * 0.11 + 1);
+    k.animPhase += dt * (Math.abs(k.speed) * 0.14);
 
     // Moving Track Hazards
     for (var mi = 0; mi < this.movers.length; mi++) {
@@ -736,7 +801,7 @@
       }
     }
 
-    // Dog Biscuit Pickups (+Top Speed up to 10!)
+    // Dog Biscuit Pickups (+Top Speed up to 10 + 50 pts Bonus!)
     for (var ci = 0; ci < this.coins.length; ci++) {
       var cn = this.coins[ci];
       if (cn.cooldown > 0) continue;
@@ -744,6 +809,7 @@
         cn.cooldown = 7.0;
         var prevCoins = k.coins;
         k.coins = Math.min(10, k.coins + 1);
+        this.addScore(k, 50, 'BISCUIT');
         if (k.isHuman) {
           audio.sfxCoin();
           if (!k.seenBiscuitTip && k.bannerTimer <= 0) {
@@ -772,7 +838,7 @@
     k.itemSpinPreview = picked;
   };
 
-  RaceSession.prototype.activateItem = function (k) {
+  RaceSession.prototype.activateItem = function (k, inp) {
     var audio = window.MaxiCart.Audio;
     var item = k.item;
     if (item === 'treat' || item === 'triple_treat') {
@@ -795,23 +861,27 @@
       if (k.isHuman) audio.sfxThrow();
       k.item = null;
       k.itemCharges = 0;
+      k.holdingYarn = false;
     } else if (item === 'tennis') {
-      var tSpd = 320;
+      // Fire BACKWARD if holding brake/back OR looking behind (rearview)!
+      var fireBack = !!(inp && (inp.brake || inp.rear));
+      var fireAng = fireBack ? (k.angle + Math.PI) : k.angle;
+      var tSpd = fireBack ? Math.max(410, 340 + Math.abs(k.speed) * 0.45) : Math.max(440, k.speed + 205);
       this.hazards.push({
         type: 'tennis', owner: k,
-        x: k.x + Math.cos(k.angle) * 18, y: k.y + Math.sin(k.angle) * 18,
-        vx: Math.cos(k.angle) * tSpd, vy: Math.sin(k.angle) * tSpd,
+        x: k.x + Math.cos(fireAng) * 18, y: k.y + Math.sin(fireAng) * 18,
+        vx: Math.cos(fireAng) * tSpd, vy: Math.sin(fireAng) * tSpd,
         z: 3, life: 12.0, bouncesLeft: 5, homing: false, speed: tSpd, wpIdx: k.wpIdx
       });
       if (k.isHuman) audio.sfxThrow();
       k.item = null;
       k.itemCharges = 0;
     } else if (item === 'squeaky') {
-      var sSpd = 295;
+      var sSpd = Math.max(365, k.speed + 135);
       var sx = k.x + Math.cos(k.angle) * 18;
       var sy = k.y + Math.sin(k.angle) * 18;
       // Lock onto closest rival currently in the player's forward view cone!
-      var initTarget = this.findTargetInView(k, sx, sy, k.angle, 560, 0.72);
+      var initTarget = this.findTargetInView(k, sx, sy, k.angle, 580, 0.72);
       this.hazards.push({
         type: 'squeaky', owner: k,
         x: sx, y: sy,
@@ -824,11 +894,13 @@
       k.itemCharges = 0;
     } else if (item === 'squirrel') {
       if (k.isHuman) audio.sfxSquirrel();
+      var sqHits = 0;
       for (var i = 0; i < this.karts.length; i++) {
         var other = this.karts[i];
         if (other !== k && other.rank < k.rank && other.starTimer <= 0 && !other.finished) {
           other.squirrelTimer = 3.2;
           other.spinTimer = Math.max(other.spinTimer, 0.55);
+          sqHits++;
           var lostSq = this.dropBiscuits(other, 3);
           if (other.isHuman) {
             other.bannerText = lostSq > 0 ? ('SQUIRREL! -' + lostSq + ' BISCUITS!') : 'SQUIRREL!!';
@@ -838,8 +910,40 @@
           }
         }
       }
+      if (sqHits > 0) {
+        this.addScore(k, sqHits * 200, 'SQUIRREL HIT!');
+        this.triggerCelebration(k);
+      }
       k.item = null;
       k.itemCharges = 0;
+    }
+  };
+
+  RaceSession.prototype.addScore = function (k, pts, label) {
+    k.score = (k.score || 0) + pts;
+    if (k.isHuman && pts >= 50) {
+      k.scorePopText = '+' + pts + (label ? ' ' + label : '');
+      k.scorePopTimer = 1.4;
+    }
+  };
+
+  RaceSession.prototype.triggerCelebration = function (attacker) {
+    if (!attacker || attacker.finished) return;
+    attacker.celebrateTimer = 1.5;
+    if (attacker.z <= 1) attacker.vz = Math.max(attacker.vz, 38); // joyful celebratory hop!
+    // Festive star sparkles bursting around the celebrating character!
+    var cols = ['#ffd700', '#38f2ff', '#ff70c8', '#fff5a8'];
+    for (var s = 0; s < 6; s++) {
+      var a = (s / 6) * Math.PI * 2;
+      this.spawnParticle(
+        attacker.x, attacker.y, attacker.z + 10,
+        Math.cos(a) * 42, Math.sin(a) * 42, 62 + Math.random() * 24,
+        4.5, cols[s % cols.length], 0.65, null, 180
+      );
+    }
+    if (attacker.isHuman) {
+      window.MaxiCart.Audio.sfxHitSuccess();
+      window.MaxiCart.Audio.sfxPetVoice(attacker.charDef.voice);
     }
   };
 
@@ -847,7 +951,6 @@
     var lost = Math.min(maxLoss || 3, k.coins);
     if (lost <= 0) return 0;
     k.coins -= lost;
-    // Visually pop lost golden biscuits out into the air!
     for (var b = 0; b < lost; b++) {
       var ang = Math.random() * Math.PI * 2;
       var spd = 28 + Math.random() * 34;
@@ -861,12 +964,16 @@
     return lost;
   };
 
-  RaceSession.prototype.triggerSpinout = function (k) {
+  RaceSession.prototype.triggerSpinout = function (k, attacker) {
     if (k.starTimer > 0 || k.spinTimer > 0) return;
     k.spinTimer = 0.85;
     k.driftDir = 0;
     k.driftCharge = 0;
     var lost = this.dropBiscuits(k, 3);
+    if (attacker && attacker !== k) {
+      this.addScore(attacker, 300, 'KO!');
+      this.triggerCelebration(attacker);
+    }
     if (k.isHuman) {
       window.MaxiCart.Audio.sfxSpinout();
       if (lost > 0) {
@@ -896,8 +1003,26 @@
           a.y -= ny * overlap * (b.weight / totalW) * 2;
           b.x += nx * overlap * (a.weight / totalW) * 2;
           b.y += ny * overlap * (a.weight / totalW) * 2;
-          if (a.starTimer > 0 && b.starTimer <= 0) this.triggerSpinout(b);
-          if (b.starTimer > 0 && a.starTimer <= 0) this.triggerSpinout(a);
+          if (a.starTimer > 0 && b.starTimer <= 0) this.triggerSpinout(b, a);
+          if (b.starTimer > 0 && a.starTimer <= 0) this.triggerSpinout(a, b);
+        }
+      }
+      // Check if any rival runs into a player's trailed held Yarn Ball!
+      var holder = karts[i];
+      if (holder.holdingYarn && holder.item === 'yarn') {
+        var hAng = holder.angle + holder.driftSlip * 0.72;
+        var hyx = holder.x - Math.cos(hAng) * 16.5;
+        var hyy = holder.y - Math.sin(hAng) * 16.5;
+        for (var r = 0; r < karts.length; r++) {
+          var rival = karts[r];
+          if (rival === holder || rival.z > 8 || rival.fallTimer > 0) continue;
+          if (Math.hypot(rival.x - hyx, rival.y - hyy) < 14) {
+            holder.holdingYarn = false;
+            holder.item = null;
+            holder.itemCharges = 0;
+            this.triggerSpinout(rival, holder);
+            break;
+          }
         }
       }
     }
@@ -1015,68 +1140,70 @@
         }
       }
 
+      // Substep fast projectiles so high-speed Tennis Balls never tunnel through walls or karts!
       if (hz.vx !== 0 || hz.vy !== 0) {
-        var nx = hz.x + hz.vx * dt;
-        var ny = hz.y + hz.vy * dt;
-        var t = this.track.getTerrain(nx, ny);
-        if (t === TERRAIN.WALL) {
-          var norm = this.estimateWallNormal(nx, ny, hz.wpIdx);
-          if (hz.type === 'tennis') {
-            // Tennis ball: reflect with respect to wall impact angle, stop after 5 rebounds!
-            if (hz.bouncesLeft > 0) {
-              hz.bouncesLeft--;
-              var dotV = hz.vx * norm.nx + hz.vy * norm.ny;
-              if (dotV < 0) {
-                hz.vx -= 2 * dotV * norm.nx;
-                hz.vy -= 2 * dotV * norm.ny;
+        var stepDist = Math.hypot(hz.vx * dt, hz.vy * dt);
+        var substeps = Math.max(1, Math.min(4, Math.ceil(stepDist / 7)));
+        var subDt = dt / substeps;
+        var destroyed = false;
+        for (var ss = 0; ss < substeps; ss++) {
+          var nx = hz.x + hz.vx * subDt;
+          var ny = hz.y + hz.vy * subDt;
+          var t = this.track.getTerrain(nx, ny);
+          if (t === TERRAIN.WALL) {
+            var norm = this.estimateWallNormal(nx, ny, hz.wpIdx);
+            if (hz.type === 'tennis') {
+              if (hz.bouncesLeft > 0) {
+                hz.bouncesLeft--;
+                var dotV = hz.vx * norm.nx + hz.vy * norm.ny;
+                if (dotV < 0) {
+                  hz.vx -= 2 * dotV * norm.nx;
+                  hz.vy -= 2 * dotV * norm.ny;
+                } else {
+                  hz.vx = norm.nx * hz.speed;
+                  hz.vy = norm.ny * hz.speed;
+                }
+                hz.x += norm.nx * 4.5;
+                hz.y += norm.ny * 4.5;
+                if (hz.owner && hz.owner.isHuman) window.MaxiCart.Audio.sfxBounce();
               } else {
-                // Ensure it always points away from wall
-                hz.vx = norm.nx * hz.speed;
-                hz.vy = norm.ny * hz.speed;
+                destroyed = true;
+                break;
               }
-              hz.x += norm.nx * 4;
-              hz.y += norm.ny * 4;
-              if (hz.owner && hz.owner.isHuman) window.MaxiCart.Audio.sfxBounce();
-            } else {
-              // Already completed 5 rebounds -> stop!
-              this.hazards.splice(i, 1);
-              continue;
-            }
-          } else if (hz.type === 'squeaky') {
-            // Squeaky toy can rebound off the wall ONCE before locking onto a rival!
-            if (!hz.lockedTarget && hz.bouncesLeft > 0) {
-              hz.bouncesLeft--;
-              var dotS = hz.vx * norm.nx + hz.vy * norm.ny;
-              if (dotS < 0) {
-                hz.vx -= 2 * dotS * norm.nx;
-                hz.vy -= 2 * dotS * norm.ny;
+            } else if (hz.type === 'squeaky') {
+              if (!hz.lockedTarget && hz.bouncesLeft > 0) {
+                hz.bouncesLeft--;
+                var dotS = hz.vx * norm.nx + hz.vy * norm.ny;
+                if (dotS < 0) {
+                  hz.vx -= 2 * dotS * norm.nx;
+                  hz.vy -= 2 * dotS * norm.ny;
+                }
+                hz.x += norm.nx * 4.5;
+                hz.y += norm.ny * 4.5;
+                if (hz.owner && hz.owner.isHuman) window.MaxiCart.Audio.sfxBounce();
+                var rebA = Math.atan2(hz.vy, hz.vx);
+                hz.lockedTarget = this.findTargetInView(hz.owner, hz.x, hz.y, rebA, 620, 1.15);
+              } else if (hz.lockedTarget) {
+                var wpAim = wps[(hz.wpIdx + 4) % nWp];
+                var recA = Math.atan2(wpAim.y - hz.y, wpAim.x - hz.x);
+                hz.vx = Math.cos(recA) * hz.speed;
+                hz.vy = Math.sin(recA) * hz.speed;
+                hz.x += norm.nx * 4.5;
+                hz.y += norm.ny * 4.5;
+              } else {
+                destroyed = true;
+                break;
               }
-              hz.x += norm.nx * 4;
-              hz.y += norm.ny * 4;
-              if (hz.owner && hz.owner.isHuman) window.MaxiCart.Audio.sfxBounce();
-              // After wall rebound, try to lock onto a rival along the new heading or ahead on track!
-              var rebA = Math.atan2(hz.vy, hz.vx);
-              hz.lockedTarget = this.findTargetInView(hz.owner, hz.x, hz.y, rebA, 620, 1.15);
-            } else if (hz.lockedTarget) {
-              // If chasing along a tight corner, deflect cleanly back onto the road without breaking
-              var wpAim = wps[(hz.wpIdx + 4) % nWp];
-              var recA = Math.atan2(wpAim.y - hz.y, wpAim.x - hz.x);
-              hz.vx = Math.cos(recA) * hz.speed;
-              hz.vy = Math.sin(recA) * hz.speed;
-              hz.x += norm.nx * 4;
-              hz.y += norm.ny * 4;
             } else {
-              this.hazards.splice(i, 1);
-              continue;
+              destroyed = true;
+              break;
             }
           } else {
-            this.hazards.splice(i, 1);
-            continue;
+            hz.x = nx;
+            hz.y = ny;
           }
-        } else {
-          hz.x = nx;
-          hz.y = ny;
         }
+        if (destroyed) { this.hazards.splice(i, 1); continue; }
       }
 
       var hit = false;
@@ -1085,8 +1212,34 @@
         var grace = hz.type === 'yarn' ? 34.4 : (hz.type === 'tennis' ? 11.75 : 7.75);
         if (k === hz.owner && hz.life > grace) continue;
         if (k.z > 8 || k.fallTimer > 0) continue;
-        if (Math.hypot(k.x - hz.x, k.y - hz.y) < 13) {
-          if (k.starTimer <= 0) this.triggerSpinout(k);
+
+        // Held Yarn Shield blocks incoming Tennis Ball & Squeaky Toy attacks!
+        if (k.holdingYarn && k.item === 'yarn' && (hz.type === 'tennis' || hz.type === 'squeaky')) {
+          var kAng = k.angle + k.driftSlip * 0.72;
+          var shX = k.x - Math.cos(kAng) * 16.5;
+          var shY = k.y - Math.sin(kAng) * 16.5;
+          if (Math.hypot(shX - hz.x, shY - hz.y) < 18 || Math.hypot(k.x - hz.x, k.y - hz.y) < 16) {
+            k.holdingYarn = false;
+            k.item = null;
+            k.itemCharges = 0;
+            for (var bp = 0; bp < 6; bp++) {
+              var ba = (bp / 6) * Math.PI * 2;
+              this.spawnParticle(shX, shY, 4, Math.cos(ba) * 45, Math.sin(ba) * 45, 50, 4.5, '#ff66be', 0.45, null, 180);
+            }
+            this.addScore(k, 100, 'BLOCK!');
+            if (k.isHuman) {
+              window.MaxiCart.Audio.sfxBounce();
+              k.bannerText = 'BLOCKED!';
+              k.bannerColor = '#38f2ff';
+              k.bannerTimer = 1.2;
+            }
+            hit = true;
+            break;
+          }
+        }
+
+        if (Math.hypot(k.x - hz.x, k.y - hz.y) < 14) {
+          if (k.starTimer <= 0) this.triggerSpinout(k, hz.owner);
           hit = true;
           break;
         }
@@ -1131,6 +1284,7 @@
       if (k.lap > this.totalLaps) {
         k.finished = true;
         k.finishTimeMs = this.elapsedMs;
+        this.addScore(k, FINISH_SCORE_BONUS[(k.rank || 10) - 1] || 40, 'FINISH');
         if (k.isHuman) {
           k.bannerText = 'FINISH!';
           k.bannerColor = '#4ade80';
@@ -1175,6 +1329,7 @@
         playerIdx: k.playerIdx,
         timeMs: k.finishTimeMs || this.elapsedMs,
         bestLapMs: isFinite(k.bestLapMs) ? k.bestLapMs : (k.finishTimeMs || this.elapsedMs),
+        score: Math.round(k.score || 0),
         points: GP_POINTS[idx] || 1
       };
     }, this);

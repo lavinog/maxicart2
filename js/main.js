@@ -1,4 +1,4 @@
-/* Maxi Cart 2 — Main UI Controller, Clean Character Select, Cup Progression & Podium Ceremony */
+/* Maxi Cart 2 — Main UI Controller: Side-Profile Driving Parade, Keyboard/Gamepad Nav, Phone Touch & Podium */
 (function () {
   window.MaxiCart = window.MaxiCart || {};
 
@@ -21,10 +21,144 @@
     demoTrack: null,
     demoS: 0,
     demoTime: 0,
-    podiumAnimId: null
+    podiumAnimId: null,
+
+    // Side-profile Title Parade racers!
+    paradeRacers: [],
+    // Unified Keyboard / Gamepad focus index on active screen
+    focusIdx: 0,
+    padPrev: { up: false, down: false, left: false, right: false, a: false, b: false, start: false }
   };
 
   function $(id) { return document.getElementById(id); }
+
+  // --- FOCUSABLE MENU NAVIGATION (KEYBOARD + GAMEPAD) ---
+  function getFocusables() {
+    if (app.screen === 'race') return [];
+    var screenEl = $('screen-' + app.screen);
+    if (!screenEl) return [];
+    var nodes = screenEl.querySelectorAll('button:not(.hidden), input:not(.hidden)');
+    var list = [];
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.offsetParent === null) continue;
+      if (el.closest('.hidden')) continue;
+      list.push(el);
+    }
+    return list;
+  }
+
+  function applyFocusHighlight() {
+    var prev = document.querySelectorAll('.nav-focus');
+    for (var i = 0; i < prev.length; i++) prev[i].classList.remove('nav-focus');
+    var list = getFocusables();
+    if (list.length === 0) return;
+    if (app.focusIdx < 0) app.focusIdx = list.length - 1;
+    if (app.focusIdx >= list.length) app.focusIdx = 0;
+    var active = list[app.focusIdx];
+    active.classList.add('nav-focus');
+    if (active.scrollIntoView) {
+      try { active.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+    }
+  }
+
+  function moveFocus(dx, dy) {
+    var list = getFocusables();
+    if (list.length === 0) return;
+
+    // If focused on a range slider, Left/Right adjusts value cleanly!
+    var cur = list[app.focusIdx];
+    if (cur && cur.tagName === 'INPUT' && cur.type === 'range' && dx !== 0 && dy === 0) {
+      cur.value = Math.max(0, Math.min(100, Number(cur.value) + dx * 10));
+      cur.dispatchEvent(new Event('input', { bubbles: true }));
+      window.MaxiCart.Audio.sfxClick();
+      return;
+    }
+
+    // Spatial 2D nearest-element jump (works seamlessly on Character Grid, CC cards, Track Grid & vertical menus!)
+    if (cur) {
+      var r0 = cur.getBoundingClientRect();
+      var cx0 = r0.left + r0.width * 0.5;
+      var cy0 = r0.top + r0.height * 0.5;
+      var bestIdx = -1;
+      var bestScore = Infinity;
+
+      for (var i = 0; i < list.length; i++) {
+        if (i === app.focusIdx) continue;
+        var r = list[i].getBoundingClientRect();
+        var cx = r.left + r.width * 0.5;
+        var cy = r.top + r.height * 0.5;
+        var vx = cx - cx0;
+        var vy = cy - cy0;
+
+        var primary = vx * dx + vy * dy;
+        if (primary <= 8) continue; // must be in intended direction
+        var perp = Math.abs(vx * dy - vy * dx);
+        var score = primary + perp * 2.2;
+        if (score < bestScore) {
+          bestScore = score;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx !== -1) {
+        app.focusIdx = bestIdx;
+        window.MaxiCart.Audio.sfxClick();
+        applyFocusHighlight();
+        // On Character Select, hovering a pet card via keyboard/gamepad previews it immediately!
+        if (app.screen === 'chars' && list[bestIdx].classList.contains('char-card')) {
+          list[bestIdx].click();
+        }
+        return;
+      }
+    }
+
+    // Wrap fallback
+    var step = (dy !== 0 ? dy : dx);
+    app.focusIdx = (app.focusIdx + step + list.length) % list.length;
+    window.MaxiCart.Audio.sfxClick();
+    applyFocusHighlight();
+  }
+
+  function activateFocused() {
+    var list = getFocusables();
+    if (list.length === 0) return;
+    var cur = list[app.focusIdx];
+    if (!cur) return;
+    window.MaxiCart.Audio.unlock();
+    if (cur.tagName === 'INPUT' && cur.type === 'checkbox') {
+      cur.checked = !cur.checked;
+      cur.dispatchEvent(new Event('change', { bubbles: true }));
+      window.MaxiCart.Audio.sfxClick();
+    } else if (app.screen === 'chars' && cur.classList.contains('char-card')) {
+      // Pressing Enter/A on a selected character card advances straight to Confirm!
+      cur.click();
+      $('btn-char-confirm').click();
+    } else if (app.screen === 'tracks' && cur.classList.contains('track-btn')) {
+      cur.click();
+      $('btn-race-start').click();
+    } else {
+      cur.click();
+    }
+  }
+
+  function triggerBackAction() {
+    if (app.screen === 'race' || app.screen === 'pause') {
+      togglePause();
+      return;
+    }
+    var backBtn = document.querySelector('#screen-' + app.screen + ' [data-action="back"], #screen-' + app.screen + ' [data-action="close-settings"], #screen-' + app.screen + ' [data-action="close-controls"]');
+    if (backBtn) backBtn.click();
+  }
+
+  function updateTouchControlsVisibility() {
+    var s = window.MaxiCart.Storage.getSettings();
+    var show = (app.screen === 'race') && !!s.touchControls && app.mode !== '2p';
+    $('touch-controls').classList.toggle('hidden', !show);
+    if (!show) {
+      var ts = window.MaxiCart.TouchState;
+      Object.keys(ts).forEach(function (k) { ts[k] = false; });
+    }
+  }
 
   function showScreen(name) {
     app.screen = name;
@@ -37,6 +171,18 @@
     var inRace = (name === 'race');
     window.MaxiCart.inRace = inRace;
     $('race-overlay-controls').classList.toggle('hidden', !inRace);
+    updateTouchControlsVisibility();
+
+    // Pick smart initial focus button for keyboard/gamepad nav
+    app.focusIdx = 0;
+    var list = getFocusables();
+    for (var f = 0; f < list.length; f++) {
+      if (list[f].classList.contains('primary') || list[f].classList.contains('recommended') || list[f].classList.contains('selected-p1')) {
+        app.focusIdx = f;
+        break;
+      }
+    }
+    applyFocusHighlight();
   }
 
   function applySettingsToUI() {
@@ -47,33 +193,140 @@
     $('set-sfx').value = Math.round(s.sfxVol * 100);
     $('set-crt').checked = !!s.crt;
     $('set-minimap').checked = s.minimap !== false;
+    $('set-touch').checked = !!s.touchControls;
     $('btn-mute-quick').textContent = s.muted ? 'SFX OFF' : 'SFX ON';
+    updateTouchControlsVisibility();
   }
 
-  // --- TITLE PET PARADE (48x48 High-Detail Portraits!) ---
-  function buildTitleParade() {
-    var container = $('title-parade');
-    container.innerHTML = '';
-    var sprites = window.MaxiCart.Sprites;
-    window.MaxiCart.Characters.forEach(function (c) {
-      var cv = document.createElement('canvas');
-      cv.width = 48;
-      cv.height = 48;
-      cv.title = c.name + ' — Click to hear!';
-      cv.style.borderColor = c.kartColor;
-      cv.style.cursor = 'pointer';
-      var ctx = cv.getContext('2d');
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(sprites.portraits[c.id], 0, 0);
-      cv.addEventListener('click', function () {
-        window.MaxiCart.Audio.unlock();
-        window.MaxiCart.Audio.sfxPetVoice(c.voice);
-      });
-      container.appendChild(cv);
+  // --- REWORKED TITLE SCREEN: LIVE SIDE-PROFILE DRIVING PARADE! ---
+  function initTitleParade() {
+    var chars = window.MaxiCart.Characters;
+    app.paradeRacers = chars.map(function (c, idx) {
+      return {
+        charDef: c,
+        x: idx * 92 - 40,
+        laneY: (idx % 2 === 0) ? 14 : 26,
+        speed: 62 + (c.stats.speed * 5),
+        wheelPhase: idx * 0.7,
+        hopZ: 0,
+        hopVz: 0
+      };
+    });
+
+    var cv = $('title-parade-canvas');
+    cv.addEventListener('pointerdown', function (e) {
+      window.MaxiCart.Audio.unlock();
+      var rect = cv.getBoundingClientRect();
+      var mx = ((e.clientX - rect.left) / rect.width) * cv.width;
+      for (var i = 0; i < app.paradeRacers.length; i++) {
+        var r = app.paradeRacers[i];
+        if (Math.abs(mx - (r.x + 28)) < 32) {
+          window.MaxiCart.Audio.sfxPetVoice(r.charDef.voice);
+          r.hopVz = 90;
+          break;
+        }
+      }
     });
   }
 
-  // --- CHARACTER SELECT (Clean: Portrait, Name, Weight Class & Stat Bars — no physical descriptions!) ---
+  function updateAndDrawTitleParade(dt) {
+    var cv = $('title-parade-canvas');
+    if (!cv) return;
+    var ctx = cv.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    var W = cv.width;
+    var H = cv.height;
+    var sprites = window.MaxiCart.Sprites;
+    var totalLoop = app.paradeRacers.length * 92;
+
+    // Scenic mini highway strip (grass top -> red/white curb -> speckled road -> curb)
+    ctx.fillStyle = '#3b9640';
+    ctx.fillRect(0, 0, W, 16);
+    var scrollPx = Math.floor(app.demoTime * 55);
+    for (var cx = -24; cx < W + 24; cx += 24) {
+      var sx = cx - (scrollPx % 24);
+      ctx.fillStyle = ((Math.floor((cx + scrollPx) / 24)) & 1) ? '#e63946' : '#f7f7f7';
+      ctx.fillRect(sx, 14, 24, 5);
+      ctx.fillRect(sx, H - 6, 24, 6);
+    }
+    ctx.fillStyle = '#525a69';
+    ctx.fillRect(0, 19, W, H - 25);
+    // Scrolling dashed road center stripes
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    for (var dx = -44; dx < W + 44; dx += 44) {
+      ctx.fillRect(dx - ((scrollPx * 2) % 44), 46, 22, 3);
+    }
+
+    // Update & depth-sort side-profile karts driving across the screen!
+    for (var i = 0; i < app.paradeRacers.length; i++) {
+      var r = app.paradeRacers[i];
+      r.x += r.speed * dt;
+      if (r.x > totalLoop - 120) r.x -= totalLoop;
+      r.wheelPhase += dt * (r.speed * 0.19);
+      if (r.hopZ > 0 || r.hopVz !== 0) {
+        r.hopZ += r.hopVz * dt;
+        r.hopVz -= 260 * dt;
+        if (r.hopZ <= 0) { r.hopZ = 0; r.hopVz = 0; }
+      }
+    }
+
+    var sorted = app.paradeRacers.slice().sort(function (a, b) { return a.laneY - b.laneY; });
+    for (var j = 0; j < sorted.length; j++) {
+      var pr = sorted[j];
+      if (pr.x < -64 || pr.x > W + 10) continue;
+      var frameIdx = ((Math.floor(pr.wheelPhase) % 4) + 4) % 4;
+      // Side profile (dir === 2) with spinning 4-spoke alloy wheels!
+      var sp = sprites.karts[pr.charDef.id][2][frameIdx];
+      var drawY = Math.floor(pr.laneY - pr.hopZ);
+      if (sp) ctx.drawImage(sp, Math.floor(pr.x), drawY, 56, 56);
+      // Crisp bitmap pixel name tag above each pet!
+      if (window.MaxiCart.drawPixelText) {
+        window.MaxiCart.drawPixelText(ctx, pr.charDef.name, Math.floor(pr.x + 28), Math.max(2, drawY - 4), 1, pr.charDef.accentColor, 'center', '#090c18');
+      }
+    }
+  }
+
+  // --- PHONE MULTI-TOUCH CONTROLS WIRING ---
+  function bindTouchControls() {
+    var ts = window.MaxiCart.TouchState;
+    var btns = document.querySelectorAll('#touch-controls [data-touch]');
+    var activePointers = {}; // pointerId -> control key
+
+    function syncTouchState() {
+      Object.keys(ts).forEach(function (k) { ts[k] = false; });
+      Object.keys(activePointers).forEach(function (pid) {
+        var k = activePointers[pid];
+        if (k && ts.hasOwnProperty(k)) ts[k] = true;
+      });
+      for (var i = 0; i < btns.length; i++) {
+        var key = btns[i].getAttribute('data-touch');
+        btns[i].classList.toggle('pressed', !!ts[key]);
+      }
+    }
+
+    for (var i = 0; i < btns.length; i++) {
+      (function (btn) {
+        var key = btn.getAttribute('data-touch');
+        btn.addEventListener('pointerdown', function (e) {
+          e.preventDefault();
+          window.MaxiCart.Audio.unlock();
+          if (btn.setPointerCapture) {
+            try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+          }
+          activePointers[e.pointerId] = key;
+          syncTouchState();
+        });
+        var release = function (e) {
+          delete activePointers[e.pointerId];
+          syncTouchState();
+        };
+        btn.addEventListener('pointerup', release);
+        btn.addEventListener('pointercancel', release);
+      })(btns[i]);
+    }
+  }
+
+  // --- CHARACTER SELECT ---
   function renderCharPreview(targetId, charId, label) {
     var el = $(targetId);
     var c = window.MaxiCart.getCharacter(charId);
@@ -170,6 +423,15 @@
           app.p2Char = c.id;
         }
         renderCharGrid();
+        // Keep focus highlight synced on the clicked character card
+        var list = getFocusables();
+        for (var fi = 0; fi < list.length; fi++) {
+          if (list[fi].textContent.indexOf(c.name) !== -1 && list[fi].classList.contains('char-card')) {
+            app.focusIdx = fi;
+            break;
+          }
+        }
+        applyFocusHighlight();
       });
 
       grid.appendChild(card);
@@ -257,6 +519,7 @@
           app.selectedCup = cup.id;
           app.selectedTrack = tid;
           renderTrackScreen();
+          applyFocusHighlight();
         });
 
         list.appendChild(btn);
@@ -269,6 +532,7 @@
           app.selectedCup = cup.id;
           app.selectedTrack = cup.tracks[0];
           renderTrackScreen();
+          applyFocusHighlight();
         });
       }
       container.appendChild(box);
@@ -284,8 +548,9 @@
       var rec2 = window.MaxiCart.Storage.getRecord(app.selectedTrack);
       var recInfo = rec2 && rec2.bestRaceMs
         ? (' &bull; Best Race: ' + window.MaxiCart.formatMs(rec2.bestRaceMs) + ' | Best Lap: ' + window.MaxiCart.formatMs(rec2.bestLapMs))
-        : ' &bull; No Time Trial record yet';
-      detail.innerHTML = '<strong>' + tdef.name + ':</strong> ' + tdef.tagline + recInfo;
+        : '';
+      var hiInfo = rec2 && rec2.bestScore ? (' &bull; High Score: ' + rec2.bestScore + ' pts') : '';
+      detail.innerHTML = '<strong>' + tdef.name + ':</strong> ' + tdef.tagline + recInfo + hiInfo;
       $('btn-race-start').textContent = 'START RACE!';
     }
   }
@@ -320,6 +585,7 @@
 
     var trackDef = window.MaxiCart.getTrackDef(results.trackId);
     var p1Row = results.rows.filter(function (r) { return r.playerIdx === 0; })[0] || results.rows[0];
+    var newHighScore = window.MaxiCart.Storage.saveTrackScore(results.trackId, p1Row.score || 0, p1Row.charId);
 
     if (results.mode === 'tt') {
       var recRes = window.MaxiCart.Storage.saveTimeTrial(
@@ -329,7 +595,7 @@
       $('results-subtitle').textContent =
         trackDef.name + ' — Total: ' + window.MaxiCart.formatMs(p1Row.timeMs) +
         ' | Best Lap: ' + window.MaxiCart.formatMs(p1Row.bestLapMs) +
-        (recRes.newRaceRecord ? ' (Ghost Saved!)' : '');
+        ' | Score: ' + (p1Row.score || 0) + (recRes.newRaceRecord ? ' (Ghost Saved!)' : '');
       $('btn-results-next').classList.add('hidden');
       $('btn-results-retry').classList.remove('hidden');
     } else if (results.mode === 'gp') {
@@ -341,7 +607,8 @@
       $('results-title').textContent = trackDef.name.toUpperCase() + ' — FINISH!';
       $('results-subtitle').textContent =
         cup.name + ' Race ' + (app.gpTrackIdx + 1) + ' of ' + cup.tracks.length +
-        ' • You finished #' + p1Row.pos + ' (+' + p1Row.points + ' pts)';
+        ' • Finished #' + p1Row.pos + ' (+' + p1Row.points + ' cup pts) • Score: ' + (p1Row.score || 0) +
+        (newHighScore ? ' (NEW HIGH SCORE!)' : '');
       $('btn-results-next').classList.remove('hidden');
       $('btn-results-next').textContent = isLast ? 'VIEW TROPHY PODIUM!' : 'NEXT TRACK ->';
       $('btn-results-retry').classList.add('hidden');
@@ -349,7 +616,7 @@
       $('results-title').textContent = trackDef.name.toUpperCase() + ' — RESULTS';
       $('results-subtitle').textContent = results.mode === '2p'
         ? '2-Player Split-Screen Finish!'
-        : ('You finished #' + p1Row.pos + ' in ' + window.MaxiCart.formatMs(p1Row.timeMs));
+        : ('Finished #' + p1Row.pos + ' in ' + window.MaxiCart.formatMs(p1Row.timeMs) + ' • Score: ' + (p1Row.score || 0) + (newHighScore ? ' (NEW HIGH SCORE!)' : ''));
       $('btn-results-next').classList.add('hidden');
       $('btn-results-retry').classList.remove('hidden');
     }
@@ -378,7 +645,7 @@
 
       var tm = document.createElement('div');
       tm.className = 'result-time';
-      tm.textContent = window.MaxiCart.formatMs(r.timeMs);
+      tm.textContent = window.MaxiCart.formatMs(r.timeMs) + ' • ' + (r.score || 0) + 'pt';
       row.appendChild(tm);
 
       if (results.mode === 'gp') {
@@ -448,9 +715,9 @@
       pCtx.fill();
 
       var blocks = [
-        { idx: 1, x: 86, y: 134, w: 92, h: 76, col: '#b8c4d8', label: '2nd' },
-        { idx: 0, x: 184, y: 108, w: 92, h: 102, col: '#f5c518', label: '1st' },
-        { idx: 2, x: 282, y: 150, w: 92, h: 60, col: '#cd7f32', label: '3rd' }
+        { idx: 1, x: 86, y: 134, w: 92, h: 76, col: '#b8c4d8', label: '2ND' },
+        { idx: 0, x: 184, y: 108, w: 92, h: 102, col: '#f5c518', label: '1ST' },
+        { idx: 2, x: 282, y: 150, w: 92, h: 60, col: '#cd7f32', label: '3RD' }
       ];
 
       blocks.forEach(function (b) {
@@ -458,19 +725,14 @@
         pCtx.fillRect(b.x, b.y, b.w, b.h);
         pCtx.fillStyle = 'rgba(0,0,0,0.22)';
         pCtx.fillRect(b.x, b.y + b.h - 10, b.w, 10);
-        pCtx.fillStyle = '#111';
-        pCtx.font = 'bold 17px monospace';
-        pCtx.textAlign = 'center';
-        pCtx.fillText(b.label, b.x + b.w * 0.5, b.y + 24);
+        window.MaxiCart.drawPixelText(pCtx, b.label, b.x + b.w * 0.5, b.y + 10, 2, '#111116', 'center');
 
         var pet = top3[b.idx];
         var jump = Math.abs(Math.sin(t * 4.5 + b.idx)) * (b.idx === 0 ? 10 : 6);
-        var sp = sprites.karts[pet.id][4][Math.floor(t * 6) % 2];
+        var sp = sprites.karts[pet.id][4][Math.floor(t * 6) % 4];
         pCtx.drawImage(sp, Math.floor(b.x + 11), Math.floor(b.y - 68 - jump), 70, 70);
 
-        pCtx.fillStyle = '#ffffff';
-        pCtx.font = 'bold 12px monospace';
-        pCtx.fillText(pet.name, b.x + b.w * 0.5, b.y + 44);
+        window.MaxiCart.drawPixelText(pCtx, pet.name, b.x + b.w * 0.5, b.y + 34, 1, '#ffffff', 'center', '#111');
       });
 
       confetti.forEach(function (cf) {
@@ -483,6 +745,40 @@
       app.podiumAnimId = requestAnimationFrame(drawPodiumFrame);
     }
     app.podiumAnimId = requestAnimationFrame(drawPodiumFrame);
+  }
+
+  // --- GAMEPAD MENU POLLING ---
+  function pollGamepadMenus() {
+    try {
+      var pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      var pad = pads && pads[0];
+      if (!pad || !pad.connected) return;
+      var ax = pad.axes[0] || 0;
+      var ay = pad.axes[1] || 0;
+      var st = {
+        up: ay < -0.5 || !!(pad.buttons[12] && pad.buttons[12].pressed),
+        down: ay > 0.5 || !!(pad.buttons[13] && pad.buttons[13].pressed),
+        left: ax < -0.5 || !!(pad.buttons[14] && pad.buttons[14].pressed),
+        right: ax > 0.5 || !!(pad.buttons[15] && pad.buttons[15].pressed),
+        a: !!(pad.buttons[0] && pad.buttons[0].pressed),
+        b: !!(pad.buttons[1] && pad.buttons[1].pressed),
+        start: !!(pad.buttons[9] && pad.buttons[9].pressed)
+      };
+
+      if (st.start && !app.padPrev.start) {
+        if (app.screen === 'race' || app.screen === 'pause') togglePause();
+        else if (app.screen === 'title') activateFocused();
+      }
+      if (app.screen !== 'race') {
+        if (st.up && !app.padPrev.up) moveFocus(0, -1);
+        if (st.down && !app.padPrev.down) moveFocus(0, 1);
+        if (st.left && !app.padPrev.left) moveFocus(-1, 0);
+        if (st.right && !app.padPrev.right) moveFocus(1, 0);
+        if (st.a && !app.padPrev.a) activateFocused();
+        if (st.b && !app.padPrev.b) triggerBackAction();
+      }
+      app.padPrev = st;
+    } catch (e) {}
   }
 
   function bindUI() {
@@ -514,7 +810,7 @@
       else if (act === 'back') {
         if (app.screen === 'cc') showScreen('title');
         else if (app.screen === 'chars') {
-          if (app.mode === '2p' && app.charPickStage === 2) { app.charPickStage = 1; renderCharGrid(); }
+          if (app.mode === '2p' && app.charPickStage === 2) { app.charPickStage = 1; renderCharGrid(); applyFocusHighlight(); }
           else showScreen(app.mode === 'tt' ? 'title' : 'cc');
         } else if (app.screen === 'tracks') {
           app.charPickStage = 1; renderCharGrid(); showScreen('chars');
@@ -546,6 +842,7 @@
       if (app.mode === '2p' && app.charPickStage === 1) {
         app.charPickStage = 2;
         renderCharGrid();
+        applyFocusHighlight();
         return;
       }
       renderTrackScreen();
@@ -595,6 +892,10 @@
       window.MaxiCart.Storage.updateSettings({ minimap: this.checked });
       applySettingsToUI();
     });
+    $('set-touch').addEventListener('change', function () {
+      window.MaxiCart.Storage.updateSettings({ touchControls: this.checked });
+      applySettingsToUI();
+    });
     $('btn-reset-save').addEventListener('click', function () {
       window.MaxiCart.Storage.resetAll();
       window.MaxiCart.Audio.sfxClick();
@@ -603,20 +904,21 @@
       window.setTimeout(function () { self.textContent = 'RESET DATA'; }, 1200);
     });
 
+    // Global Keyboard Navigation Across ALL Menus + In-Race Pause/Mute
     window.addEventListener('keydown', function (e) {
-      if (e.code === 'Escape' || e.code === 'KeyP') {
-        if (app.screen === 'race' || app.screen === 'pause') {
-          e.preventDefault();
-          togglePause();
-        }
-      } else if (e.code === 'KeyM' && (app.screen === 'race' || app.screen === 'pause')) {
-        toggleMute();
-      } else if (e.code === 'Enter' && app.screen === 'title') {
-        window.MaxiCart.Audio.unlock();
-        window.MaxiCart.Audio.sfxClick();
-        app.mode = 'gp';
-        showScreen('cc');
+      if (app.screen === 'race') {
+        if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); togglePause(); }
+        else if (e.code === 'KeyM') toggleMute();
+        return;
       }
+
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); moveFocus(0, -1); }
+      else if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); moveFocus(0, 1); }
+      else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); moveFocus(-1, 0); }
+      else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); moveFocus(1, 0); }
+      else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); activateFocused(); }
+      else if (e.code === 'Escape' || e.code === 'Backspace' || e.code === 'KeyP') { e.preventDefault(); triggerBackAction(); }
+      else if (e.code === 'KeyM') toggleMute();
     });
   }
 
@@ -638,11 +940,14 @@
     applySettingsToUI();
   }
 
-  var lastTime = performance.now();
+  var lastTime = null;
 
   function tick(now) {
-    var dt = Math.min(0.05, (now - lastTime) / 1000);
+    requestAnimationFrame(tick);
+    var dt = lastTime === null ? 0.016 : Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
     lastTime = now;
+
+    pollGamepadMenus();
 
     if (app.race && (app.screen === 'race' || app.screen === 'pause' || app.screen === 'results' || app.screen === 'settings')) {
       if (app.screen === 'race') app.race.update(dt);
@@ -673,9 +978,10 @@
         movers: [],
         hudKart: null
       });
+      if (app.screen === 'title') {
+        updateAndDrawTitleParade(dt);
+      }
     }
-
-    requestAnimationFrame(tick);
   }
 
   window.addEventListener('DOMContentLoaded', function () {
@@ -683,10 +989,11 @@
     app.renderer = new window.MaxiCart.Renderer($('race-canvas'));
     app.demoTrack = window.MaxiCart.buildTrack('bark_park');
     applySettingsToUI();
-    buildTitleParade();
+    initTitleParade();
+    bindTouchControls();
     bindUI();
     showScreen('title');
-    lastTime = performance.now();
+    lastTime = null;
     requestAnimationFrame(tick);
   });
 })();

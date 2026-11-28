@@ -7,13 +7,71 @@
 
   var ITEM_LABELS = {
     treat: 'ZOOMIES',
-    triple_treat: '3x TREAT',
+    triple_treat: '3X TREAT',
     tennis: 'TENNIS',
     squeaky: 'SQUEAKY',
     yarn: 'YARN',
     star: 'CATNIP!',
     squirrel: 'SQUIRREL!'
   };
+
+  // --- CRISP 5x7 BITMAP PIXEL FONT (ZERO SUBPIXEL HINTING!) ---
+  var FONT_5X7 = {
+    'A': [0x0e,0x11,0x11,0x1f,0x11,0x11,0x11], 'B': [0x1e,0x11,0x11,0x1e,0x11,0x11,0x1e],
+    'C': [0x0e,0x11,0x10,0x10,0x10,0x11,0x0e], 'D': [0x1c,0x12,0x11,0x11,0x11,0x12,0x1c],
+    'E': [0x1f,0x10,0x10,0x1e,0x10,0x10,0x1f], 'F': [0x1f,0x10,0x10,0x1e,0x10,0x10,0x10],
+    'G': [0x0e,0x11,0x10,0x17,0x11,0x11,0x0f], 'H': [0x11,0x11,0x11,0x1f,0x11,0x11,0x11],
+    'I': [0x0e,0x04,0x04,0x04,0x04,0x04,0x0e], 'J': [0x07,0x02,0x02,0x02,0x12,0x12,0x0c],
+    'K': [0x11,0x12,0x14,0x18,0x14,0x12,0x11], 'L': [0x10,0x10,0x10,0x10,0x10,0x10,0x1f],
+    'M': [0x11,0x1b,0x15,0x15,0x11,0x11,0x11], 'N': [0x11,0x19,0x15,0x13,0x11,0x11,0x11],
+    'O': [0x0e,0x11,0x11,0x11,0x11,0x11,0x0e], 'P': [0x1e,0x11,0x11,0x1e,0x10,0x10,0x10],
+    'Q': [0x0e,0x11,0x11,0x11,0x15,0x12,0x0d], 'R': [0x1e,0x11,0x11,0x1e,0x14,0x12,0x11],
+    'S': [0x0f,0x10,0x10,0x0e,0x01,0x01,0x1e], 'T': [0x1f,0x04,0x04,0x04,0x04,0x04,0x04],
+    'U': [0x11,0x11,0x11,0x11,0x11,0x11,0x0e], 'V': [0x11,0x11,0x11,0x11,0x11,0x0a,0x04],
+    'W': [0x11,0x11,0x11,0x15,0x15,0x1b,0x11], 'X': [0x11,0x11,0x0a,0x04,0x0a,0x11,0x11],
+    'Y': [0x11,0x11,0x0a,0x04,0x04,0x04,0x04], 'Z': [0x1f,0x01,0x02,0x04,0x08,0x10,0x1f],
+    '0': [0x0e,0x11,0x13,0x15,0x19,0x11,0x0e], '1': [0x04,0x0c,0x04,0x04,0x04,0x04,0x0e],
+    '2': [0x0e,0x11,0x01,0x06,0x08,0x10,0x1f], '3': [0x1e,0x01,0x01,0x0e,0x01,0x01,0x1e],
+    '4': [0x02,0x06,0x0a,0x12,0x1f,0x02,0x02], '5': [0x1f,0x10,0x1e,0x01,0x01,0x11,0x0e],
+    '6': [0x0e,0x10,0x1e,0x11,0x11,0x11,0x0e], '7': [0x1f,0x01,0x02,0x04,0x08,0x08,0x08],
+    '8': [0x0e,0x11,0x11,0x0e,0x11,0x11,0x0e], '9': [0x0e,0x11,0x11,0x0f,0x01,0x01,0x0e],
+    ':': [0x00,0x04,0x04,0x00,0x04,0x04,0x00], '.': [0x00,0x00,0x00,0x00,0x00,0x0c,0x0c],
+    '/': [0x01,0x01,0x02,0x04,0x08,0x10,0x10], '!': [0x04,0x04,0x04,0x04,0x04,0x00,0x04],
+    '+': [0x00,0x04,0x04,0x1f,0x04,0x04,0x00], '-': [0x00,0x00,0x00,0x1f,0x00,0x00,0x00],
+    '(': [0x02,0x04,0x08,0x08,0x08,0x04,0x02], ')': [0x08,0x04,0x02,0x02,0x02,0x04,0x08],
+    '=': [0x00,0x00,0x1f,0x00,0x1f,0x00,0x00], '#': [0x0a,0x1f,0x0a,0x0a,0x1f,0x0a,0x00],
+    ' ': [0x00,0x00,0x00,0x00,0x00,0x00,0x00]
+  };
+
+  function drawPixelText(ctx, text, x, y, scale, color, align, shadow) {
+    var s = Math.max(1, Math.floor(scale || 1));
+    var str = String(text || '').toUpperCase();
+    var charW = 6 * s;
+    var totalW = str.length > 0 ? (str.length * charW - s) : 0;
+    var ox = Math.floor(x);
+    if (align === 'center') ox = Math.floor(x - totalW * 0.5);
+    else if (align === 'right') ox = Math.floor(x - totalW);
+    var oy = Math.floor(y);
+
+    if (shadow) {
+      drawPixelText(ctx, str, x + s, y + s, s, shadow, align, null);
+    }
+    ctx.fillStyle = color || '#ffffff';
+    for (var i = 0; i < str.length; i++) {
+      var glyph = FONT_5X7[str[i]] || FONT_5X7[' '];
+      var gx = ox + i * charW;
+      for (var row = 0; row < 7; row++) {
+        var bits = glyph[row];
+        if (!bits) continue;
+        for (var col = 0; col < 5; col++) {
+          if (bits & (1 << (4 - col))) {
+            ctx.fillRect(gx + col * s, oy + row * s, s, s);
+          }
+        }
+      }
+    }
+    return totalW;
+  }
 
   function Renderer(canvas) {
     this.canvas = canvas;
@@ -71,16 +129,20 @@
       return;
     }
 
-    // Sun or Full Moon
+    // Round Sun or Round Full Moon!
     if (trackDef.horizonType === 'city') {
+      var mr = Math.floor(13 * (scaleH < 0.7 ? 0.78 : 1));
       ctx.fillStyle = 'rgba(255,245,180,0.18)';
-      ctx.fillRect(celX - 20, celY - 20, 40, 40);
+      ctx.beginPath();
+      ctx.arc(celX, celY, mr + 8, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = '#fff5c2';
-      ctx.fillRect(celX - 12, celY - 12, 24, 24);
+      ctx.beginPath();
+      ctx.arc(celX, celY, mr, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = '#e6d899';
-      ctx.fillRect(celX - 6, celY - 5, 5, 5);
-      ctx.fillRect(celX + 3, celY + 2, 4, 4);
-      // Night stars
+      ctx.fillRect(celX - 5, celY - 4, 4, 4);
+      ctx.fillRect(celX + 3, celY + 2, 3, 3);
       for (var ns = 0; ns < 44; ns++) {
         var nsx = Math.floor((((ns * 113 - scroll * vw * 0.5) % vw) + vw) % vw);
         var nsy = vy + 4 + ((ns * 41) % Math.max(8, Math.floor(horizonY * 0.55)));
@@ -88,10 +150,24 @@
         ctx.fillRect(nsx, nsy, 1, 1);
       }
     } else if (trackDef.horizonType !== 'kitchen') {
-      ctx.fillStyle = 'rgba(255,248,180,0.25)';
-      ctx.fillRect(celX - 22, celY - 22, 44, 44);
-      ctx.fillStyle = '#fff394';
-      ctx.fillRect(celX - 13, celY - 13, 26, 26);
+      // Crisp Round Sun with soft round halo!
+      var sr = Math.floor(15 * (scaleH < 0.7 ? 0.78 : 1));
+      ctx.fillStyle = 'rgba(255,248,180,0.22)';
+      ctx.beginPath();
+      ctx.arc(celX, celY, sr + 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,245,150,0.35)';
+      ctx.beginPath();
+      ctx.arc(celX, celY, sr + 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff176';
+      ctx.beginPath();
+      ctx.arc(celX, celY, sr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fffbd1';
+      ctx.beginPath();
+      ctx.arc(celX - Math.floor(sr * 0.25), celY - Math.floor(sr * 0.25), Math.floor(sr * 0.45), 0, Math.PI * 2);
+      ctx.fill();
       // Layer 1a: Shaded Pixel Clouds drifting gently (0.35x parallax)
       for (var c = 0; c < 8; c++) {
         var cx = Math.floor((((c * 145 - scroll * vw * 0.7 + timeSec * 5) % (vw + 110)) + (vw + 110)) % (vw + 110)) - 55;
@@ -402,8 +478,9 @@
       var dw = wWorld * scale;
       if (sx + dw < -16 || sx - dw > vw + 16) return;
       var sy = vy + horizonY + ((camZ - z) / fwd) * focal;
+      var groundSy = vy + horizonY + (camZ / fwd) * focal;
       var dh = hWorld * scale;
-      drawList.push({ fwd: fwd, sx: sx, sy: sy, dw: dw, dh: dh, scale: scale, drawFn: drawFn });
+      drawList.push({ fwd: fwd, sx: sx, sy: sy, groundSy: groundSy, dw: dw, dh: dh, scale: scale, drawFn: drawFn });
     }
 
     // 3a. True 3D Perspective-Projected SOLID WALL BARRIERS (non-rotating world-space quads!)
@@ -442,7 +519,8 @@
       var sy2b = vy + horizonY + (camZ / fwd2) * focal;
       var sy2t = vy + horizonY + ((camZ - wallH) / fwd2) * focal;
 
-      var midFwd = (fwd1 + fwd2) * 0.5;
+      // Bias sort depth slightly toward farther endpoint so adjacent walls never Z-fight over karts!
+      var midFwd = Math.max(fwd1, fwd2) * 0.65 + Math.min(fwd1, fwd2) * 0.35 + 2.5;
       var panelCol = (seg.panelIdx % 2 === 0) ? wt.colA : wt.colB;
 
       (function (x1, y1t, y1b, x2, y2t, y2b, col, theme) {
@@ -523,24 +601,41 @@
       })(mImg);
     }
 
-    // 3d. Item Boxes
+    // 3d. 3D Crystal Item Boxes with Ground Drop Shadows!
     var boxes = opts.itemBoxes || [];
-    var boxBob = Math.sin(timeSec * 5) * 2.5 + 3.8;
+    var boxBob = Math.sin(timeSec * 5) * 2.4 + 4.4;
+    var boxSprite = (Math.floor(timeSec * 4) % 2 === 0) ? sprites.items.box : (sprites.items.box2 || sprites.items.box);
+    var boxShScale = 1.0 - (boxBob - 2.0) * 0.03;
     for (var bi = 0; bi < boxes.length; bi++) {
       var bx = boxes[bi];
       if (bx.cooldown > 0) continue;
-      projectPush(bx.x, bx.y, boxBob, 15, 15, 850, function (s) {
-        ctx.drawImage(sprites.items.box, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
+      projectPush(bx.x, bx.y, boxBob, 16, 16, 850, function (s) {
+        // Ground drop shadow ellipse right beneath floating 3D crystal cube
+        var shW = Math.max(4, s.dw * 0.42 * boxShScale);
+        var shH = Math.max(2, s.dh * 0.14 * boxShScale);
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.beginPath();
+        ctx.ellipse(Math.floor(s.sx), Math.floor(s.groundSy), shW, shH, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.drawImage(boxSprite, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
       });
     }
 
-    // 3e. Collectible Paw Treats / Coins
+    // 3e. Collectible Dog Biscuits with Ground Drop Shadows!
     var coins = opts.coins || [];
-    var coinBob = Math.sin(timeSec * 6.5) * 1.5 + 2.4;
+    var coinBob = Math.sin(timeSec * 6.5) * 1.5 + 3.0;
+    var coinShScale = 1.0 - (coinBob - 1.5) * 0.04;
     for (var ci = 0; ci < coins.length; ci++) {
       var cn = coins[ci];
       if (cn.cooldown > 0) continue;
       projectPush(cn.x, cn.y, coinBob, 10, 10, 750, function (s) {
+        // Ground drop shadow right underneath floating biscuit
+        var shW = Math.max(3, s.dw * 0.40 * coinShScale);
+        var shH = Math.max(1.5, s.dh * 0.14 * coinShScale);
+        ctx.fillStyle = 'rgba(0,0,0,0.38)';
+        ctx.beginPath();
+        ctx.ellipse(Math.floor(s.sx), Math.floor(s.groundSy), shW, shH, 0, 0, Math.PI * 2);
+        ctx.fill();
         ctx.drawImage(sprites.items.coin, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
       });
     }
@@ -592,16 +687,28 @@
       }
     }
 
-    // 3i. All 10 High-Detail 56x56 Pet Karts!
+    // 3i. All 10 High-Detail 56x56 Pet Karts (4-frame rotating tires + held Yarn shield!)
     var karts = opts.karts || [];
     for (var ki = 0; ki < karts.length; ki++) {
       var k = karts[ki];
+      // Render trailed held Yarn Ball behind kart when holding item button to block attacks!
+      if (k.holdingYarn && k.item === 'yarn') {
+        var yAng = k.angle + k.driftSlip * 0.72;
+        var yx = k.x - Math.cos(yAng) * 16.5;
+        var yy = k.y - Math.sin(yAng) * 16.5;
+        projectPush(yx, yy, 2.2, 12, 12, 850, function (s) {
+          ctx.fillStyle = 'rgba(0,0,0,0.36)';
+          ctx.beginPath();
+          ctx.ellipse(Math.floor(s.sx), Math.floor(s.groundSy), Math.max(3, s.dw * 0.38), Math.max(1.5, s.dh * 0.14), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.drawImage(sprites.items.yarn, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
+        });
+      }
       (function (kart) {
-        // Notice visualAngle includes smooth driftSlip yaw so the kart visibly slides sideways into turns!
         var visualAngle = kart.angle + (kart.spinTimer > 0 ? kart.spinTimer * 18 : 0) + (kart.driftSlip * 0.72);
         var rel = visualAngle - camAngle;
         var dirIdx = ((Math.round((rel / (Math.PI * 2)) * 8) % 8) + 8) % 8;
-        var frameIdx = Math.floor(kart.animPhase) % 2;
+        var frameIdx = ((Math.floor(kart.animPhase) % 4) + 4) % 4;
         var kImg = sprites.karts[kart.charId][dirIdx][frameIdx];
         var shrink = kart.squirrelTimer > 0 ? 0.68 : 1.0;
 
@@ -652,11 +759,29 @@
 
           if (kart.hornTimer > 0) {
             ctx.fillStyle = '#ffffff';
-            ctx.fillRect(Math.floor(s.sx - 20), Math.floor(dy0 - 15), 40, 12);
-            ctx.fillStyle = '#111116';
-            ctx.font = 'bold 9px monospace';
-            ctx.textAlign = 'center';
-            ctx.fillText(kart.charDef.species === 'cat' ? 'MEOW!' : 'WOOF!', Math.floor(s.sx), Math.floor(dy0 - 6));
+            ctx.fillRect(Math.floor(s.sx - 20), Math.floor(dy0 - 15), 40, 11);
+            drawPixelText(ctx, kart.charDef.species === 'cat' ? 'MEOW!' : 'WOOF!', s.sx, dy0 - 13, 1, '#111116', 'center');
+          }
+
+          // Item-Hit Character Celebration!
+          if (kart.celebrateTimer > 0) {
+            var celCols = ['#ffd700', '#fff5a8', '#38f2ff', '#ff70c8'];
+            var cRad = dw * 0.55;
+            for (var cs = 0; cs < 6; cs++) {
+              var cAng = timeSec * 8 + (cs / 6) * Math.PI * 2;
+              var cx2 = s.sx + Math.cos(cAng) * cRad;
+              var cy2 = dy0 + dh * 0.35 + Math.sin(cAng) * (dh * 0.32);
+              var cSz = Math.max(3, Math.floor(s.scale * 2.2));
+              ctx.fillStyle = celCols[cs % celCols.length];
+              ctx.fillRect(Math.floor(cx2 - cSz * 0.5), Math.floor(cy2 - cSz * 0.5), cSz, cSz);
+            }
+            var bobC = Math.abs(Math.sin(timeSec * 14)) * 4;
+            ctx.fillStyle = '#ffd700';
+            ctx.fillRect(Math.floor(s.sx - 30), Math.floor(dy0 - 19 - bobC), 60, 12);
+            ctx.strokeStyle = '#5c3400';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(Math.floor(s.sx - 30), Math.floor(dy0 - 19 - bobC), 60, 12);
+            drawPixelText(ctx, 'NICE HIT!', s.sx, dy0 - 16 - bobC, 1, '#14141c', 'center');
           }
         });
       })(k);
@@ -675,50 +800,45 @@
     var sprites = window.MaxiCart.Sprites;
     var compact = vh < 220;
 
-    // Position Badge (Bottom-Left)
+    // Position Badge (Bottom-Left — Crisp Bitmap Pixel Font!)
     var pos = kart.rank || 1;
-    var suffix = pos === 1 ? 'st' : (pos === 2 ? 'nd' : (pos === 3 ? 'rd' : 'th'));
+    var suffix = pos === 1 ? 'ST' : (pos === 2 ? 'ND' : (pos === 3 ? 'RD' : 'TH'));
     var posColors = { 1: '#ffd700', 2: '#e2e8f0', 3: '#e09153' };
-    var pBoxW = compact ? 54 : 74;
+    var pBoxW = compact ? 58 : 78;
     var pBoxH = compact ? 30 : 44;
-    ctx.fillStyle = 'rgba(10,14,28,0.76)';
+    ctx.fillStyle = 'rgba(10,14,28,0.78)';
     ctx.fillRect(8, vy + vh - pBoxH - 8, pBoxW, pBoxH);
     ctx.strokeStyle = posColors[pos] || '#7aa6ff';
     ctx.lineWidth = 2;
     ctx.strokeRect(8, vy + vh - pBoxH - 8, pBoxW, pBoxH);
 
-    ctx.fillStyle = posColors[pos] || '#ffffff';
-    ctx.font = compact ? 'bold 19px monospace' : 'bold 28px monospace';
-    ctx.textAlign = 'left';
     var posStr = String(pos);
-    ctx.fillText(posStr, 14, vy + vh - (compact ? 15 : 19));
-    var numW = ctx.measureText(posStr).width;
-    ctx.font = compact ? 'bold 10px monospace' : 'bold 14px monospace';
-    ctx.fillText(suffix, 16 + numW, vy + vh - (compact ? 22 : 29));
+    var pScale = compact ? 2 : 3;
+    var numW = drawPixelText(ctx, posStr, 15, vy + vh - pBoxH + (compact ? 1 : 4), pScale, posColors[pos] || '#ffffff', 'left', '#000');
+    drawPixelText(ctx, suffix, 18 + numW, vy + vh - pBoxH + (compact ? 3 : 6), compact ? 1 : 2, posColors[pos] || '#ffffff', 'left', '#000');
 
     // Character Portrait + Lap & Dog Biscuit Speed-Bonus Counter (Top-Left)
-    var cardW = compact ? 182 : 226;
-    var cardH = compact ? 36 : 48;
-    ctx.fillStyle = 'rgba(10,14,28,0.78)';
+    var cardW = compact ? 186 : 232;
+    var cardH = compact ? 38 : 50;
+    ctx.fillStyle = 'rgba(10,14,28,0.80)';
     ctx.fillRect(8, vy + 8, cardW, cardH);
     ctx.strokeStyle = kart.charDef.kartColor;
     ctx.lineWidth = 2;
     ctx.strokeRect(8, vy + 8, cardW, cardH);
 
     var pSize = compact ? 30 : 40;
-    ctx.drawImage(sprites.portraits[kart.charId], 12, vy + 12, pSize, pSize);
+    if (kart.celebrateTimer > 0 && Math.floor(opts.timeSec * 12) % 2 === 0) {
+      ctx.fillStyle = '#ffd700';
+      ctx.fillRect(10, vy + 10, pSize + 4, pSize + 4);
+    }
+    ctx.drawImage(sprites.portraits[kart.charId], 12, vy + 13, pSize, pSize);
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = compact ? 'bold 11px monospace' : 'bold 14px monospace';
-    ctx.textAlign = 'left';
     var dispLap = Math.min(kart.lap, race.totalLaps);
-    ctx.fillText('LAP ' + dispLap + '/' + race.totalLaps, 18 + pSize, vy + (compact ? 22 : 27));
+    drawPixelText(ctx, 'LAP ' + dispLap + '/' + race.totalLaps, 18 + pSize, vy + (compact ? 13 : 14), compact ? 1 : 2, '#ffffff', 'left', '#000');
 
-    ctx.drawImage(sprites.items.coin, 17 + pSize, vy + (compact ? 26 : 33), 13, 13);
-    ctx.fillStyle = kart.coins >= 10 ? '#4ade80' : '#ffd54f';
-    ctx.font = compact ? 'bold 10px monospace' : 'bold 12px monospace';
-    var biscLabel = kart.coins + '/10 ' + (kart.coins >= 10 ? 'MAX SPD!' : 'SPD+');
-    ctx.fillText(biscLabel, 33 + pSize, vy + (compact ? 36 : 44));
+    ctx.drawImage(sprites.items.coin, 17 + pSize, vy + (compact ? 27 : 34), 13, 13);
+    var biscLabel = kart.coins + '/10 ' + (kart.coins >= 10 ? 'MAX!' : 'SPD+');
+    drawPixelText(ctx, biscLabel, 33 + pSize, vy + (compact ? 29 : 37), 1, kart.coins >= 10 ? '#4ade80' : '#ffd54f', 'left', '#000');
 
     // Speed & 3-Tier Drift Gauge (Bottom-Center-Left)
     var barX = 16 + pBoxW;
@@ -744,7 +864,7 @@
       var by0 = vy + 7;
       ctx.fillStyle = 'rgba(12,18,36,0.85)';
       ctx.fillRect(bx0, by0, boxSz, boxSz);
-      ctx.strokeStyle = kart.itemSpinTimer > 0 ? '#ffd54f' : '#a8c4ff';
+      ctx.strokeStyle = kart.holdingYarn ? '#ff66be' : (kart.itemSpinTimer > 0 ? '#ffd54f' : '#a8c4ff');
       ctx.lineWidth = 2;
       ctx.strokeRect(bx0, by0, boxSz, boxSz);
 
@@ -752,78 +872,103 @@
       if (showItem && sprites.items[showItem]) {
         ctx.drawImage(sprites.items[showItem], bx0 + 5, by0 + 5, boxSz - 10, boxSz - 10);
         if (kart.itemCharges > 1 && kart.itemSpinTimer <= 0) {
-          ctx.fillStyle = '#ffd54f';
-          ctx.font = 'bold 11px monospace';
-          ctx.textAlign = 'right';
-          ctx.fillText('x' + kart.itemCharges, bx0 + boxSz - 3, by0 + boxSz - 3);
+          drawPixelText(ctx, 'X' + kart.itemCharges, bx0 + boxSz - 3, by0 + boxSz - 10, 1, '#ffd54f', 'right', '#000');
         }
         if (!compact && kart.itemSpinTimer <= 0 && ITEM_LABELS[showItem]) {
-          ctx.fillStyle = '#ffe880';
-          ctx.font = 'bold 10px monospace';
-          ctx.textAlign = 'center';
-          ctx.fillText(ITEM_LABELS[showItem], bx0 + boxSz * 0.5, by0 + boxSz + 12);
+          var lbl = kart.holdingYarn ? 'HOLDING!' : ITEM_LABELS[showItem];
+          drawPixelText(ctx, lbl, bx0 + boxSz * 0.5, by0 + boxSz + 4, 1, kart.holdingYarn ? '#ff94d4' : '#ffe880', 'center', '#000');
         }
       }
     }
 
-    // Race Timer (Top-Right)
+    // Race Timer & Live Score Counter (Top-Right — Crisp Pixel Text!)
     var tStr = formatMs(race.elapsedMs);
-    ctx.fillStyle = 'rgba(10,14,28,0.76)';
-    ctx.fillRect(vw - 114, vy + (compact ? 8 : 34), 106, 22);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 13px monospace';
-    ctx.textAlign = 'right';
-    ctx.fillText(tStr, vw - 14, vy + (compact ? 23 : 49));
+    var topR = vy + (compact ? 6 : 32);
+    ctx.fillStyle = 'rgba(10,14,28,0.80)';
+    ctx.fillRect(vw - 128, topR, 120, compact ? 32 : 42);
+    ctx.strokeStyle = '#485e99';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(vw - 128, topR, 120, compact ? 32 : 42);
+    drawPixelText(ctx, tStr, vw - 13, topR + (compact ? 5 : 6), compact ? 1 : 2, '#ffffff', 'right', '#000');
 
-    // Corner Minimap (Bottom-Right)
+    var scVal = Math.floor(kart.score || 0);
+    drawPixelText(ctx, 'PTS ' + scVal, vw - 13, topR + (compact ? 19 : 26), 1, '#ffd54f', 'right', '#000');
+    if (!compact && kart.placeHoldSec > 3) {
+      var holdM = (1 + Math.min(1.5, kart.placeHoldSec * 0.06)).toFixed(1);
+      drawPixelText(ctx, 'X' + holdM, vw - 123, topR + 26, 1, '#8ce99a', 'left', '#000');
+    }
+    if (kart.scorePopTimer > 0 && kart.scorePopText) {
+      var popOff = Math.floor((1.4 - kart.scorePopTimer) * 8);
+      drawPixelText(ctx, kart.scorePopText, vw - 13, topR + (compact ? 36 : 48) - popOff, 1, '#8ce99a', 'right', '#000');
+    }
+
+    // Upgraded Corner Minimap (Bottom-Right): Character Portraits + Bouncing Player Arrow + Checkered Finish Line!
     if (opts.showMinimap) {
-      var mmSz = compact ? 68 : 98;
+      var mmSz = compact ? 74 : 112;
       var mmX = vw - mmSz - 10;
       var mmY = vy + vh - mmSz - 8;
-      ctx.fillStyle = 'rgba(8,12,24,0.72)';
+      ctx.fillStyle = 'rgba(8,12,24,0.78)';
       ctx.fillRect(mmX - 2, mmY - 2, mmSz + 4, mmSz + 4);
       ctx.strokeStyle = '#5c78c2';
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 2;
       ctx.strokeRect(mmX - 2, mmY - 2, mmSz + 4, mmSz + 4);
       ctx.drawImage(opts.track.minimap, mmX, mmY, mmSz, mmSz);
 
+      // Draw AI portraits first, then player portrait + bright pointing arrow on top!
       var karts = opts.karts;
+      var meX = 0, meY = 0;
+      var aiSz = compact ? 9 : 12;
+      var meSz = compact ? 13 : 16;
       for (var k = 0; k < karts.length; k++) {
         var rk = karts[k];
-        var dotX = mmX + (rk.x / opts.track.size) * mmSz;
-        var dotY = mmY + (rk.y / opts.track.size) * mmSz;
-        var isMe = rk === kart;
-        ctx.fillStyle = isMe ? '#ffffff' : rk.charDef.kartColor;
-        var rSz = isMe ? 5 : 4;
-        ctx.fillRect(Math.floor(dotX - rSz * 0.5), Math.floor(dotY - rSz * 0.5), rSz, rSz);
+        var dxM = Math.floor(mmX + (rk.x / opts.track.size) * mmSz);
+        var dyM = Math.floor(mmY + (rk.y / opts.track.size) * mmSz);
+        if (rk === kart) {
+          meX = dxM;
+          meY = dyM;
+          continue;
+        }
+        ctx.drawImage(sprites.portraits[rk.charId], Math.floor(dxM - aiSz * 0.5), Math.floor(dyM - aiSz * 0.5), aiSz, aiSz);
       }
+
+      // Draw Player Portrait highlighted with bold golden-white border
+      var px0 = Math.floor(meX - meSz * 0.5);
+      var py0 = Math.floor(meY - meSz * 0.5);
+      ctx.fillStyle = '#ffd700';
+      ctx.fillRect(px0 - 1, py0 - 1, meSz + 2, meSz + 2);
+      ctx.drawImage(sprites.portraits[kart.charId], px0, py0, meSz, meSz);
+
+      // Bright animated downward arrow pointing straight at the player!
+      var arrBounce = Math.round(Math.abs(Math.sin(opts.timeSec * 8)) * 3);
+      var ay = py0 - 3 - arrBounce;
+      ctx.fillStyle = '#090c18';
+      ctx.beginPath();
+      ctx.moveTo(meX, ay + 1);
+      ctx.lineTo(meX - 6, ay - 6);
+      ctx.lineTo(meX + 6, ay - 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffe84d';
+      ctx.beginPath();
+      ctx.moveTo(meX, ay);
+      ctx.lineTo(meX - 5, ay - 5);
+      ctx.lineTo(meX + 5, ay - 5);
+      ctx.closePath();
+      ctx.fill();
     }
 
-    // Countdown Lights
+    // Countdown Lights (Crisp Pixel Bitmap Numbers!)
     if (race.countdownTimer > 0 || race.goBannerTimer > 0) {
       var msg = race.goBannerTimer > 0 ? 'GO!' : String(Math.ceil(race.countdownTimer));
       var col = race.goBannerTimer > 0 ? '#4ade80' : (msg === '1' ? '#ffd54f' : '#ff595e');
-      ctx.fillStyle = '#000000';
-      ctx.font = compact ? 'bold 36px monospace' : 'bold 56px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(msg, vw * 0.5 + 3, vy + vh * 0.45 + 3);
-      ctx.fillStyle = col;
-      ctx.fillText(msg, vw * 0.5, vy + vh * 0.45);
+      drawPixelText(ctx, msg, vw * 0.5, vy + vh * 0.36, compact ? 4 : 6, col, 'center', '#000');
     }
 
     // Wrong Way / Lap / Finish Banners
     if (kart.wrongWayTimer > 0.7 && !kart.finished) {
-      ctx.fillStyle = '#ff3b3b';
-      ctx.font = 'bold 20px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('WRONG WAY!', vw * 0.5, vy + vh * 0.35);
+      drawPixelText(ctx, 'WRONG WAY!', vw * 0.5, vy + vh * 0.28, compact ? 2 : 3, '#ff3b3b', 'center', '#000');
     } else if (kart.bannerTimer > 0 && kart.bannerText) {
-      ctx.fillStyle = '#000';
-      ctx.font = compact ? 'bold 18px monospace' : 'bold 24px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(kart.bannerText, vw * 0.5 + 2, vy + vh * 0.34 + 2);
-      ctx.fillStyle = kart.bannerColor || '#ffd54f';
-      ctx.fillText(kart.bannerText, vw * 0.5, vy + vh * 0.34);
+      drawPixelText(ctx, kart.bannerText, vw * 0.5, vy + vh * 0.28, compact ? 2 : 3, kart.bannerColor || '#ffd54f', 'center', '#000');
     }
   };
 
@@ -844,4 +989,5 @@
 
   window.MaxiCart.Renderer = Renderer;
   window.MaxiCart.formatMs = formatMs;
+  window.MaxiCart.drawPixelText = drawPixelText;
 })();

@@ -460,6 +460,12 @@
   };
   AudioEngine.prototype.sfxThrow = function () { this.playTone(520, 0.11, 'square', 0.22, this.sfxGain, 220); };
   AudioEngine.prototype.sfxBounce = function () { this.playTone(340, 0.09, 'triangle', 0.22, this.sfxGain, 640); };
+  AudioEngine.prototype.sfxHitSuccess = function () {
+    var self = this;
+    [659, 880, 1175].forEach(function (f, idx) {
+      window.setTimeout(function () { self.playTone(f, 0.09, 'square', 0.22); }, idx * 55);
+    });
+  };
   AudioEngine.prototype.sfxSpinout = function () {
     this.playTone(480, 0.32, 'sawtooth', 0.26, this.sfxGain, 110);
     this.playNoise(0.25, 0.18, 700);

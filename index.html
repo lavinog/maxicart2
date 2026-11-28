@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Maxi Cart 2 — Turbo Pet Grand Prix</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Maxi Cart 2</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -14,18 +14,40 @@
     <!-- Optional CRT Scanline Overlay -->
     <div id="crt-overlay" class="hidden" aria-hidden="true"></div>
 
+    <!-- Phone Multi-Touch Controls Overlay (auto on touch devices or toggleable in Settings) -->
+    <div id="touch-controls" class="hidden" aria-label="Touch Controls">
+      <div class="touch-left">
+        <button type="button" class="touch-btn steer" data-touch="left" aria-label="Steer Left">&#9664;</button>
+        <button type="button" class="touch-btn steer" data-touch="right" aria-label="Steer Right">&#9654;</button>
+      </div>
+      <div class="touch-top-mid">
+        <button type="button" class="touch-btn mini" data-touch="rear">REAR</button>
+        <button type="button" class="touch-btn mini" data-touch="horn">HORN</button>
+      </div>
+      <div class="touch-right">
+        <div class="touch-col">
+          <button type="button" class="touch-btn action item" data-touch="item">ITEM</button>
+          <button type="button" class="touch-btn action brake" data-touch="brake">BRK</button>
+        </div>
+        <div class="touch-col">
+          <button type="button" class="touch-btn action drift" data-touch="drift">DRIFT</button>
+          <button type="button" class="touch-btn action gas" data-touch="gas">GAS</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Screen Overlays -->
     <div id="ui-layer">
 
-      <!-- TITLE SCREEN -->
+      <!-- REWORKED CLEAN TITLE SCREEN WITH SIDE-PROFILE DRIVING SHOWCASE -->
       <section id="screen-title" class="screen active">
         <div class="title-card">
-          <div class="title-badge">TURBO EDITION &bull; 32-BIT PIXEL RACER</div>
           <h1 class="game-logo">
             <span class="logo-maxi">MAXI</span><span class="logo-cart">CART</span><span class="logo-two">2</span>
           </h1>
-          <p class="title-sub">HD Pixel Art &bull; Powerslide Drifting &bull; 8 Bespoke Tracks &bull; 1P &amp; 2P Split-Screen</p>
-          <div id="title-parade" class="title-parade"></div>
+          <div class="parade-stage">
+            <canvas id="title-parade-canvas" width="560" height="84"></canvas>
+          </div>
           <div class="menu-stack">
             <button class="pixel-btn primary" data-action="start-gp">GRAND PRIX</button>
             <button class="pixel-btn" data-action="start-quick">QUICK RACE</button>
@@ -36,7 +58,6 @@
               <button class="pixel-btn small" data-action="open-settings">SETTINGS</button>
             </div>
           </div>
-          <div class="title-hint">Press ENTER or Click to Race &bull; Gamepad Supported</div>
         </div>
       </section>
 
@@ -52,17 +73,17 @@
             <button class="cc-card" data-cc="50">
               <div class="cc-badge">50cc</div>
               <div class="cc-name">PUPPY CLASS</div>
-              <p>Relaxed pace &amp; friendly rivals. Great for mastering powerslides!</p>
+              <p>Relaxed pace &amp; friendly rivals.</p>
             </button>
             <button class="cc-card recommended" data-cc="100">
               <div class="cc-badge">100cc</div>
               <div class="cc-name">GOOD BOY CLASS</div>
-              <p>Crisp arcade speed with smooth sweeping drifts &amp; competitive pack.</p>
+              <p>Classic arcade speed &amp; sharp rivals.</p>
             </button>
             <button class="cc-card intense" data-cc="150">
               <div class="cc-badge">150cc</div>
               <div class="cc-name">ZOOMIES CLASS</div>
-              <p>Blistering top speed! Chain 3-tier drift mini-turbos to dominate.</p>
+              <p>Blistering top speed &amp; turbo drifts!</p>
             </button>
           </div>
         </div>
@@ -139,7 +160,6 @@
       <!-- GRAND PRIX PODIUM -->
       <section id="screen-podium" class="screen modal">
         <div class="panel wide podium-panel">
-          <div class="title-badge">MAXI CART 2 GRAND PRIX CEREMONY</div>
           <h2 id="podium-title">CUP CHAMPIONS!</h2>
           <canvas id="podium-canvas" width="460" height="210"></canvas>
           <div id="podium-summary" class="podium-summary"></div>
@@ -174,6 +194,10 @@
               <span>Show Minimap</span>
               <input id="set-minimap" type="checkbox" checked />
             </label>
+            <label class="setting-row">
+              <span>Touch Controls (Phone)</span>
+              <input id="set-touch" type="checkbox" />
+            </label>
             <div class="setting-row">
               <span>Saved Trophies &amp; Times</span>
               <button id="btn-reset-save" class="pixel-btn small danger">RESET DATA</button>
@@ -187,38 +211,40 @@
         <div class="panel wide">
           <div class="panel-header">
             <button class="pixel-btn small" data-action="close-controls">CLOSE</button>
-            <h2>CONTROLS &amp; POWERSLIDE GUIDE</h2>
+            <h2>CONTROLS &amp; ITEMS</h2>
             <div class="spacer"></div>
           </div>
           <div class="controls-columns">
             <div class="ctrl-box">
-              <h3>1-PLAYER (Keyboard)</h3>
+              <h3>1-PLAYER (Keyboard / Phone)</h3>
               <ul>
-                <li><strong>Steer:</strong> Arrow Keys or A / D</li>
-                <li><strong>Accelerate / Brake:</strong> Up/W &amp; Down/S</li>
-                <li><strong>Hop &amp; Powerslide Drift:</strong> Space or Shift — counter-steer to widen your slide, steer in to tighten! Release on Cyan / Orange / Purple sparks for Mini-Turbo!</li>
-                <li><strong>Use Item:</strong> X, E, or Enter</li>
-                <li><strong>Pet Horn:</strong> H or C &bull; <strong>Rearview:</strong> V &bull; <strong>Pause:</strong> Esc / P</li>
+                <li><strong>Steer:</strong> Arrow Keys or A / D (or On-Screen Left/Right)</li>
+                <li><strong>Gas / Brake:</strong> Up/W &amp; Down/S</li>
+                <li><strong>Hop &amp; Drift:</strong> Space or Shift — release on Cyan/Orange/Purple sparks for Turbo!</li>
+                <li><strong>Use Item:</strong> X, E, or Enter (Hold with Yarn to block attacks! Hold Back/Rearview + Item to fire Tennis Ball behind!)</li>
+                <li><strong>Horn / Rearview / Pause:</strong> H or C / V / Esc or P</li>
               </ul>
             </div>
             <div class="ctrl-box">
-              <h3>2-PLAYER SPLIT-SCREEN</h3>
+              <h3>2-PLAYER &amp; GAMEPADS</h3>
               <ul>
-                <li><strong>P1 (Top):</strong> W/A/S/D &bull; Drift: L-Shift or Space &bull; Item: E or F &bull; Horn: Q</li>
-                <li><strong>P2 (Bottom):</strong> Arrows &bull; Drift: R-Shift or / &bull; Item: Enter or . &bull; Horn: '</li>
-                <li><strong>Gamepads:</strong> Stick/D-Pad Steer, A/RT Gas, B Brake, RB/R1 Drift, X/LB Item, Y Horn</li>
+                <li><strong>P1 (Top):</strong> W/A/S/D &bull; Drift: L-Shift/Space &bull; Item: E/F &bull; Horn: Q &bull; Rear: R</li>
+                <li><strong>P2 (Bottom):</strong> Arrows &bull; Drift: R-Shift// &bull; Item: Enter/. &bull; Horn: ' &bull; Rear: \</li>
+                <li><strong>Menus:</strong> Arrow Keys, WASD, or Gamepad D-Pad/Stick + Enter/A to confirm, Esc/B to go back!</li>
+                <li><strong>Gamepads:</strong> Stick/D-Pad Steer, A/RT Gas, B Brake, RB Drift, X/LB Item, Y Horn</li>
               </ul>
             </div>
           </div>
           <div class="items-legend">
             <h3>DOG BISCUITS &amp; PET POWER-UPS</h3>
             <div class="item-chips">
-              <span><b>Dog Biscuits (Track):</b> Collect up to 10 to boost your top speed! Getting hit by a power-up or hazard knocks up to 3 biscuits loose.</span>
+              <span><b>Dog Biscuits:</b> Collect up to 10 to boost top speed (+50 pts each)! Hits knock up to 3 loose.</span>
+              <span><b>Race Score:</b> Points climb faster in higher places &amp; streaks, plus biscuits, drifts &amp; rival KOs (+300)!</span>
               <span><b>Zoomies Treat:</b> Turbo burst</span>
               <span><b>Triple Treats:</b> 3x Turbo bursts</span>
-              <span><b>Tennis Ball:</b> Bouncing shot</span>
-              <span><b>Squeaky Toy:</b> Homing shot</span>
-              <span><b>Yarn Ball:</b> Drop trap behind</span>
+              <span><b>Tennis Ball:</b> 5-bounce shot (hold Back or Rearview to fire behind!)</span>
+              <span><b>Squeaky Toy:</b> Locks onto rival in view &amp; chases along track</span>
+              <span><b>Yarn Ball:</b> Hold Item to block balls/squeaky toys behind you; release to drop trap!</span>
               <span><b>Catnip Star:</b> Invincible speed!</span>
               <span><b>Squirrel!:</b> Distracts leaders &amp; drops biscuits</span>
             </div>
