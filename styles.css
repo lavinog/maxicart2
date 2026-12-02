@@ -43,6 +43,7 @@ html, body {
   image-rendering: crisp-edges;
   background: #14192b;
   box-shadow: 0 0 48px rgba(0, 0, 0, 0.9), 0 0 0 4px #384980;
+  touch-action: none;
 }
 
 #crt-overlay {
@@ -140,6 +141,31 @@ html, body {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   cursor: pointer;
+}
+
+.antigravity-notice {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 2px solid rgba(90, 116, 184, 0.45);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: #9cb4f0;
+  text-transform: uppercase;
+}
+.antigravity-notice a {
+  color: inherit;
+  text-decoration: none;
+  display: inline-block;
+  padding: 2px 6px;
+}
+.antigravity-notice a:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
+.antigravity-notice span {
+  color: #56c2ff;
+  text-shadow: 0 0 8px rgba(86, 194, 255, 0.45);
 }
 
 /* Panels */
@@ -347,7 +373,7 @@ html, body {
 }
 .hud-mini-btn:hover { background: #2f437d; }
 
-/* Phone Multi-Touch Controls Overlay */
+/* Phone Multi-Touch Controls Overlay (Virtual Joystick + Drift / Back / Use) */
 #touch-controls {
   position: absolute;
   inset: 0;
@@ -356,72 +382,126 @@ html, body {
   touch-action: none;
 }
 
-.touch-left {
+.touch-joystick-wrap {
   position: absolute;
-  left: max(10px, env(safe-area-inset-left));
-  bottom: max(14px, env(safe-area-inset-bottom));
-  display: flex;
-  gap: 10px;
+  left: max(16px, env(safe-area-inset-left));
+  bottom: max(16px, env(safe-area-inset-bottom));
   pointer-events: auto;
+  touch-action: none;
 }
 
-.touch-right {
-  position: absolute;
-  right: max(10px, env(safe-area-inset-right));
-  bottom: max(14px, env(safe-area-inset-bottom));
-  display: flex;
-  gap: 10px;
-  pointer-events: auto;
+.touch-joystick {
+  position: relative;
+  width: 126px;
+  height: 126px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(24, 36, 72, 0.56) 0%, rgba(12, 18, 38, 0.72) 100%);
+  border: 3px solid rgba(168, 196, 255, 0.72);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.48), inset 0 0 18px rgba(0, 0, 0, 0.45);
+  touch-action: none;
+  user-select: none;
 }
 
-.touch-col {
+.joy-dir {
+  position: absolute;
+  font-size: 13px;
+  font-weight: 900;
+  color: rgba(200, 218, 255, 0.48);
+  pointer-events: none;
+  line-height: 1;
+}
+.joy-dir.up    { top: 8px; left: 50%; transform: translateX(-50%); }
+.joy-dir.down  { bottom: 8px; left: 50%; transform: translateX(-50%); }
+.joy-dir.left  { left: 9px; top: 50%; transform: translateY(-50%); }
+.joy-dir.right { right: 9px; top: 50%; transform: translateY(-50%); }
+
+.joy-dir.up.active    { color: #8ce99a; text-shadow: 0 0 8px rgba(140, 233, 154, 0.9); }
+.joy-dir.down.active  { color: #ff808a; text-shadow: 0 0 8px rgba(255, 128, 138, 0.9); }
+.joy-dir.left.active,
+.joy-dir.right.active { color: #ffe84d; text-shadow: 0 0 8px rgba(255, 232, 77, 0.9); }
+
+.touch-joy-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin-left: -24px;
+  margin-top: -24px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffffff 0%, #99b8ff 35%, #345299 100%);
+  border: 3px solid #ffffff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  transition: transform 0.04s linear;
+}
+
+.touch-joystick.active .touch-joy-knob {
+  background: radial-gradient(circle at 35% 35%, #fff8c4 0%, #ffd54f 45%, #d47c00 100%);
+  border-color: #fff8c4;
+}
+
+.touch-right-cluster {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-
-.touch-top-mid {
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
+  align-items: stretch;
   gap: 8px;
   pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-sub-row {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
 }
 
 .touch-btn {
   font-family: inherit;
   font-weight: 900;
   color: #ffffff;
-  background: rgba(18, 28, 58, 0.56);
-  border: 3px solid rgba(168, 196, 255, 0.72);
-  border-radius: 6px;
+  background: rgba(18, 28, 58, 0.62);
+  border: 3px solid rgba(168, 196, 255, 0.78);
+  border-radius: 8px;
   touch-action: none;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.touch-btn.steer {
-  width: 68px;
-  height: 68px;
-  font-size: 26px;
-}
-
-.touch-btn.action {
-  width: 68px;
-  height: 54px;
-  font-size: 13px;
   letter-spacing: 1px;
 }
 
-.touch-btn.gas { background: rgba(34, 175, 84, 0.58); border-color: #8ce99a; }
-.touch-btn.drift { background: rgba(56, 189, 248, 0.56); border-color: #9be4ff; }
-.touch-btn.item { background: rgba(240, 165, 0, 0.62); border-color: #ffe880; color: #111; }
-.touch-btn.brake { background: rgba(201, 42, 55, 0.56); border-color: #ff9ea6; }
-.touch-btn.mini { padding: 5px 10px; font-size: 11px; }
+.touch-btn.sub {
+  flex: 1;
+  min-width: 54px;
+  height: 38px;
+  font-size: 11px;
+  padding: 0 8px;
+}
+
+.touch-btn.sub.back {
+  background: rgba(45, 62, 112, 0.68);
+  border-color: #a8c4ff;
+}
+
+.touch-btn.sub.use {
+  background: rgba(240, 165, 0, 0.72);
+  border-color: #ffe880;
+  color: #111116;
+}
+
+.touch-btn.drift-main {
+  width: 122px;
+  height: 68px;
+  font-size: 17px;
+  letter-spacing: 1.5px;
+  background: rgba(34, 162, 232, 0.66);
+  border-color: #9be4ff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
 
 .touch-btn.pressed {
   transform: scale(0.93);
@@ -495,18 +575,8 @@ html, body {
   .char-grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .char-card canvas { width: 46px; height: 46px; }
   .char-card-name { font-size: 10px; }
-  .touch-btn.steer { width: 60px; height: 60px; font-size: 22px; }
-  .touch-btn.action { width: 60px; height: 48px; font-size: 12px; }
-}
-
-@media (max-width: 540px) {
-  .touch-top-mid {
-    left: 10px;
-    transform: none;
-    gap: 6px;
-  }
-  .touch-btn.mini {
-    padding: 5px 8px;
-    font-size: 10px;
-  }
+  .touch-joystick { width: 112px; height: 112px; }
+  .touch-joy-knob { width: 42px; height: 42px; margin-left: -21px; margin-top: -21px; }
+  .touch-btn.drift-main { width: 112px; height: 60px; font-size: 15px; }
+  .touch-btn.sub { min-width: 50px; height: 36px; font-size: 10px; }
 }

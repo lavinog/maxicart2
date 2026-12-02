@@ -14,25 +14,23 @@
     <!-- Optional CRT Scanline Overlay -->
     <div id="crt-overlay" class="hidden" aria-hidden="true"></div>
 
-    <!-- Phone Multi-Touch Controls Overlay (auto on touch devices or toggleable in Settings) -->
+    <!-- Phone Multi-Touch Controls Overlay (Joystick + Drift/Back/Use) -->
     <div id="touch-controls" class="hidden" aria-label="Touch Controls">
-      <div class="touch-left">
-        <button type="button" class="touch-btn steer" data-touch="left" aria-label="Steer Left">&#9664;</button>
-        <button type="button" class="touch-btn steer" data-touch="right" aria-label="Steer Right">&#9654;</button>
-      </div>
-      <div class="touch-top-mid">
-        <button type="button" class="touch-btn mini" data-touch="rear">REAR</button>
-        <button type="button" class="touch-btn mini" data-touch="horn">HORN</button>
-      </div>
-      <div class="touch-right">
-        <div class="touch-col">
-          <button type="button" class="touch-btn action item" data-touch="item">ITEM</button>
-          <button type="button" class="touch-btn action brake" data-touch="brake">BRK</button>
+      <div class="touch-joystick-wrap">
+        <div id="touch-joystick" class="touch-joystick" role="application" aria-label="Driving Joystick">
+          <span class="joy-dir up" data-joy-dir="up">&#9650;</span>
+          <span class="joy-dir down" data-joy-dir="down">&#9660;</span>
+          <span class="joy-dir left" data-joy-dir="left">&#9664;</span>
+          <span class="joy-dir right" data-joy-dir="right">&#9654;</span>
+          <div id="touch-joy-knob" class="touch-joy-knob"></div>
         </div>
-        <div class="touch-col">
-          <button type="button" class="touch-btn action drift" data-touch="drift">DRIFT</button>
-          <button type="button" class="touch-btn action gas" data-touch="gas">GAS</button>
+      </div>
+      <div class="touch-right-cluster">
+        <div class="touch-sub-row">
+          <button type="button" class="touch-btn sub back" data-touch="rear">BACK</button>
+          <button type="button" class="touch-btn sub use" data-touch="item">USE</button>
         </div>
+        <button type="button" class="touch-btn drift-main" data-touch="drift">DRIFT</button>
       </div>
     </div>
 
@@ -57,6 +55,9 @@
               <button class="pixel-btn small" data-action="open-controls">CONTROLS</button>
               <button class="pixel-btn small" data-action="open-settings">SETTINGS</button>
             </div>
+          </div>
+          <div class="antigravity-notice">
+            <a href="https://antigravity.google" target="_blank" rel="noopener noreferrer">MADE WITH <span>ANTIGRAVITY</span></a>
           </div>
         </div>
       </section>
@@ -234,11 +235,10 @@
             <div class="ctrl-box">
               <h3>1-PLAYER (Keyboard / Phone)</h3>
               <ul>
-                <li><strong>Steer:</strong> Arrow Keys or A / D (or On-Screen Left/Right)</li>
-                <li><strong>Gas / Brake:</strong> Up/W &amp; Down/S</li>
-                <li><strong>Hop &amp; Drift:</strong> Space or Shift — release on Cyan/Orange/Purple sparks for Turbo!</li>
-                <li><strong>Use Item:</strong> X, E, or Enter (Hold with Yarn to block attacks! Hold Back/Rearview + Item to fire Tennis Ball behind!)</li>
-                <li><strong>Horn / Rearview / Pause:</strong> H or C / V / Esc or P</li>
+                <li><strong>Drive &amp; Steer:</strong> Arrow Keys / WASD, or Bottom-Left Joystick (Up=Gas, Down=Brake, Left/Right=Steer)</li>
+                <li><strong>Hop &amp; Drift:</strong> Space, Shift, or Bottom-Right DRIFT button — release on Cyan/Orange/Purple sparks!</li>
+                <li><strong>Use Item:</strong> X, E, Enter, USE button, or tap the top Item Box! (Hold with Yarn to block; Back + Use to fire Tennis Ball behind!)</li>
+                <li><strong>Honk / Rearview / Pause:</strong> Tap your kart or H/C to honk &bull; V or BACK to look behind &bull; Esc/P to Pause</li>
               </ul>
             </div>
             <div class="ctrl-box">

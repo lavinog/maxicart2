@@ -482,6 +482,18 @@
       window.setTimeout(function () { self.playTone(f, 0.055, 'sawtooth', 0.18, self.sfxGain, f * 0.85); }, idx * 45);
     });
   };
+  AudioEngine.prototype.sfxTurkeyWarn = function () {
+    var self = this;
+    [740, 988].forEach(function (f, idx) {
+      window.setTimeout(function () { self.playTone(f, 0.08, 'square', 0.16); }, idx * 95);
+    });
+  };
+  AudioEngine.prototype.sfxTurkeyHover = function () {
+    var self = this;
+    [660, 880, 660, 988, 660, 1175].forEach(function (f, idx) {
+      window.setTimeout(function () { self.playTone(f, 0.075, 'triangle', 0.18); }, idx * 140);
+    });
+  };
   AudioEngine.prototype.sfxEggBlast = function () {
     this.playTone(220, 0.28, 'sawtooth', 0.28, this.sfxGain, 55);
     this.playNoise(0.26, 0.24, 900);

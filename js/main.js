@@ -291,24 +291,108 @@
     }
   }
 
-  // --- PHONE MULTI-TOUCH CONTROLS WIRING ---
+  // --- PHONE MULTI-TOUCH JOYSTICK + DRIFT/BACK/USE + CANVAS TAP (HONK & ITEM BOX) ---
   function bindTouchControls() {
     var ts = window.MaxiCart.TouchState;
     var btns = document.querySelectorAll('#touch-controls [data-touch]');
-    var activePointers = {}; // pointerId -> control key
+    var joyEl = $('touch-joystick');
+    var knobEl = $('touch-joy-knob');
+    var dirEls = joyEl ? {
+      up: joyEl.querySelector('[data-joy-dir="up"]'),
+      down: joyEl.querySelector('[data-joy-dir="down"]'),
+      left: joyEl.querySelector('[data-joy-dir="left"]'),
+      right: joyEl.querySelector('[data-joy-dir="right"]')
+    } : {};
+
+    var activePointers = {}; // button pointerId -> control key
+    var canvasPointers = {}; // race-canvas pointerId -> 'horn' | 'item'
+    var joyPointerId = null;
+    var joyState = { gas: false, brake: false, left: false, right: false };
 
     function syncTouchState() {
       Object.keys(ts).forEach(function (k) { ts[k] = false; });
+      if (joyState.gas) ts.gas = true;
+      if (joyState.brake) ts.brake = true;
+      if (joyState.left) ts.left = true;
+      if (joyState.right) ts.right = true;
       Object.keys(activePointers).forEach(function (pid) {
         var k = activePointers[pid];
+        if (k && ts.hasOwnProperty(k)) ts[k] = true;
+      });
+      Object.keys(canvasPointers).forEach(function (pid) {
+        var k = canvasPointers[pid];
         if (k && ts.hasOwnProperty(k)) ts[k] = true;
       });
       for (var i = 0; i < btns.length; i++) {
         var key = btns[i].getAttribute('data-touch');
         btns[i].classList.toggle('pressed', !!ts[key]);
       }
+      if (dirEls.up) dirEls.up.classList.toggle('active', joyState.gas);
+      if (dirEls.down) dirEls.down.classList.toggle('active', joyState.brake);
+      if (dirEls.left) dirEls.left.classList.toggle('active', joyState.left);
+      if (dirEls.right) dirEls.right.classList.toggle('active', joyState.right);
     }
 
+    // Virtual Joystick: Up = Gas, Down = Brake, Left/Right = Steer
+    if (joyEl && knobEl) {
+      function updateJoystickFromEvent(e) {
+        var rect = joyEl.getBoundingClientRect();
+        var cx = rect.left + rect.width * 0.5;
+        var cy = rect.top + rect.height * 0.5;
+        var maxR = rect.width * 0.36;
+        var dx = e.clientX - cx;
+        var dy = e.clientY - cy;
+        var dist = Math.hypot(dx, dy);
+        var clamped = dist > maxR ? maxR : dist;
+        var ang = Math.atan2(dy, dx);
+        var kx = dist > 0.01 ? Math.cos(ang) * clamped : 0;
+        var ky = dist > 0.01 ? Math.sin(ang) * clamped : 0;
+        knobEl.style.transform = 'translate(' + Math.round(kx) + 'px,' + Math.round(ky) + 'px)';
+
+        var nx = maxR > 0 ? (kx / maxR) : 0;
+        var ny = maxR > 0 ? (ky / maxR) : 0;
+        joyState.gas = ny < -0.20;
+        joyState.brake = ny > 0.32;
+        joyState.left = nx < -0.22;
+        joyState.right = nx > 0.22;
+        syncTouchState();
+      }
+
+      function resetJoystick() {
+        joyPointerId = null;
+        joyState.gas = false;
+        joyState.brake = false;
+        joyState.left = false;
+        joyState.right = false;
+        joyEl.classList.remove('active');
+        knobEl.style.transform = 'translate(0px,0px)';
+        syncTouchState();
+      }
+
+      joyEl.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        window.MaxiCart.Audio.unlock();
+        joyPointerId = e.pointerId;
+        joyEl.classList.add('active');
+        if (joyEl.setPointerCapture) {
+          try { joyEl.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+        updateJoystickFromEvent(e);
+      });
+      joyEl.addEventListener('pointermove', function (e) {
+        if (e.pointerId !== joyPointerId) return;
+        e.preventDefault();
+        updateJoystickFromEvent(e);
+      });
+      var joyEnd = function (e) {
+        if (e.pointerId !== joyPointerId) return;
+        resetJoystick();
+      };
+      joyEl.addEventListener('pointerup', joyEnd);
+      joyEl.addEventListener('pointercancel', joyEnd);
+    }
+
+    // Bottom-right Action Buttons (DRIFT + smaller BACK & USE above it)
     for (var i = 0; i < btns.length; i++) {
       (function (btn) {
         var key = btn.getAttribute('data-touch');
@@ -329,6 +413,61 @@
         btn.addEventListener('pointercancel', release);
       })(btns[i]);
     }
+
+    // Direct Race-Canvas Taps: Tap Player Kart to Honk, Tap/Hold Top Item Box to Use Item!
+    var raceCv = $('race-canvas');
+    if (raceCv) {
+      function hitRect(px, py, r) {
+        return r && px >= r.x && px <= (r.x + r.w) && py >= r.y && py <= (r.y + r.h);
+      }
+      raceCv.addEventListener('pointerdown', function (e) {
+        if (app.screen !== 'race' || !app.race || !app.renderer) return;
+        var rect = raceCv.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        var cx = ((e.clientX - rect.left) / rect.width) * raceCv.width;
+        var cy = ((e.clientY - rect.top) / rect.height) * raceCv.height;
+        var zones = app.renderer.tapZones || {};
+        var itemZone = zones.itemBox || { x: 286, y: 2, w: 68, h: 66 };
+        var playerZone = zones.player || { x: 245, y: 205, w: 150, h: 125 };
+
+        if (hitRect(cx, cy, itemZone)) {
+          e.preventDefault();
+          window.MaxiCart.Audio.unlock();
+          if (raceCv.setPointerCapture) {
+            try { raceCv.setPointerCapture(e.pointerId); } catch (err) {}
+          }
+          canvasPointers[e.pointerId] = 'item';
+          syncTouchState();
+        } else if (hitRect(cx, cy, playerZone)) {
+          e.preventDefault();
+          window.MaxiCart.Audio.unlock();
+          if (raceCv.setPointerCapture) {
+            try { raceCv.setPointerCapture(e.pointerId); } catch (err) {}
+          }
+          canvasPointers[e.pointerId] = 'horn';
+          syncTouchState();
+        }
+      });
+      var canvasRelease = function (e) {
+        if (!canvasPointers[e.pointerId]) return;
+        delete canvasPointers[e.pointerId];
+        syncTouchState();
+      };
+      raceCv.addEventListener('pointerup', canvasRelease);
+      raceCv.addEventListener('pointercancel', canvasRelease);
+    }
+
+    window.addEventListener('blur', function () {
+      activePointers = {};
+      canvasPointers = {};
+      if (joyEl && knobEl) {
+        joyPointerId = null;
+        joyState.gas = joyState.brake = joyState.left = joyState.right = false;
+        joyEl.classList.remove('active');
+        knobEl.style.transform = 'translate(0px,0px)';
+      }
+      syncTouchState();
+    });
   }
 
   // --- CHARACTER SELECT ---

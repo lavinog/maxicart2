@@ -927,13 +927,15 @@
       k.item = null;
       k.itemCharges = 0;
     } else if (item === 'turkey') {
-      // Flying Turkey! Soars fast along the track until it catches 1st place & lays an explosive egg!
+      // Flying Turkey! Soars fast along the track until it catches 1st place, hovers for suspense, then lays an explosive egg!
       var tkSpd = Math.max(415, this.ccCfg.speedBase * 2.15);
       this.hazards.push({
-        type: 'turkey', owner: k,
+        type: 'turkey', owner: k, target: null, distToTarget: 9999,
         x: k.x + Math.cos(k.angle) * 16, y: k.y + Math.sin(k.angle) * 16,
         vx: Math.cos(k.angle) * tkSpd, vy: Math.sin(k.angle) * tkSpd,
-        z: 18, life: 24.0, homing: false, speed: tkSpd, wpIdx: k.wpIdx
+        z: 18, life: 26.0, homing: false, speed: tkSpd, wpIdx: k.wpIdx,
+        hoverTimer: 0, hoverDuration: 1.45, hoverPhase: 0,
+        warnSoundPlayed: false, hoverSoundPlayed: false
       });
       if (k.isHuman && audio.sfxTurkey) audio.sfxTurkey();
       k.item = null;
@@ -1120,25 +1122,101 @@
   }
 
   RaceSession.prototype.findFirstPlaceTarget = function (owner) {
-    var best = null;
+    var unfinished = [];
     for (var i = 0; i < this.karts.length; i++) {
       var c = this.karts[i];
-      if (c.finished || c.fallTimer > 0) continue;
-      if (c === owner && this.karts.length > 1) continue;
-      if (!best || c.rank < best.rank) best = c;
+      if (!c.finished && c.fallTimer <= 0) unfinished.push(c);
     }
-    // Prefer strict 1st place (even if owner is 2nd+, best is rank 1; if owner IS 1st, targets 2nd!)
-    return best || owner;
+    // If only 1 unfinished player remains (the last player on track), do NOT target them — turkey flies off screen!
+    if (unfinished.length <= 1) return null;
+
+    var best = null;
+    for (var j = 0; j < unfinished.length; j++) {
+      var cand = unfinished[j];
+      if (cand === owner) continue;
+      if (!best || cand.rank < best.rank) best = cand;
+    }
+    // Also never target a racer who is currently in last place!
+    if (!best || best.rank >= this.karts.length) return null;
+    return best;
+  };
+
+  RaceSession.prototype.completeKartLap = function (k) {
+    if (k.finished) return;
+    var lapTime = this.elapsedMs - k.lapStartMs;
+    if (lapTime < k.bestLapMs) k.bestLapMs = lapTime;
+    k.lapStartMs = this.elapsedMs;
+    k.sectorMask = 0;
+    k.lap++;
+
+    if (k.lap > this.totalLaps) {
+      k.finished = true;
+      k.finishTimeMs = this.elapsedMs;
+      this.addScore(k, FINISH_SCORE_BONUS[(k.rank || 12) - 1] || 30, 'FINISH');
+      if (k.isHuman) {
+        k.bannerText = 'FINISH!';
+        k.bannerColor = '#4ade80';
+        k.bannerTimer = 2.5;
+        window.MaxiCart.Audio.sfxLap(true);
+      }
+    } else if (k.isHuman) {
+      var isFinal = k.lap === this.totalLaps;
+      k.bannerText = isFinal ? 'FINAL LAP!' : ('LAP ' + k.lap + '/' + this.totalLaps);
+      k.bannerColor = '#ffd54f';
+      k.bannerTimer = 1.8;
+      window.MaxiCart.Audio.sfxLap(isFinal);
+      if (isFinal && !this.finalLapMusicTriggered) {
+        this.finalLapMusicTriggered = true;
+        window.MaxiCart.Audio.startMusic(this.track.def.musicTheme, true);
+      }
+    }
+  };
+
+  // Update a kart's track progress after a physical-only Leash swap without stealing/skipping laps!
+  // Only completes a lap if the direct short path crossed the start/finish line forward after running the lap.
+  RaceSession.prototype.applySwapTrackProgress = function (k, oldS, newS) {
+    var deltaS = newS - oldS;
+    if (deltaS < -0.5) {
+      // Direct short path crossed forward across s=0 (start/finish line)!
+      if (oldS < 0.75 && (k.sectorMask & 2)) k.sectorMask |= 4;
+      if ((k.sectorMask & 7) === 7 && !k.finished) {
+        this.completeKartLap(k);
+      }
+    } else if (deltaS > 0.5) {
+      // Direct short path crossed backward across s=0; never grants a lap!
+    } else if (deltaS > 0) {
+      // Mark any sequential sectors crossed along the direct forward swap segment
+      var sStart = Math.min(3, Math.floor(oldS * 4));
+      var sEnd = Math.min(3, Math.floor(newS * 4));
+      for (var sec = sStart; sec <= sEnd; sec++) {
+        if (sec === 1) k.sectorMask |= 1;
+        if (sec === 2 && (k.sectorMask & 1)) k.sectorMask |= 2;
+        if (sec === 3 && (k.sectorMask & 2)) k.sectorMask |= 4;
+      }
+    }
+    var adjS = (k.sectorMask === 0 && newS > 0.8) ? (newS - 1) : newS;
+    k.progress = (k.lap - 1) + adjS;
   };
 
   RaceSession.prototype.swapKartPlaces = function (a, b) {
-    var fields = ['x', 'y', 'z', 'angle', 'velAngle', 'camAngle', 'wpIdx', 'lap', 'sectorMask', 'progress'];
-    for (var f = 0; f < fields.length; f++) {
-      var key = fields[f];
+    var wps = this.track.waypoints;
+    var oldSA = wps[a.wpIdx].s;
+    var oldSB = wps[b.wpIdx].s;
+
+    // Swap ONLY physical world position & orientation — NEVER swap lap count or sectorMask!
+    var physFields = ['x', 'y', 'z', 'angle', 'velAngle', 'camAngle', 'wpIdx'];
+    for (var f = 0; f < physFields.length; f++) {
+      var key = physFields[f];
       var tmp = a[key];
       a[key] = b[key];
       b[key] = tmp;
     }
+
+    var newSA = wps[a.wpIdx].s;
+    var newSB = wps[b.wpIdx].s;
+    this.applySwapTrackProgress(a, oldSA, newSA);
+    this.applySwapTrackProgress(b, oldSB, newSB);
+
     a.driftDir = 0; a.driftSlip = 0; a.driftCharge = 0;
     b.driftDir = 0; b.driftSlip = 0; b.driftCharge = 0;
     a.speed = Math.max(a.speed, a.baseMaxSpeed * 0.55);
@@ -1220,8 +1298,72 @@
         continue;
       }
 
-      // --- FLYING TURKEY: FLIES ALONG TRACK TO 1ST PLACE & LAYS AN EGG ON THEM! ---
+      // --- FLYING TURKEY: FLIES TO 1ST PLACE, WARNS TARGET WHEN NEAR, HOVERS FOR SUSPENSE, THEN LAYS EGG! ---
       if (hz.type === 'turkey') {
+        var leader = null;
+        if (!hz.flyOff) {
+          if (hz.hoverTimer > 0 && hz.target && !hz.target.finished && hz.target.fallTimer <= 0 && hz.target.rank < this.karts.length) {
+            // Confirm at least 2 unfinished racers still exist so last player is never targeted!
+            var activeCount = 0;
+            for (var uc = 0; uc < this.karts.length; uc++) {
+              if (!this.karts[uc].finished && this.karts[uc].fallTimer <= 0) activeCount++;
+            }
+            leader = activeCount > 1 ? hz.target : null;
+          } else {
+            leader = this.findFirstPlaceTarget(hz.owner);
+          }
+        }
+
+        // No valid target (e.g. player is the last remaining racer!) -> soar upward & fly off screen!
+        if (hz.flyOff || !leader) {
+          hz.flyOff = true;
+          hz.target = null;
+          hz.hoverTimer = 0;
+          hz.distToTarget = 9999;
+          hz.flyOffTimer = (hz.flyOffTimer || 0) + dt;
+          hz.x += hz.vx * dt;
+          hz.y += hz.vy * dt;
+          hz.z += 95 * dt;
+          if (hz.z > 140 || hz.flyOffTimer > 1.8) {
+            this.hazards.splice(i, 1);
+          }
+          continue;
+        }
+        hz.target = leader;
+
+        // Suspense Hover Phase right above the 1st-place target before laying the egg!
+        if (hz.hoverTimer > 0) {
+          hz.hoverTimer -= dt;
+          hz.hoverPhase = (hz.hoverPhase || 0) + dt * 11.5;
+          hz.distToTarget = 0;
+          if (leader) {
+            var fracLeft = Math.max(0, hz.hoverTimer / (hz.hoverDuration || 1.45));
+            var orbitR = 4 + fracLeft * 12;
+            // Position slightly in front & overhead of the targeted kart so the player clearly sees it circling!
+            var leadFwd = 10 * fracLeft;
+            hz.x = leader.x + Math.cos(leader.angle) * leadFwd + Math.cos(hz.hoverPhase) * orbitR;
+            hz.y = leader.y + Math.sin(leader.angle) * leadFwd + Math.sin(hz.hoverPhase) * orbitR;
+            hz.z = 16 + Math.sin(hz.hoverPhase * 1.6) * 2.4;
+          }
+
+          if (hz.hoverTimer <= 0) {
+            var dropX = leader ? leader.x : hz.x;
+            var dropY = leader ? leader.y : hz.y;
+            this.hazards.push({
+              type: 'egg', owner: hz.owner, target: leader,
+              x: dropX, y: dropY, vx: 0, vy: 0,
+              z: 16, vz: -125, life: 0.6, blastRadius: 56
+            });
+            for (var fp = 0; fp < 6; fp++) {
+              var fa = (fp / 6) * Math.PI * 2;
+              this.spawnParticle(hz.x, hz.y, 16, Math.cos(fa) * 35, Math.sin(fa) * 35, 35, 4.5, (fp % 2 === 0) ? '#e63946' : '#ff9e00', 0.55, null, 90);
+            }
+            if (window.MaxiCart.Audio.sfxTurkey) window.MaxiCart.Audio.sfxTurkey();
+            this.hazards.splice(i, 1);
+          }
+          continue;
+        }
+
         // Update nearest waypoint
         var tbIdx = hz.wpIdx || 0;
         var tbD2 = Infinity;
@@ -1234,13 +1376,20 @@
         }
         hz.wpIdx = tbIdx;
 
-        var leader = this.findFirstPlaceTarget(hz.owner);
         var distLeader = leader ? Math.hypot(leader.x - hz.x, leader.y - hz.y) : 9999;
+        hz.distToTarget = distLeader;
+
+        // Approaching alert sound when the Flying Turkey gets near a targeted human player!
+        if (leader && leader.isHuman && distLeader < 400 && !hz.warnSoundPlayed) {
+          hz.warnSoundPlayed = true;
+          if (window.MaxiCart.Audio.sfxTurkeyWarn) window.MaxiCart.Audio.sfxTurkeyWarn();
+        }
+
         var tCurA = Math.atan2(hz.vy, hz.vx);
         var tWantA;
         if (leader && distLeader < 185) {
           tWantA = Math.atan2(leader.y - hz.y, leader.x - hz.x);
-          hz.z += (14 - hz.z) * Math.min(1, dt * 6);
+          hz.z += (15 - hz.z) * Math.min(1, dt * 6);
         } else {
           var tLookWp = wps[(hz.wpIdx + 8) % nWp];
           tWantA = Math.atan2(tLookWp.y - hz.y, tLookWp.x - hz.x);
@@ -1252,20 +1401,16 @@
         hz.x += hz.vx * dt;
         hz.y += hz.vy * dt;
 
-        // Lay the egg once caught up to 1st place!
-        if (leader && Math.hypot(leader.x - hz.x, leader.y - hz.y) < 24) {
-          this.hazards.push({
-            type: 'egg', owner: hz.owner, target: leader,
-            x: leader.x, y: leader.y, vx: 0, vy: 0,
-            z: 15, vz: -125, life: 0.6, blastRadius: 54
-          });
-          // Feathers puff as turkey zooms away!
-          for (var fp = 0; fp < 6; fp++) {
-            var fa = (fp / 6) * Math.PI * 2;
-            this.spawnParticle(hz.x, hz.y, 16, Math.cos(fa) * 35, Math.sin(fa) * 35, 35, 4.5, (fp % 2 === 0) ? '#e63946' : '#ff9e00', 0.55, null, 90);
+        // Caught up to 1st place -> enter suspenseful overhead hover delay before laying the egg!
+        if (leader && Math.hypot(leader.x - hz.x, leader.y - hz.y) < 28) {
+          hz.hoverTimer = hz.hoverDuration || 1.45;
+          hz.hoverPhase = 0;
+          hz.distToTarget = 0;
+          hz.life = Math.max(hz.life, hz.hoverTimer + 1.0);
+          if (leader.isHuman && !hz.hoverSoundPlayed) {
+            hz.hoverSoundPlayed = true;
+            if (window.MaxiCart.Audio.sfxTurkeyHover) window.MaxiCart.Audio.sfxTurkeyHover();
           }
-          if (window.MaxiCart.Audio.sfxTurkey) window.MaxiCart.Audio.sfxTurkey();
-          this.hazards.splice(i, 1);
         }
         continue;
       }
@@ -1509,36 +1654,10 @@
     else k.wrongWayTimer = Math.max(0, k.wrongWayTimer - dt * 2);
 
     if (prevS > 0.80 && newS < 0.20 && (k.sectorMask & 7) === 7 && !k.finished) {
-      var lapTime = this.elapsedMs - k.lapStartMs;
-      if (lapTime < k.bestLapMs) k.bestLapMs = lapTime;
-      k.lapStartMs = this.elapsedMs;
-      k.sectorMask = 0;
-      k.lap++;
-
-      if (k.lap > this.totalLaps) {
-        k.finished = true;
-        k.finishTimeMs = this.elapsedMs;
-        this.addScore(k, FINISH_SCORE_BONUS[(k.rank || 12) - 1] || 30, 'FINISH');
-        if (k.isHuman) {
-          k.bannerText = 'FINISH!';
-          k.bannerColor = '#4ade80';
-          k.bannerTimer = 2.5;
-          window.MaxiCart.Audio.sfxLap(true);
-        }
-      } else if (k.isHuman) {
-        var isFinal = k.lap === this.totalLaps;
-        k.bannerText = isFinal ? 'FINAL LAP!' : ('LAP ' + k.lap + '/' + this.totalLaps);
-        k.bannerColor = '#ffd54f';
-        k.bannerTimer = 1.8;
-        window.MaxiCart.Audio.sfxLap(isFinal);
-        if (isFinal && !this.finalLapMusicTriggered) {
-          this.finalLapMusicTriggered = true;
-          window.MaxiCart.Audio.startMusic(this.track.def.musicTheme, true);
-        }
-      }
+      this.completeKartLap(k);
     }
 
-    var adjS = (k.lap === 1 && k.sectorMask === 0 && newS > 0.8) ? (newS - 1) : newS;
+    var adjS = (k.sectorMask === 0 && newS > 0.8) ? (newS - 1) : newS;
     k.progress = (k.lap - 1) + adjS;
   };
 

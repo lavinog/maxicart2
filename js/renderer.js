@@ -82,6 +82,7 @@
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.ctx.imageSmoothingEnabled = false;
     this.groundBuffers = {};
+    this.tapZones = { player: null, itemBox: null };
   }
 
   // --- 4-LAYER MULTI-PERSPECTIVE PARALLAX SKYBOX & HORIZON ---
@@ -647,18 +648,29 @@
     for (var hi = 0; hi < hazards.length; hi++) {
       var hz = hazards[hi];
       if (hz.type === 'turkey') {
-        var tImg = (Math.floor(timeSec * 12) % 2 === 0) ? sprites.items.turkey : (sprites.items.turkey_flap || sprites.items.turkey);
-        (function (img, zH) {
+        var hovering = (hz.hoverTimer || 0) > 0;
+        var flapHz = hovering ? 22 : 12;
+        var tImg = (Math.floor(timeSec * flapHz) % 2 === 0) ? sprites.items.turkey : (sprites.items.turkey_flap || sprites.items.turkey);
+        (function (img, zH, isHover) {
           projectPush(hz.x, hz.y, zH, 20, 20, 960, function (s) {
-            var shW = Math.max(4, s.dw * 0.40);
-            var shH = Math.max(2, s.dh * 0.13);
-            ctx.fillStyle = 'rgba(0,0,0,0.40)';
+            var shW = Math.max(4, s.dw * 0.44);
+            var shH = Math.max(2, s.dh * 0.14);
+            if (isHover) {
+              // Pulsing red/gold danger target ring on the road directly underneath the hovering turkey!
+              var pulse = 1 + Math.sin(timeSec * 24) * 0.18;
+              ctx.strokeStyle = (Math.floor(timeSec * 14) % 2 === 0) ? '#ff3b3b' : '#ffd54f';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.ellipse(Math.floor(s.sx), Math.floor(s.groundSy), shW * 1.45 * pulse, shH * 1.45 * pulse, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            ctx.fillStyle = 'rgba(0,0,0,0.42)';
             ctx.beginPath();
             ctx.ellipse(Math.floor(s.sx), Math.floor(s.groundSy), shW, shH, 0, 0, Math.PI * 2);
             ctx.fill();
             ctx.drawImage(img, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
           });
-        })(tImg, (hz.z || 18) + Math.sin(timeSec * 10) * 1.8);
+        })(tImg, (hz.z || 18) + Math.sin(timeSec * (hovering ? 18 : 10)) * 1.8, hovering);
       } else if (hz.type === 'egg') {
         (function (img) {
           projectPush(hz.x, hz.y, hz.z || 0, 12, 12, 900, function (s) {
@@ -742,7 +754,8 @@
       }
     }
 
-    // 3i. All 10 High-Detail 56x56 Pet Karts (4-frame rotating tires + held Yarn shield!)
+    // 3i. All 12 High-Detail 56x56 Pet Karts (4-frame rotating tires + held Yarn shield!)
+    var selfRenderer = this;
     var karts = opts.karts || [];
     for (var ki = 0; ki < karts.length; ki++) {
       var k = karts[ki];
@@ -772,6 +785,11 @@
           var dy0 = Math.floor(s.sy - s.dh);
           var dw = Math.ceil(s.dw);
           var dh = Math.ceil(s.dh);
+
+          // Record exact tap hitbox for tapping the player kart to honk!
+          if (opts.hudKart && kart === opts.hudKart && kart.playerIdx === 0) {
+            selfRenderer.tapZones.player = { x: dx0 - 14, y: dy0 - 12, w: dw + 28, h: dh + 22 };
+          }
 
           if (kart.starTimer > 0) {
             var starCols = ['#ff4d6d', '#ffd54f', '#4ade80', '#38bdf8', '#c084fc'];
@@ -912,11 +930,14 @@
     ctx.lineWidth = 1;
     ctx.strokeRect(barX, barY, barW, barH);
 
-    // Item Roulette Box (Top-Center)
+    // Item Roulette Box (Top-Center — also directly tappable to use/hold item!)
     if (race.mode !== 'tt') {
       var boxSz = compact ? 36 : 48;
       var bx0 = Math.floor(vw * 0.5 - boxSz * 0.5);
       var by0 = vy + 7;
+      if (kart.playerIdx === 0) {
+        this.tapZones.itemBox = { x: bx0 - 12, y: by0 - 6, w: boxSz + 24, h: boxSz + 20 };
+      }
       ctx.fillStyle = 'rgba(12,18,36,0.85)';
       ctx.fillRect(bx0, by0, boxSz, boxSz);
       ctx.strokeStyle = kart.holdingYarn ? '#ff66be' : (kart.itemSpinTimer > 0 ? '#ffd54f' : '#a8c4ff');
@@ -1017,6 +1038,60 @@
       var msg = race.goBannerTimer > 0 ? 'GO!' : String(Math.ceil(race.countdownTimer));
       var col = race.goBannerTimer > 0 ? '#4ade80' : (msg === '1' ? '#ffd54f' : '#ff595e');
       drawPixelText(ctx, msg, vw * 0.5, vy + vh * 0.36, compact ? 4 : 6, col, 'center', '#000');
+    }
+
+    // Incoming Flying Turkey Warning for Targeted Player!
+    var incomingTurkey = null;
+    var hzList = opts.hazards || [];
+    for (var ti = 0; ti < hzList.length; ti++) {
+      var thz = hzList[ti];
+      if (thz.type === 'turkey' && thz.target === kart) {
+        if ((thz.hoverTimer || 0) > 0 || (thz.distToTarget !== undefined && thz.distToTarget < 540)) {
+          incomingTurkey = thz;
+          break;
+        }
+      } else if (thz.type === 'egg' && thz.target === kart) {
+        incomingTurkey = thz;
+        break;
+      }
+    }
+    if (incomingTurkey) {
+      var isHovering = incomingTurkey.type === 'egg' || (incomingTurkey.hoverTimer || 0) > 0;
+      var prox = isHovering ? 1 : Math.max(0, Math.min(1, 1 - ((incomingTurkey.distToTarget || 0) / 540)));
+      var blinkRate = isHovering ? 18 : (6 + prox * 10);
+      var blinkOn = (Math.floor(opts.timeSec * blinkRate) % 2) === 0;
+      var warnW = compact ? 174 : 254;
+      var warnH = compact ? 28 : 38;
+      var wx0 = Math.floor(vw * 0.5 - warnW * 0.5);
+      var wy0 = vy + (compact ? 48 : 74);
+
+      ctx.fillStyle = blinkOn ? 'rgba(180, 22, 32, 0.88)' : 'rgba(26, 16, 40, 0.88)';
+      ctx.fillRect(wx0, wy0, warnW, warnH);
+      ctx.strokeStyle = blinkOn ? '#ffe84d' : '#ff4d6d';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(wx0, wy0, warnW, warnH);
+
+      var tIcon = (Math.floor(opts.timeSec * (isHovering ? 22 : 12)) % 2 === 0)
+        ? sprites.items.turkey
+        : (sprites.items.turkey_flap || sprites.items.turkey);
+      var icSz = compact ? 22 : 30;
+      if (tIcon) ctx.drawImage(tIcon, wx0 + 6, wy0 + Math.floor((warnH - icSz) * 0.5), icSz, icSz);
+
+      var warnTitle = isHovering ? 'LOOK OUT! EGG!!' : 'TURKEY COMING!';
+      drawPixelText(ctx, warnTitle, wx0 + icSz + 12, wy0 + (compact ? 6 : 8), compact ? 1 : 2, blinkOn ? '#fff5a8' : '#ff7a8a', 'left', '#000');
+
+      // Live proximity / suspense-countdown bar!
+      var pBarX = wx0 + icSz + 12;
+      var pBarY = wy0 + warnH - (compact ? 7 : 10);
+      var pBarW = warnW - icSz - 20;
+      var pBarH = compact ? 4 : 5;
+      ctx.fillStyle = '#120d1c';
+      ctx.fillRect(pBarX, pBarY, pBarW, pBarH);
+      var fillFrac = isHovering
+        ? Math.max(0, Math.min(1, 1 - ((incomingTurkey.hoverTimer || 0) / (incomingTurkey.hoverDuration || 1.45))))
+        : prox;
+      ctx.fillStyle = isHovering ? '#ff3b3b' : '#ffd54f';
+      ctx.fillRect(pBarX, pBarY, Math.floor(pBarW * fillFrac), pBarH);
     }
 
     // Wrong Way / Lap / Finish Banners
