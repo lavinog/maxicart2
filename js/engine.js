@@ -326,6 +326,9 @@
         bannerColor: '#ffd54f',
         seenBiscuitTip: false,
         wrongWayTimer: 0,
+        debugDotTan: 1,
+        debugDotAhead: 1,
+        debugDistToWp: 0,
         animPhase: 0,
 
         // Live Score & Position-Hold Rate
@@ -2497,34 +2500,152 @@
     var wps = this.track.waypoints;
     var n = wps.length;
     var bestIdx = k.wpIdx;
+    var bestScore = Infinity;
     var bestD2 = Infinity;
-    for (var offset = -20; offset <= 24; offset++) {
+    var useMove = Math.abs(k.speed) > 15;
+    var moveAng = useMove ? k.velAngle : k.angle;
+    var fwdX = Math.cos(moveAng);
+    var fwdY = Math.sin(moveAng);
+
+    // Search a tight local window [-10..+16] with heading-aware hairpin disambiguation so going
+    // off-road on a sharp hairpin never snaps prematurely onto (or gets stuck on) the opposite leg!
+    for (var offset = -10; offset <= 16; offset++) {
       var idx = (k.wpIdx + offset + n) % n;
-      var dx = wps[idx].x - k.x;
-      var dy = wps[idx].y - k.y;
+      var w = wps[idx];
+      var dx = w.x - k.x;
+      var dy = w.y - k.y;
       var d2 = dx * dx + dy * dy;
-      if (d2 < bestD2) { bestD2 = d2; bestIdx = idx; }
+      var score = d2 + Math.abs(offset) * 16;
+      if (k.speed > 15 && Math.abs(offset) > 4) {
+        var cDot = fwdX * w.tx + fwdY * w.ty;
+        if (cDot < -0.20) {
+          score += (0.20 - cDot) * 2800;
+        }
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        bestD2 = d2;
+        bestIdx = idx;
+      }
     }
-    var prevS = wps[k.wpIdx].s;
+
+    // Forward off-road hairpin recovery (non-crossing tracks):
+    // When cutting deep off-road across a wide snow/mud/sand hairpin pocket (e.g. Husky Snow Peaks CP 2 / CP 3),
+    // bridge cleanly onto the outgoing leg so wpIdx never stalls behind the corner or misses a checkpoint!
+    if (!this.track.def.isCrossing && bestD2 > 110 * 110) {
+      var recLimit = bestD2 > 240 * 240 ? 110 : 72;
+      var recBestIdx = bestIdx;
+      var recBestD2 = bestD2;
+      for (var ro = 17; ro <= recLimit; ro++) {
+        var rIdx = (k.wpIdx + ro) % n;
+        var rw = wps[rIdx];
+        var rdx = rw.x - k.x;
+        var rdy = rw.y - k.y;
+        var rd2 = rdx * rdx + rdy * rdy;
+        if (rd2 < recBestD2 * 0.78) {
+          var rDot = fwdX * rw.tx + fwdY * rw.ty;
+          if (rDot > 0.15 || rd2 < 85 * 85) {
+            recBestD2 = rd2;
+            recBestIdx = rIdx;
+          }
+        }
+      }
+      if (recBestIdx !== bestIdx) {
+        bestIdx = recBestIdx;
+        bestD2 = recBestD2;
+      }
+    }
+
+    var prevIdx = k.wpIdx;
+    var prevS = wps[prevIdx].s;
     var newS = wps[bestIdx].s;
     k.wpIdx = bestIdx;
 
-    var sec = Math.min(3, Math.floor(newS * 4));
-    if (sec === 1) k.sectorMask |= 1;
-    if (sec === 2 && (k.sectorMask & 1)) k.sectorMask |= 2;
-    if (sec === 3 && (k.sectorMask & 2)) k.sectorMask |= 4;
+    // Walk any forward waypoint jump so off-road corner cuts never skip a sector boundary
+    var stepDelta = ((bestIdx - prevIdx + n + Math.floor(n / 2)) % n) - Math.floor(n / 2);
+    if (stepDelta > 0 && stepDelta <= 115) {
+      for (var st = 1; st <= stepDelta; st++) {
+        var sWalk = wps[(prevIdx + st) % n].s;
+        var secW = Math.min(3, Math.floor(sWalk * 4));
+        if (secW === 1) k.sectorMask |= 1;
+        if (secW === 2 && (k.sectorMask & 1)) k.sectorMask |= 2;
+        if (secW === 3 && (k.sectorMask & 2)) k.sectorMask |= 4;
+      }
+    } else {
+      var sec = Math.min(3, Math.floor(newS * 4));
+      if (sec === 1) k.sectorMask |= 1;
+      if (sec === 2 && (k.sectorMask & 1)) k.sectorMask |= 2;
+      if (sec === 3 && (k.sectorMask & 2)) k.sectorMask |= 4;
+    }
+
+    // Exact wall-to-wall checkpoint plane-crossing check (prevents missing any CP even hugging the outer off-road wall!)
+    var ox = (k.prevTrackX !== undefined) ? k.prevTrackX : k.x;
+    var oy = (k.prevTrackY !== undefined) ? k.prevTrackY : k.y;
+    k.prevTrackX = k.x;
+    k.prevTrackY = k.y;
+    var crossedFinishGate = false;
+    var cps = this.track.checkpoints || [];
+    for (var cpi = 0; cpi < cps.length; cpi++) {
+      var cp = cps[cpi];
+      var dPrev = (ox - cp.x) * cp.tx + (oy - cp.y) * cp.ty;
+      var dCurr = (k.x - cp.x) * cp.tx + (k.y - cp.y) * cp.ty;
+      if (dPrev <= 0 && dCurr > 0) {
+        var tCross = (dCurr - dPrev) > 0.0001 ? (-dPrev / (dCurr - dPrev)) : 0.5;
+        var cx = ox + (k.x - ox) * tCross;
+        var cy = oy + (k.y - oy) * tCross;
+        var lat = (cx - cp.x) * cp.nx + (cy - cp.y) * cp.ny;
+        if (lat >= -(cp.leftDist + 16) && lat <= (cp.rightDist + 16)) {
+          if (cp.sec === 1) {
+            k.sectorMask |= 1;
+          } else if (cp.sec === 2 && (k.sectorMask & 1)) {
+            k.sectorMask |= 2;
+          } else if (cp.sec === 3 && (k.sectorMask & 2)) {
+            k.sectorMask |= 4;
+          } else if (cp.sec === 0 && (k.sectorMask & 7) === 7) {
+            crossedFinishGate = true;
+          }
+          // Sync wpIdx forward if lagging behind the wall-to-wall checkpoint gate we just crossed
+          if (cp.sec > 0) {
+            var lag = ((cp.wpIdx - k.wpIdx + n) % n);
+            if (lag > 0 && lag <= 75) {
+              k.wpIdx = cp.wpIdx;
+              bestIdx = cp.wpIdx;
+              newS = wps[bestIdx].s;
+            }
+          }
+        }
+      }
+    }
 
     var wp = wps[bestIdx];
-    var dotFwd = Math.cos(k.angle) * wp.tx + Math.sin(k.angle) * wp.ty;
-    if (dotFwd < -0.45 && k.speed > 20) k.wrongWayTimer += dt;
-    else k.wrongWayTimer = Math.max(0, k.wrongWayTimer - dt * 2);
+    var dotTan = fwdX * wp.tx + fwdY * wp.ty;
+
+    // Check alignment toward upcoming forward waypoints so cutting or rejoining off-road on sharp turns
+    // does not trigger a false WRONG WAY warning!
+    var wpAhead1 = wps[(bestIdx + 10) % n];
+    var a1x = wpAhead1.x - k.x, a1y = wpAhead1.y - k.y;
+    var a1Len = Math.hypot(a1x, a1y) || 1;
+    var dotAhead1 = (fwdX * a1x + fwdY * a1y) / a1Len;
+
+    var wpAhead2 = wps[(bestIdx + 20) % n];
+    var a2x = wpAhead2.x - k.x, a2y = wpAhead2.y - k.y;
+    var a2Len = Math.hypot(a2x, a2y) || 1;
+    var dotAhead2 = (fwdX * a2x + fwdY * a2y) / a2Len;
+
+    k.debugDotTan = dotTan;
+    k.debugDotAhead = Math.max(dotAhead1, dotAhead2);
+    k.debugDistToWp = Math.sqrt(bestD2);
+
+    var trulyWrongWay = (k.speed > 24) && (dotTan < -0.50) && (dotAhead1 < -0.25) && (dotAhead2 < 0.05);
+    if (trulyWrongWay) k.wrongWayTimer += dt;
+    else k.wrongWayTimer = Math.max(0, k.wrongWayTimer - dt * 2.4);
 
     // Anti-shortcut guard on self-crossing Figure-8 tracks (e.g. Metro Barkway):
     // Turning onto the wrong branch at the crossroads cannot skip checkpoints/laps and rescues you back!
     if (this.track.def.isCrossing) {
-      if (bestD2 > 145 * 145) {
+      if (bestD2 > 175 * 175) {
         k.wrongWayTimer = Math.max(k.wrongWayTimer, 0.85);
-        if (bestD2 > 210 * 210) {
+        if (bestD2 > 225 * 225) {
           k.offBranchTimer = (k.offBranchTimer || 0) + dt;
           if (k.offBranchTimer > 1.35) {
             k.offBranchTimer = 0;
@@ -2552,7 +2673,7 @@
       }
     }
 
-    if (prevS > 0.80 && newS < 0.20 && (k.sectorMask & 7) === 7 && !k.finished) {
+    if ((crossedFinishGate || (prevS > 0.80 && newS < 0.20)) && (k.sectorMask & 7) === 7 && !k.finished) {
       this.completeKartLap(k);
     }
 
@@ -2589,7 +2710,7 @@
     return { mode: this.mode, trackId: this.track.id, cc: this.cc, rows: rows, ghostRecord: this.ghostRecord };
   };
 
-  RaceSession.prototype.render = function (renderer, showMinimap) {
+  RaceSession.prototype.render = function (renderer, showMinimap, debugVisuals) {
     var is2P = this.mode === '2p' && this.humanKarts.length >= 2;
     var camBack = 60;
 
@@ -2616,7 +2737,8 @@
         ghost: this.ghostState,
         hudKart: k1,
         race: this,
-        showMinimap: showMinimap
+        showMinimap: showMinimap,
+        debugVisuals: !!debugVisuals
       });
     } else {
       for (var p = 0; p < 2; p++) {
@@ -2642,7 +2764,8 @@
           ghost: null,
           hudKart: kp,
           race: this,
-          showMinimap: showMinimap
+          showMinimap: showMinimap,
+          debugVisuals: !!debugVisuals
         });
       }
       renderer.renderSplitDivider();

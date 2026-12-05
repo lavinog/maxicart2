@@ -17,6 +17,7 @@
         crt: false,
         crtMode: 'off',
         minimap: true,
+        debugVisuals: false,
         touchControls: isTouchDevice(),
         aiDifficulty: 'normal',
         laps: 3,

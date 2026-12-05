@@ -391,6 +391,11 @@
       applySettingsToUI();
     },
 
+    setDebugVisuals: function (on) {
+      window.MaxiCart.Storage.updateSettings({ debugVisuals: !!on });
+      window.MaxiCart.Audio.sfxClick();
+    },
+
     setTouchControls: function (on) {
       window.MaxiCart.Storage.updateSettings({ touchControls: !!on });
       window.MaxiCart.Audio.sfxClick();
@@ -683,8 +688,14 @@
       raceCv.addEventListener('pointercancel', canvasRelease);
     }
 
-    // Global Keyboard Navigation Across ALL Canvas Menus + In-Race Pause/Mute
+    // Global Keyboard Navigation Across ALL Canvas Menus + In-Race Pause/Mute/Debug
     window.addEventListener('keydown', function (e) {
+      if (e.code === 'F3') {
+        e.preventDefault();
+        var curDbg = !!window.MaxiCart.Storage.getSettings().debugVisuals;
+        window.MaxiCart.Storage.updateSettings({ debugVisuals: !curDbg });
+        return;
+      }
       if (app.screen === 'race') {
         if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); togglePause(); }
         else if (e.code === 'KeyM') toggleMute();
@@ -760,8 +771,10 @@
 
     if (app.race && (app.screen === 'race' || app.screen === 'pause' || app.screen === 'results' || app.screen === 'settings' || app.screen === 'rules')) {
       if (app.screen === 'race') app.race.update(dt);
-      var showMM = window.MaxiCart.Storage.getSettings().minimap !== false;
-      app.race.render(app.renderer, showMM);
+      var stRender = window.MaxiCart.Storage.getSettings();
+      var showMM = stRender.minimap !== false;
+      var showDbg = !!stRender.debugVisuals;
+      app.race.render(app.renderer, showMM, showDbg);
     } else {
       app.demoTime += dt;
       app.demoS = (app.demoS + dt * 0.022) % 1;
@@ -801,6 +814,15 @@
   }
 
   window.addEventListener('DOMContentLoaded', function () {
+    try {
+      var params = new URLSearchParams(window.location.search || '');
+      var dbgParam = params.get('debug');
+      if (dbgParam === '1' || dbgParam === 'true') {
+        window.MaxiCart.Storage.updateSettings({ debugVisuals: true });
+      } else if (dbgParam === '0' || dbgParam === 'false') {
+        window.MaxiCart.Storage.updateSettings({ debugVisuals: false });
+      }
+    } catch (e) {}
     window.MaxiCart.initSprites();
     app.renderer = new window.MaxiCart.Renderer($('race-canvas'));
     app.crt = new window.MaxiCart.CRTDisplay($('crt-gl-canvas'), $('race-canvas'));

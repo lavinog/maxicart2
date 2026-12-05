@@ -1126,12 +1126,169 @@
     drawList.sort(function (a, b) { return b.fwd - a.fwd; });
     for (var di = 0; di < drawList.length; di++) drawList[di].drawFn(drawList[di]);
 
+    // 3D Debug Visuals Overlay (Checkpoints, Waypoint Spine, Tracked Tether & Patch Hitboxes!)
+    if (opts.debugVisuals && opts.hudKart) {
+      this.drawDebugWorldOverlay(ctx, opts, vy, vh, vw, horizonY, focal, camX, camY, camZ, camAngle);
+    }
+
     // Dripping Spaghetti & Marinara Screen Splatter Overlay (covers road view, slides down screen, clears fast on boost!)
     if (opts.hudKart && opts.hudKart.sauceTimer > 0) {
       this.drawSpaghettiOverlay(ctx, opts.hudKart, vy, vh, vw);
     }
 
     if (opts.hudKart) this.drawHUD(ctx, opts, vy, vh, vw);
+    ctx.restore();
+  };
+
+  // --- 3D WORLD-SPACE DEBUG VISUALS (Checkpoints, Waypoint Spine, Tether, Patch Hitboxes) ---
+  Renderer.prototype.drawDebugWorldOverlay = function (ctx, opts, vy, vh, vw, horizonY, focal, camX, camY, camZ, camAngle) {
+    var track = opts.track;
+    var kart = opts.hudKart;
+    if (!track || !kart || !track.waypoints || track.waypoints.length === 0) return;
+
+    var wps = track.waypoints;
+    var n = wps.length;
+    var fx = Math.cos(camAngle);
+    var fy = Math.sin(camAngle);
+    var rx = -fy;
+    var ry = fx;
+    var halfW = vw * 0.5;
+    var NEAR = 8;
+
+    function projectPoint(wx, wy, wz) {
+      var dx = wx - camX, dy = wy - camY;
+      var fwd = dx * fx + dy * fy;
+      if (fwd < NEAR || fwd > 780) return null;
+      var side = dx * rx + dy * ry;
+      return {
+        fwd: fwd,
+        sx: halfW + (side / fwd) * focal,
+        sy: vy + horizonY + ((camZ - wz) / fwd) * focal,
+        scale: focal / fwd
+      };
+    }
+
+    function drawSeg3D(ax, ay, az, bx, by, bz, color, width, maxFwd) {
+      var d1x = ax - camX, d1y = ay - camY;
+      var d2x = bx - camX, d2y = by - camY;
+      var f1 = d1x * fx + d1y * fy;
+      var f2 = d2x * fx + d2y * fy;
+      var limit = maxFwd || 720;
+      if ((f1 < NEAR && f2 < NEAR) || (f1 > limit && f2 > limit)) return;
+      var s1 = d1x * rx + d1y * ry;
+      var s2 = d2x * rx + d2y * ry;
+      var z1 = az, z2 = bz;
+      if (f1 < NEAR) {
+        var t1 = (NEAR - f1) / (f2 - f1);
+        f1 = NEAR;
+        s1 = s1 + (s2 - s1) * t1;
+        z1 = z1 + (z2 - z1) * t1;
+      } else if (f2 < NEAR) {
+        var t2 = (NEAR - f2) / (f1 - f2);
+        f2 = NEAR;
+        s2 = s2 + (s1 - s2) * t2;
+        z2 = z2 + (z1 - z2) * t2;
+      }
+      var x1 = halfW + (s1 / f1) * focal;
+      var y1 = vy + horizonY + ((camZ - z1) / f1) * focal;
+      var x2 = halfW + (s2 / f2) * focal;
+      var y2 = vy + horizonY + ((camZ - z2) / f2) * focal;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width || 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+
+    ctx.save();
+
+    // 1. Nearby Waypoint Centerline Spine (-8 .. +24 around kart.wpIdx)
+    var curIdx = kart.wpIdx || 0;
+    for (var o = -8; o < 24; o++) {
+      var wa = wps[(curIdx + o + n) % n];
+      var wb = wps[(curIdx + o + 1 + n) % n];
+      var colSp = (o >= 0 && o < 10) ? 'rgba(56, 242, 255, 0.85)' : 'rgba(130, 175, 255, 0.45)';
+      drawSeg3D(wa.x, wa.y, 1.5, wb.x, wb.y, 1.5, colSp, o >= 0 && o < 10 ? 2 : 1, 640);
+      if ((o % 2) === 0) {
+        var pt = projectPoint(wa.x, wa.y, 1.5);
+        if (pt && pt.sx > -10 && pt.sx < vw + 10) {
+          ctx.fillStyle = (o === 10) ? '#ffd54f' : '#38f2ff';
+          var dSz = o === 10 ? 4 : 2;
+          ctx.fillRect(Math.floor(pt.sx - dSz * 0.5), Math.floor(pt.sy - dSz * 0.5), dSz, dSz);
+        }
+      }
+    }
+
+    // 2. Tracked Nearest Waypoint Tether + Forward Tangent Vector + Lookahead Marker (+10)
+    var curWp = wps[curIdx];
+    drawSeg3D(kart.x, kart.y, Math.max(2, kart.z + 2), curWp.x, curWp.y, 2, '#ff2ef5', 2, 520);
+    drawSeg3D(curWp.x, curWp.y, 2.5, curWp.x + curWp.tx * 28, curWp.y + curWp.ty * 28, 2.5, '#4ade80', 2.5, 520);
+    var curPt = projectPoint(curWp.x, curWp.y, 2.5);
+    if (curPt) {
+      ctx.strokeStyle = '#ff2ef5';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(Math.floor(curPt.sx - 4), Math.floor(curPt.sy - 4), 8, 8);
+    }
+    var ahdWp = wps[(curIdx + 10) % n];
+    var ahdPt = projectPoint(ahdWp.x, ahdWp.y, 6);
+    if (ahdPt && ahdPt.fwd < 540) {
+      drawPixelText(ctx, 'AHD', ahdPt.sx, ahdPt.sy - 9, 1, '#ffd54f', 'center', '#000');
+    }
+
+    // 3. Exact Wall-to-Wall 3D Checkpoint Sector Gates (FINISH + CP 1 / CP 2 / CP 3)
+    var cpList = track.checkpoints || [];
+    for (var ci = 0; ci < cpList.length; ci++) {
+      var cp = cpList[ci];
+      var cleared = (cp.sec === 0) ? ((kart.sectorMask & 7) === 7)
+        : (cp.sec === 1 ? !!(kart.sectorMask & 1) : (cp.sec === 2 ? !!(kart.sectorMask & 2) : !!(kart.sectorMask & 4)));
+      var col = cleared ? '#4ade80' : cp.baseCol;
+      var lxFull = cp.lx, lyFull = cp.ly;
+      var rxFull = cp.rx, ryFull = cp.ry;
+      var lxRoad = cp.x - cp.nx * cp.roadHalf, lyRoad = cp.y - cp.ny * cp.roadHalf;
+      var rxRoad = cp.x + cp.nx * cp.roadHalf, ryRoad = cp.y + cp.ny * cp.roadHalf;
+
+      // Ground line & elevated gate beam spanning exact wall-to-wall corridor!
+      drawSeg3D(lxFull, lyFull, 1.5, rxFull, ryFull, 1.5, col, 2.5, 780);
+      drawSeg3D(lxFull, lyFull, 26,  rxFull, ryFull, 26,  col, 1.5, 780);
+      // Road-edge & outer wall-touching posts
+      drawSeg3D(lxRoad, lyRoad, 0, lxRoad, lyRoad, 26, '#ffffff', 1.5, 780);
+      drawSeg3D(rxRoad, ryRoad, 0, rxRoad, ryRoad, 26, '#ffffff', 1.5, 780);
+      drawSeg3D(lxFull, lyFull, 0, lxFull, lyFull, 26, col, 2, 780);
+      drawSeg3D(rxFull, ryFull, 0, rxFull, ryFull, 26, col, 2, 780);
+
+      var lblPt = projectPoint(cp.x, cp.y, 30);
+      if (lblPt && lblPt.fwd < 700 && lblPt.sx > -20 && lblPt.sx < vw + 20) {
+        var tag = cp.label + (cleared ? ' OK' : '');
+        var tw = tag.length * 6 + 6;
+        ctx.fillStyle = 'rgba(9,12,24,0.85)';
+        ctx.fillRect(Math.floor(lblPt.sx - tw * 0.5), Math.floor(lblPt.sy - 5), tw, 11);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(Math.floor(lblPt.sx - tw * 0.5) + 0.5, Math.floor(lblPt.sy - 5) + 0.5, tw - 1, 10);
+        drawPixelText(ctx, tag, lblPt.sx, lblPt.sy - 3, 1, col, 'center', '#000');
+      }
+    }
+
+    // 4. Nearby Ground Patch Trigger Radii (Mud / Water / Lava / Paint)
+    var patches = track.patches || [];
+    var patchCols = { water: '#38bdf8', mud: '#c48a52', lava: '#ff5400', paint: '#ff70c8' };
+    for (var pi = 0; pi < patches.length; pi++) {
+      var ptch = patches[pi];
+      if (Math.hypot(ptch.x - camX, ptch.y - camY) > 460) continue;
+      var pCol = patchCols[ptch.kind] || '#ffffff';
+      var pr = (ptch.r || 32) + 6;
+      for (var seg = 0; seg < 10; seg++) {
+        var a0 = (seg / 10) * Math.PI * 2;
+        var a1 = ((seg + 1) / 10) * Math.PI * 2;
+        drawSeg3D(
+          ptch.x + Math.cos(a0) * pr, ptch.y + Math.sin(a0) * pr, 1.5,
+          ptch.x + Math.cos(a1) * pr, ptch.y + Math.sin(a1) * pr, 1.5,
+          pCol, 1.5, 480
+        );
+      }
+    }
+
     ctx.restore();
   };
 
@@ -1610,6 +1767,40 @@
       ctx.strokeRect(mmX - 2, mmY - 2, mmSz + 4, mmSz + 4);
       ctx.drawImage(opts.track.minimap, mmX, mmY, mmSz, mmSz);
 
+      // Debug Checkpoint Gates & Tracked Waypoint Tether on Minimap!
+      if (opts.debugVisuals && opts.track && opts.track.waypoints) {
+        var tSzM = opts.track.size || 2048;
+        var mmCps = opts.track.checkpoints || [];
+        ctx.save();
+        for (var mci = 0; mci < mmCps.length; mci++) {
+          var mcp = mmCps[mci];
+          var mCleared = (mcp.sec === 0) ? ((kart.sectorMask & 7) === 7)
+            : (mcp.sec === 1 ? !!(kart.sectorMask & 1) : (mcp.sec === 2 ? !!(kart.sectorMask & 2) : !!(kart.sectorMask & 4)));
+          ctx.strokeStyle = mCleared ? '#4ade80' : mcp.baseCol;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(mmX + (mcp.lx / tSzM) * mmSz, mmY + (mcp.ly / tSzM) * mmSz);
+          ctx.lineTo(mmX + (mcp.rx / tSzM) * mmSz, mmY + (mcp.ry / tSzM) * mmSz);
+          ctx.stroke();
+        }
+        var kw = opts.track.waypoints[kart.wpIdx || 0];
+        if (kw) {
+          var kwx = mmX + (kw.x / tSzM) * mmSz;
+          var kwy = mmY + (kw.y / tSzM) * mmSz;
+          var kxM = mmX + (kart.x / tSzM) * mmSz;
+          var kyM = mmY + (kart.y / tSzM) * mmSz;
+          ctx.strokeStyle = '#ff2ef5';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(kxM, kyM);
+          ctx.lineTo(kwx, kwy);
+          ctx.stroke();
+          ctx.fillStyle = '#38f2ff';
+          ctx.fillRect(Math.floor(kwx - 2), Math.floor(kwy - 2), 4, 4);
+        }
+        ctx.restore();
+      }
+
       // Draw AI portraits first, then player portrait + bright pointing arrow on top!
       var karts = opts.karts;
       var meX = 0, meY = 0;
@@ -1739,6 +1930,46 @@
       drawPixelText(ctx, 'WRONG WAY!', vw * 0.5, vy + vh * 0.28, compact ? 2 : 3, '#ff3b3b', 'center', '#000');
     } else if (kart.bannerTimer > 0 && kart.bannerText) {
       drawPixelText(ctx, kart.bannerText, vw * 0.5, vy + vh * 0.28, compact ? 2 : 3, kart.bannerColor || '#ffd54f', 'center', '#000');
+    }
+
+    // Compact Live Debug Telemetry Readout (Top-Left below lap card when Debug Visuals enabled!)
+    if (opts.debugVisuals && opts.track) {
+      var TER = window.MaxiCart.TERRAIN;
+      var curTerr = opts.track.getTerrain(kart.x, kart.y);
+      var terrNames = {};
+      terrNames[TER.ROAD] = 'ROAD';
+      terrNames[TER.CURB] = 'CURB';
+      terrNames[TER.OFFROAD] = 'OFFRD';
+      terrNames[TER.WALL] = 'WALL';
+      terrNames[TER.BOOST] = 'BOOST';
+      terrNames[TER.JUMP] = 'JUMP';
+      terrNames[TER.HAZARD_SLOW] = 'HAZRD';
+      terrNames[TER.START] = 'START';
+      terrNames[TER.FALL_VOID] = 'VOID';
+      terrNames[TER.ICE] = 'ICE';
+      var tName = terrNames[curTerr] || String(curTerr);
+      var wLen = opts.track.waypoints ? opts.track.waypoints.length : 0;
+      var curSVal = (opts.track.waypoints && opts.track.waypoints[kart.wpIdx || 0]) ? opts.track.waypoints[kart.wpIdx || 0].s : 0;
+      var secStr = ((kart.sectorMask & 1) ? '1' : '-') + ((kart.sectorMask & 2) ? '2' : '-') + ((kart.sectorMask & 4) ? '3' : '-');
+      var tanStr = ((kart.debugDotTan || 0) >= 0 ? '+' : '') + (kart.debugDotTan || 0).toFixed(2);
+      var ahdStr = ((kart.debugDotAhead || 0) >= 0 ? '+' : '') + (kart.debugDotAhead || 0).toFixed(2);
+      var distStr = Math.round(kart.debugDistToWp || 0);
+      var wwStr = (kart.wrongWayTimer || 0).toFixed(1);
+
+      var dbX = 8;
+      var dbY = vy + (compact ? 49 : 62);
+      var dbW = compact ? 214 : 254;
+      var dbH = 26;
+      ctx.fillStyle = 'rgba(8,12,26,0.82)';
+      ctx.fillRect(dbX, dbY, dbW, dbH);
+      ctx.strokeStyle = kart.wrongWayTimer > 0.1 ? '#ff4d6d' : '#38f2ff';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(dbX + 0.5, dbY + 0.5, dbW - 1, dbH - 1);
+
+      var lineA = 'DBG WP:' + (kart.wpIdx || 0) + '/' + wLen + ' S:' + curSVal.toFixed(2) + ' CP:[' + secStr + ']';
+      var lineB = 'TAN:' + tanStr + ' AHD:' + ahdStr + ' D:' + distStr + ' ' + tName + ' WW:' + wwStr;
+      drawPixelText(ctx, lineA, dbX + 5, dbY + 4, 1, '#38f2ff', 'left', '#000');
+      drawPixelText(ctx, lineB, dbX + 5, dbY + 15, 1, kart.wrongWayTimer > 0.1 ? '#ff758a' : (curTerr === TER.OFFROAD ? '#ffd54f' : '#a8f0c6'), 'left', '#000');
     }
   };
 

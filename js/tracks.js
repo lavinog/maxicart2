@@ -1263,11 +1263,73 @@
       skidUndoMap.clear();
     }
 
+    // 15. Precompute Exact Wall-to-Wall Checkpoint Gates (FINISH, CP 1, CP 2, CP 3)
+    var checkpoints = [];
+    var cpSpecs = [
+      { s: 0.00, sec: 0, label: 'FINISH', baseCol: '#ff70c8' },
+      { s: 0.25, sec: 1, label: 'CP 1',   baseCol: '#ffd54f' },
+      { s: 0.50, sec: 2, label: 'CP 2',   baseCol: '#ffd54f' },
+      { s: 0.75, sec: 3, label: 'CP 3',   baseCol: '#ffd54f' }
+    ];
+    var maxRay = def.isRainbow ? (rw * 0.5 + 16) : (def.isCrossing ? 170 : 420);
+    for (var cpi = 0; cpi < cpSpecs.length; cpi++) {
+      var cps = cpSpecs[cpi];
+      var cpWpIdx = 0;
+      var cpBestDiff = Infinity;
+      for (var cw = 0; cw < waypoints.length; cw++) {
+        var df = Math.abs(waypoints[cw].s - cps.s);
+        if (df < cpBestDiff) { cpBestDiff = df; cpWpIdx = cw; }
+      }
+      var cwp = waypoints[cpWpIdx];
+      var leftDist = rw * 0.5 + 8;
+      var rightDist = rw * 0.5 + 8;
+      if (!def.isRainbow) {
+        var ld = rw * 0.5;
+        while (ld < maxRay) {
+          var rxL = Math.floor(cwp.x - cwp.nx * ld);
+          var ryL = Math.floor(cwp.y - cwp.ny * ld);
+          if (rxL < 2 || rxL >= W - 2 || ryL < 2 || ryL >= H - 2 || terrain[ryL * W + rxL] === TERRAIN.WALL) break;
+          ld += 4;
+        }
+        leftDist = ld;
+
+        var rd = rw * 0.5;
+        while (rd < maxRay) {
+          var rxR = Math.floor(cwp.x + cwp.nx * rd);
+          var ryR = Math.floor(cwp.y + cwp.ny * rd);
+          if (rxR < 2 || rxR >= W - 2 || ryR < 2 || ryR >= H - 2 || terrain[ryR * W + rxR] === TERRAIN.WALL) break;
+          rd += 4;
+        }
+        rightDist = rd;
+      }
+      checkpoints.push({
+        s: cps.s,
+        sec: cps.sec,
+        label: cps.label,
+        baseCol: cps.baseCol,
+        wpIdx: cpWpIdx,
+        x: cwp.x,
+        y: cwp.y,
+        tx: cwp.tx,
+        ty: cwp.ty,
+        nx: cwp.nx,
+        ny: cwp.ny,
+        roadHalf: rw * 0.5,
+        leftDist: leftDist,
+        rightDist: rightDist,
+        lx: cwp.x - cwp.nx * leftDist,
+        ly: cwp.y - cwp.ny * leftDist,
+        rx: cwp.x + cwp.nx * rightDist,
+        ry: cwp.y + cwp.ny * rightDist
+      });
+    }
+
     var built = {
       id: def.id,
       def: def,
       size: W,
       waypoints: waypoints,
+      checkpoints: checkpoints,
       totalLen: spline.totalLen,
       texPixels: texPixels,
       terrain: terrain,
