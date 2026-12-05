@@ -323,18 +323,53 @@
     }
   };
 
+  var THEME_INSTRUMENTS = {
+    title:           { lead: 'synth_brass',  harm: 'epiano',      bass: 'slap_bass' },
+    bark_park:       { lead: 'synth_brass',  harm: 'epiano',      bass: 'slap_bass' },
+    kitchen_tile:    { lead: 'marimba',      harm: 'epiano',      bass: 'warm_bass' },
+    sandy_paws:      { lead: 'steel_drum',   harm: 'marimba',     bass: 'warm_bass' },
+    backyard_mud:    { lead: 'banjo',        harm: 'acoustic',    bass: 'warm_bass' },
+    husky_peaks:     { lead: 'crystal_bell', harm: 'warm_pad',    bass: 'sub_bass' },
+    midnight_alley:  { lead: 'rock_guitar',  harm: 'synth_brass', bass: 'slap_bass' },
+    toybox_speedway: { lead: 'epiano',       harm: 'marimba',     bass: 'slap_bass' },
+    rainbow_collar:  { lead: 'crystal_bell', harm: 'epiano',      bass: 'slap_bass' },
+    redwood_trail:   { lead: 'flute',        harm: 'acoustic',    bass: 'warm_bass' },
+    lone_star_ranch: { lead: 'banjo',        harm: 'acoustic',    bass: 'warm_bass' },
+    metro_barkway:   { lead: 'synth_brass',  harm: 'epiano',      bass: 'slap_bass' },
+    lava_caldera:    { lead: 'rock_guitar',  harm: 'synth_brass', bass: 'sub_bass' },
+    victory:         { lead: 'synth_brass',  harm: 'crystal_bell', bass: 'slap_bass' }
+  };
+
+  function makeDriveCurve(amount) {
+    var k = amount || 22;
+    var n = 256;
+    var curve = new Float32Array(n);
+    for (var i = 0; i < n; i++) {
+      var x = (i * 2) / n - 1;
+      curve[i] = ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x));
+    }
+    return curve;
+  }
+
   function AudioEngine() {
     this.ctx = null;
     this.masterGain = null;
+    this.compressor = null;
     this.musicGain = null;
+    this.musicFxIn = null;
     this.sfxGain = null;
-    this.engineOsc = null;
-    this.engineGain = null;
+    this.noiseBuf = null;
+    this.driveCurve = null;
+
+    // 4-Voice Spatial Kart Engine Pool (P1, P2 in split-screen, + 2 closest distance-attenuated rivals!)
+    this.engineVoices = [];
+
     this.driftGain = null;
     this.driftFilter = null;
     this.musicVol = 0.65;
     this.sfxVol = 0.80;
     this.muted = false;
+    this.soundMode = 'hifi'; // 'hifi' | 'retro'
 
     this.currentTheme = null;
     this.finalLap = false;
@@ -342,6 +377,10 @@
     this.timerId = null;
     this.unlocked = false;
   }
+
+  AudioEngine.prototype.isRetro = function () {
+    return this.soundMode === 'retro';
+  };
 
   AudioEngine.prototype.unlock = function () {
     if (this.unlocked && this.ctx) {
@@ -353,33 +392,53 @@
     try {
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.value = -14;
+      this.compressor.knee.value = 18;
+      this.compressor.ratio.value = 4;
+      this.compressor.attack.value = 0.005;
+      this.compressor.release.value = 0.14;
+
       this.musicGain = this.ctx.createGain();
       this.sfxGain = this.ctx.createGain();
-      this.musicGain.connect(this.masterGain);
-      this.sfxGain.connect(this.masterGain);
+      this.musicGain.connect(this.compressor);
+      this.sfxGain.connect(this.compressor);
+      this.compressor.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
 
-      // Continuous engine hum
-      this.engineOsc = this.ctx.createOscillator();
-      var engFilter = this.ctx.createBiquadFilter();
-      engFilter.type = 'lowpass';
-      engFilter.frequency.value = 340;
-      this.engineGain = this.ctx.createGain();
-      this.engineGain.gain.value = 0;
-      this.engineOsc.type = 'sawtooth';
-      this.engineOsc.frequency.value = 72;
-      this.engineOsc.connect(engFilter);
-      engFilter.connect(this.engineGain);
-      this.engineGain.connect(this.sfxGain);
-      this.engineOsc.start();
+      // Warm Hi-Fi Music Echo / Space Bus
+      this.musicFxIn = this.ctx.createGain();
+      this.musicFxIn.gain.value = 0.24;
+      var fxDelay = this.ctx.createDelay(0.5);
+      fxDelay.delayTime.value = 0.185;
+      var fxTone = this.ctx.createBiquadFilter();
+      fxTone.type = 'lowpass';
+      fxTone.frequency.value = 2300;
+      var fxFb = this.ctx.createGain();
+      fxFb.gain.value = 0.26;
+      this.musicFxIn.connect(fxDelay);
+      fxDelay.connect(fxTone);
+      fxTone.connect(fxFb);
+      fxFb.connect(fxDelay);
+      fxTone.connect(this.musicGain);
 
-      // Continuous subtle tire-screech filtered noise loop for powerslides!
+      // Shared 1-second white noise buffer & overdrive curve (zero per-note allocations!)
       var nLen = this.ctx.sampleRate * 1;
       var nBuf = this.ctx.createBuffer(1, nLen, this.ctx.sampleRate);
       var nd = nBuf.getChannelData(0);
       for (var i = 0; i < nLen; i++) nd[i] = Math.random() * 2 - 1;
+      this.noiseBuf = nBuf;
+      this.driveCurve = makeDriveCurve(24);
+
+      // 4-Voice Spatial Kart Engine Pool (supports P1, P2 split-screen & distance-attenuated nearby rivals!)
+      this.engineVoices = [];
+      for (var vi = 0; vi < 4; vi++) {
+        this.engineVoices.push(this.createEngineVoice());
+      }
+
+      // Continuous subtle tire-screech filtered noise loop for powerslides!
       var nSrc = this.ctx.createBufferSource();
-      nSrc.buffer = nBuf;
+      nSrc.buffer = this.noiseBuf;
       nSrc.loop = true;
       this.driftFilter = this.ctx.createBiquadFilter();
       this.driftFilter.type = 'bandpass';
@@ -401,37 +460,243 @@
     if (!this.ctx) return;
     var now = this.ctx.currentTime;
     this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 1, now, 0.02);
-    this.musicGain.gain.setTargetAtTime(this.musicVol * 0.28, now, 0.03);
-    this.sfxGain.gain.setTargetAtTime(this.sfxVol * 0.45, now, 0.03);
+    var mScale = this.isRetro() ? 0.28 : 0.34;
+    this.musicGain.gain.setTargetAtTime(this.musicVol * mScale, now, 0.03);
+    this.sfxGain.gain.setTargetAtTime(this.sfxVol * 0.48, now, 0.03);
   };
 
   AudioEngine.prototype.setSettings = function (s) {
     if (typeof s.musicVol === 'number') this.musicVol = s.musicVol;
     if (typeof s.sfxVol === 'number') this.sfxVol = s.sfxVol;
     if (typeof s.muted === 'boolean') this.muted = s.muted;
+    if (s.soundMode === 'retro' || s.soundMode === 'hifi') {
+      this.soundMode = s.soundMode;
+    }
     this.applyVolumes();
   };
 
-  AudioEngine.prototype.setEngine = function (active, speedFrac, boosting, drifting, driftCharge) {
-    if (!this.ctx || !this.engineGain) return;
-    var now = this.ctx.currentTime;
-    if (!active || this.muted) {
-      this.engineGain.gain.setTargetAtTime(0, now, 0.05);
-      if (this.driftGain) this.driftGain.gain.setTargetAtTime(0, now, 0.04);
+  AudioEngine.prototype.createEngineVoice = function () {
+    var ctx = this.ctx;
+    var outNode = ctx.createGain();
+    outNode.gain.value = 1;
+    var panner = null;
+    if (ctx.createStereoPanner) {
+      panner = ctx.createStereoPanner();
+      panner.pan.value = 0;
+      outNode.connect(panner);
+      panner.connect(this.sfxGain);
+    } else {
+      outNode.connect(this.sfxGain);
+    }
+
+    // Retro channel
+    var retroOsc = ctx.createOscillator();
+    var retroFilter = ctx.createBiquadFilter();
+    retroFilter.type = 'lowpass';
+    retroFilter.frequency.value = 340;
+    var retroGain = ctx.createGain();
+    retroGain.gain.value = 0;
+    retroOsc.type = 'sawtooth';
+    retroOsc.frequency.value = 72;
+    retroOsc.connect(retroFilter);
+    retroFilter.connect(retroGain);
+    retroGain.connect(outNode);
+    retroOsc.start();
+
+    // Hi-Fi Electric Purr/Growl channel
+    var growlOsc = ctx.createOscillator();
+    growlOsc.type = 'sawtooth';
+    growlOsc.frequency.value = 58;
+    var growlSub = ctx.createOscillator();
+    growlSub.type = 'triangle';
+    growlSub.frequency.value = 29;
+    var subGain = ctx.createGain();
+    subGain.gain.value = 0.55;
+
+    var modGain = ctx.createGain();
+    modGain.gain.value = 0.72;
+    var lfo = ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.value = 21;
+    var lfoDepth = ctx.createGain();
+    lfoDepth.gain.value = 0.28;
+    lfo.connect(lfoDepth);
+    lfoDepth.connect(modGain.gain);
+
+    var formant = ctx.createBiquadFilter();
+    formant.type = 'peaking';
+    formant.frequency.value = 340;
+    formant.Q.value = 3.2;
+    formant.gain.value = 8;
+
+    var lowpass = ctx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.value = 460;
+    lowpass.Q.value = 1.6;
+
+    var growlGain = ctx.createGain();
+    growlGain.gain.value = 0;
+
+    growlOsc.connect(modGain);
+    growlSub.connect(subGain);
+    subGain.connect(modGain);
+    modGain.connect(formant);
+    formant.connect(lowpass);
+    lowpass.connect(growlGain);
+    growlGain.connect(outNode);
+    growlOsc.start();
+    growlSub.start();
+    lfo.start();
+
+    // Electric inverter harmonic whine
+    var whineOsc = ctx.createOscillator();
+    whineOsc.type = 'sine';
+    whineOsc.frequency.value = 220;
+    var whineHarm = ctx.createOscillator();
+    whineHarm.type = 'triangle';
+    whineHarm.frequency.value = 330;
+    var harmGain = ctx.createGain();
+    harmGain.gain.value = 0.20;
+    var whineGain = ctx.createGain();
+    whineGain.gain.value = 0;
+    whineOsc.connect(whineGain);
+    whineHarm.connect(harmGain);
+    harmGain.connect(whineGain);
+    whineGain.connect(outNode);
+    whineOsc.start();
+    whineHarm.start();
+
+    return {
+      panner: panner,
+      retroOsc: retroOsc,
+      retroGain: retroGain,
+      growlOsc: growlOsc,
+      growlSub: growlSub,
+      lfo: lfo,
+      lfoDepth: lfoDepth,
+      formant: formant,
+      lowpass: lowpass,
+      growlGain: growlGain,
+      whineOsc: whineOsc,
+      whineHarm: whineHarm,
+      whineGain: whineGain
+    };
+  };
+
+  AudioEngine.prototype.updateOneEngineVoice = function (v, cfg, now) {
+    if (!cfg || !cfg.active || this.muted || (cfg.gainScale !== undefined && cfg.gainScale <= 0.005)) {
+      v.retroGain.gain.setTargetAtTime(0, now, 0.05);
+      v.growlGain.gain.setTargetAtTime(0, now, 0.05);
+      v.whineGain.gain.setTargetAtTime(0, now, 0.05);
       return;
     }
-    var pitch = 62 + speedFrac * 96 + (boosting ? 36 : 0) + (drifting ? 14 : 0);
-    this.engineOsc.frequency.setTargetAtTime(pitch, now, 0.04);
-    this.engineGain.gain.setTargetAtTime(0.08 + speedFrac * 0.06, now, 0.05);
+
+    var spd = Math.max(0, Math.min(1.4, cfg.speedFrac || 0));
+    var scale = Math.max(0, Math.min(1.2, cfg.gainScale !== undefined ? cfg.gainScale : 1.0));
+    var boosting = !!cfg.boosting;
+    var drifting = !!cfg.drifting;
+    var driftCharge = cfg.driftCharge || 0;
+    var charDef = cfg.charDef || null;
+
+    if (v.panner && typeof cfg.pan === 'number') {
+      v.panner.pan.setTargetAtTime(Math.max(-0.9, Math.min(0.9, cfg.pan)), now, 0.05);
+    } else if (v.panner) {
+      v.panner.pan.setTargetAtTime(0, now, 0.05);
+    }
+
+    var isCat = !!(charDef && charDef.species === 'cat');
+    var wClass = (charDef && charDef.weightClass) || 'Balanced';
+    var pitchScale = wClass === 'Heavy' ? 0.74 : (wClass === 'Light' ? 1.28 : 1.0);
+
+    if (this.isRetro()) {
+      v.growlGain.gain.setTargetAtTime(0, now, 0.04);
+      v.whineGain.gain.setTargetAtTime(0, now, 0.04);
+      var pitch = 62 + spd * 96 + (boosting ? 36 : 0) + (drifting ? 14 : 0);
+      v.retroOsc.frequency.setTargetAtTime(pitch, now, 0.04);
+      v.retroGain.gain.setTargetAtTime((0.08 + spd * 0.06) * scale, now, 0.05);
+    } else {
+      v.retroGain.gain.setTargetAtTime(0, now, 0.04);
+      var boostPush = boosting ? 0.34 : 0;
+      var driftPush = drifting ? 0.12 : 0;
+      var perf = Math.min(1.5, spd + boostPush + driftPush);
+
+      var wantWave = isCat ? 'triangle' : 'sawtooth';
+      if (v.growlOsc.type !== wantWave) v.growlOsc.type = wantWave;
+
+      if (isCat) {
+        var purrHz = (46 + perf * 64) * pitchScale;
+        v.growlOsc.frequency.setTargetAtTime(purrHz, now, 0.045);
+        v.growlSub.frequency.setTargetAtTime(purrHz * 0.5, now, 0.045);
+        v.lfo.frequency.setTargetAtTime(24 + perf * 14, now, 0.05);
+        v.lfoDepth.gain.setTargetAtTime(0.34, now, 0.05);
+        v.formant.Q.setTargetAtTime(2.0, now, 0.05);
+        v.formant.frequency.setTargetAtTime((240 + perf * 320) * pitchScale, now, 0.05);
+        v.lowpass.frequency.setTargetAtTime((300 + perf * 520) * pitchScale + (boosting ? 220 : 0), now, 0.05);
+        v.growlGain.gain.setTargetAtTime((0.085 + Math.min(0.10, perf * 0.075)) * scale, now, 0.05);
+      } else {
+        var growlHz = (50 + perf * 78) * pitchScale;
+        v.growlOsc.frequency.setTargetAtTime(growlHz, now, 0.045);
+        v.growlSub.frequency.setTargetAtTime(growlHz * 0.5, now, 0.045);
+        v.lfo.frequency.setTargetAtTime((18 + perf * 24) * (wClass === 'Heavy' ? 0.85 : (wClass === 'Light' ? 1.15 : 1.0)), now, 0.05);
+        v.lfoDepth.gain.setTargetAtTime(0.24 + Math.min(0.14, perf * 0.10), now, 0.05);
+        v.formant.Q.setTargetAtTime(3.2, now, 0.05);
+        v.formant.frequency.setTargetAtTime((280 + perf * 420) * pitchScale, now, 0.05);
+        v.lowpass.frequency.setTargetAtTime((360 + perf * 680) * pitchScale + (boosting ? 260 : 0), now, 0.05);
+        v.growlGain.gain.setTargetAtTime(((wClass === 'Heavy' ? 0.078 : 0.065) + Math.min(0.095, perf * 0.072)) * scale, now, 0.05);
+      }
+
+      var whineHz = (185 + perf * 490) * pitchScale + Math.min(2.2, driftCharge) * 48;
+      v.whineOsc.frequency.setTargetAtTime(whineHz, now, 0.04);
+      v.whineHarm.frequency.setTargetAtTime(whineHz * 1.5, now, 0.04);
+      v.whineGain.gain.setTargetAtTime((0.012 + Math.min(0.068, perf * 0.048) + (boosting ? 0.025 : 0)) * scale, now, 0.05);
+    }
+  };
+
+  // Multi-kart spatial engine updater (P1, P2 split-screen, and distance-attenuated nearby rival karts!)
+  AudioEngine.prototype.setEngineVoices = function (voiceList) {
+    if (!this.ctx || !this.engineVoices || this.engineVoices.length === 0) return;
+    var now = this.ctx.currentTime;
+    var list = voiceList || [];
+    var bestDriftGain = 0;
+    var bestDriftCharge = 0;
+
+    for (var i = 0; i < this.engineVoices.length; i++) {
+      var cfg = list[i] || null;
+      this.updateOneEngineVoice(this.engineVoices[i], cfg, now);
+      if (cfg && cfg.active && cfg.drifting && (cfg.speedFrac || 0) > 0.35) {
+        var dScale = cfg.gainScale !== undefined ? cfg.gainScale : 1.0;
+        if (dScale > bestDriftGain) {
+          bestDriftGain = dScale;
+          bestDriftCharge = cfg.driftCharge || 0;
+        }
+      }
+    }
 
     if (this.driftGain) {
-      if (drifting && speedFrac > 0.35) {
-        this.driftFilter.frequency.setTargetAtTime(1650 + Math.min(2.2, driftCharge || 0) * 420, now, 0.05);
-        this.driftGain.gain.setTargetAtTime(0.075, now, 0.04);
+      if (!this.muted && bestDriftGain > 0.04) {
+        this.driftFilter.frequency.setTargetAtTime(1650 + Math.min(2.2, bestDriftCharge) * 420, now, 0.05);
+        this.driftGain.gain.setTargetAtTime((this.isRetro() ? 0.075 : 0.095) * Math.min(1.0, bestDriftGain), now, 0.04);
       } else {
         this.driftGain.gain.setTargetAtTime(0, now, 0.04);
       }
     }
+  };
+
+  AudioEngine.prototype.setEngine = function (active, speedFrac, boosting, drifting, driftCharge, charDef) {
+    if (!active) {
+      this.setEngineVoices([]);
+      return;
+    }
+    this.setEngineVoices([{
+      active: true,
+      speedFrac: speedFrac,
+      boosting: boosting,
+      drifting: drifting,
+      driftCharge: driftCharge,
+      charDef: charDef,
+      gainScale: 1.0,
+      pan: 0
+    }]);
   };
 
   AudioEngine.prototype.playTone = function (freq, dur, type, vol, dest, freqEnd) {
@@ -472,12 +737,203 @@
   };
 
   AudioEngine.prototype.playDrum = function (ch) {
-    if (ch === 'K') this.playTone(135, 0.075, 'sine', 0.34, this.musicGain, 42);
-    else if (ch === 'S') {
-      this.playNoise(0.07, 0.14, 1750, this.musicGain);
-      this.playTone(190, 0.04, 'triangle', 0.12, this.musicGain, 95);
-    } else if (ch === 'H') this.playNoise(0.03, 0.06, 5200, this.musicGain);
-    else if (ch === 'B') this.playNoise(0.045, 0.07, 7400, this.musicGain);
+    if (this.isRetro()) {
+      if (ch === 'K') this.playTone(135, 0.075, 'sine', 0.34, this.musicGain, 42);
+      else if (ch === 'S') {
+        this.playNoise(0.07, 0.14, 1750, this.musicGain);
+        this.playTone(190, 0.04, 'triangle', 0.12, this.musicGain, 95);
+      } else if (ch === 'H') this.playNoise(0.03, 0.06, 5200, this.musicGain);
+      else if (ch === 'B') this.playNoise(0.045, 0.07, 7400, this.musicGain);
+      return;
+    }
+    // Hi-Fi Punchy Arcade Drum Kit
+    if (!this.ctx || this.muted) return;
+    var now = this.ctx.currentTime;
+    if (ch === 'K') {
+      // Deep 808-style punch kick + crisp beater click
+      var kOsc = this.ctx.createOscillator();
+      var kG = this.ctx.createGain();
+      kOsc.type = 'sine';
+      kOsc.frequency.setValueAtTime(165, now);
+      kOsc.frequency.exponentialRampToValueAtTime(42, now + 0.085);
+      kG.gain.setValueAtTime(0.46, now);
+      kG.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      kOsc.connect(kG);
+      kG.connect(this.musicGain);
+      kOsc.start(now);
+      kOsc.stop(now + 0.14);
+      this.playTone(720, 0.014, 'triangle', 0.12, this.musicGain, 160);
+    } else if (ch === 'S') {
+      // Tuned acoustic-style snare shell + crisp wire snap
+      this.playTone(220, 0.055, 'triangle', 0.19, this.musicGain, 118);
+      this.playHiFiNoise(0.11, 0.18, 'bandpass', 2200, 1.2, this.musicGain);
+      this.playHiFiNoise(0.07, 0.10, 'highpass', 4800, 0.8, this.musicGain);
+    } else if (ch === 'H') {
+      this.playHiFiNoise(0.035, 0.08, 'highpass', 7200, 1.0, this.musicGain);
+    } else if (ch === 'B') {
+      this.playHiFiNoise(0.075, 0.09, 'bandpass', 8400, 2.2, this.musicGain);
+    }
+  };
+
+  AudioEngine.prototype.playHiFiNoise = function (dur, vol, filtType, freq, qVal, dest) {
+    if (!this.ctx || this.muted || !this.noiseBuf) return;
+    var now = this.ctx.currentTime;
+    var src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    var filt = this.ctx.createBiquadFilter();
+    filt.type = filtType || 'bandpass';
+    filt.frequency.value = freq || 1800;
+    filt.Q.value = qVal || 1.2;
+    var g = this.ctx.createGain();
+    g.gain.setValueAtTime(Math.max(0.0001, vol || 0.14), now);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+    src.connect(filt);
+    filt.connect(g);
+    g.connect(dest || this.sfxGain);
+    src.start(now, Math.random() * 0.5, dur + 0.02);
+  };
+
+  // Rich Multi-Oscillator / FM / Filtered Hi-Fi Studio Instruments!
+  AudioEngine.prototype.playInstrument = function (preset, freq, dur, vol, sendFx) {
+    if (!this.ctx || this.muted || !freq) return;
+    var ctx = this.ctx;
+    var now = ctx.currentTime;
+    var d = Math.max(0.05, dur);
+    var outGain = ctx.createGain();
+    var dest = this.musicGain;
+    outGain.connect(dest);
+    if (sendFx && this.musicFxIn) outGain.connect(this.musicFxIn);
+
+    if (preset === 'synth_brass') {
+      var o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
+      o1.type = 'sawtooth'; o2.type = 'sawtooth';
+      o1.frequency.setValueAtTime(freq, now);
+      o2.frequency.setValueAtTime(freq * 1.0038, now);
+      var flt = ctx.createBiquadFilter();
+      flt.type = 'lowpass'; flt.Q.value = 2.2;
+      flt.frequency.setValueAtTime(Math.min(7200, freq * 5.2), now);
+      flt.frequency.exponentialRampToValueAtTime(Math.max(380, freq * 2.1), now + Math.min(0.14, d * 0.7));
+      outGain.gain.setValueAtTime(0.001, now);
+      outGain.gain.linearRampToValueAtTime(vol, now + 0.012);
+      outGain.gain.exponentialRampToValueAtTime(0.001, now + d + 0.04);
+      o1.connect(flt); o2.connect(flt); flt.connect(outGain);
+      o1.start(now); o2.start(now);
+      o1.stop(now + d + 0.06); o2.stop(now + d + 0.06);
+    } else if (preset === 'epiano' || preset === 'crystal_bell') {
+      var isBell = preset === 'crystal_bell';
+      var car = ctx.createOscillator(), mod = ctx.createOscillator();
+      var modG = ctx.createGain();
+      car.type = 'sine'; mod.type = 'sine';
+      car.frequency.setValueAtTime(freq, now);
+      mod.frequency.setValueAtTime(freq * (isBell ? 3.0 : 2.0), now);
+      modG.gain.setValueAtTime(freq * (isBell ? 1.8 : 1.15), now);
+      modG.gain.exponentialRampToValueAtTime(0.5, now + Math.min(0.22, d));
+      mod.connect(modG); modG.connect(car.frequency);
+      outGain.gain.setValueAtTime(0.001, now);
+      outGain.gain.linearRampToValueAtTime(vol, now + 0.006);
+      outGain.gain.exponentialRampToValueAtTime(0.001, now + d + (isBell ? 0.16 : 0.09));
+      car.connect(outGain);
+      car.start(now); mod.start(now);
+      car.stop(now + d + 0.20); mod.stop(now + d + 0.20);
+    } else if (preset === 'marimba' || preset === 'steel_drum') {
+      var isSteel = preset === 'steel_drum';
+      var m1 = ctx.createOscillator(), m2 = ctx.createOscillator();
+      var m2G = ctx.createGain();
+      m1.type = 'sine'; m2.type = isSteel ? 'triangle' : 'sine';
+      if (isSteel) {
+        m1.frequency.setValueAtTime(freq * 0.985, now);
+        m1.frequency.exponentialRampToValueAtTime(freq, now + 0.022);
+      } else {
+        m1.frequency.setValueAtTime(freq, now);
+      }
+      m2.frequency.setValueAtTime(freq * (isSteel ? 2.0 : 4.0), now);
+      m2G.gain.setValueAtTime(isSteel ? 0.42 : 0.26, now);
+      m2G.gain.exponentialRampToValueAtTime(0.001, now + Math.min(0.09, d * 0.6));
+      outGain.gain.setValueAtTime(0.001, now);
+      outGain.gain.linearRampToValueAtTime(vol * 1.15, now + 0.004);
+      outGain.gain.exponentialRampToValueAtTime(0.001, now + d + 0.06);
+      m1.connect(outGain); m2.connect(m2G); m2G.connect(outGain);
+      m1.start(now); m2.start(now);
+      m1.stop(now + d + 0.08); m2.stop(now + d + 0.08);
+    } else if (preset === 'banjo' || preset === 'acoustic') {
+      var isBanjo = preset === 'banjo';
+      var bOsc = ctx.createOscillator(), bTri = ctx.createOscillator();
+      bOsc.type = 'sawtooth'; bTri.type = 'triangle';
+      bOsc.frequency.setValueAtTime(freq, now);
+      bTri.frequency.setValueAtTime(freq, now);
+      var bFlt = ctx.createBiquadFilter();
+      bFlt.type = 'lowpass'; bFlt.Q.value = isBanjo ? 4.0 : 1.8;
+      bFlt.frequency.setValueAtTime(Math.min(7000, freq * (isBanjo ? 7.5 : 4.8)), now);
+      bFlt.frequency.exponentialRampToValueAtTime(Math.max(320, freq * 1.4), now + Math.min(0.11, d));
+      outGain.gain.setValueAtTime(0.001, now);
+      outGain.gain.linearRampToValueAtTime(vol, now + 0.004);
+      outGain.gain.exponentialRampToValueAtTime(0.001, now + d + 0.05);
+      bOsc.connect(bFlt); bTri.connect(bFlt); bFlt.connect(outGain);
+      bOsc.start(now); bTri.start(now);
+      bOsc.stop(now + d + 0.07); bTri.stop(now + d + 0.07);
+    } else if (preset === 'flute') {
+      var fOsc = ctx.createOscillator(), fVib = ctx.createOscillator(), fVibG = ctx.createGain();
+      fOsc.type = 'sine';
+      fOsc.frequency.setValueAtTime(freq, now);
+      fVib.frequency.value = 5.6;
+      fVibG.gain.value = freq * 0.012;
+      fVib.connect(fVibG); fVibG.connect(fOsc.frequency);
+      outGain.gain.setValueAtTime(0.001, now);
+      outGain.gain.linearRampToValueAtTime(vol * 1.25, now + 0.025);
+      outGain.gain.exponentialRampToValueAtTime(0.001, now + d + 0.06);
+      fOsc.connect(outGain);
+      fOsc.start(now); fVib.start(now);
+      fOsc.stop(now + d + 0.08); fVib.stop(now + d + 0.08);
+      this.playHiFiNoise(0.032, vol * 0.20, 'bandpass', Math.min(5000, freq * 2.2), 3.0, this.musicGain);
+    } else if (preset === 'rock_guitar') {
+      var g1 = ctx.createOscillator(), g2 = ctx.createOscillator();
+      g1.type = 'sawtooth'; g2.type = 'sawtooth';
+      g1.frequency.setValueAtTime(freq, now);
+      g2.frequency.setValueAtTime(freq * 1.005, now);
+      var shaper = ctx.createWaveShaper();
+      shaper.curve = this.driveCurve;
+      var cab = ctx.createBiquadFilter();
+      cab.type = 'lowpass'; cab.frequency.value = 2500; cab.Q.value = 1.6;
+      outGain.gain.setValueAtTime(0.001, now);
+      outGain.gain.linearRampToValueAtTime(vol * 0.78, now + 0.006);
+      outGain.gain.exponentialRampToValueAtTime(0.001, now + d + 0.05);
+      g1.connect(shaper); g2.connect(shaper); shaper.connect(cab); cab.connect(outGain);
+      g1.start(now); g2.start(now);
+      g1.stop(now + d + 0.07); g2.stop(now + d + 0.07);
+    } else if (preset === 'warm_pad') {
+      var p1 = ctx.createOscillator(), p2 = ctx.createOscillator();
+      p1.type = 'triangle'; p2.type = 'sine';
+      p1.frequency.setValueAtTime(freq, now);
+      p2.frequency.setValueAtTime(freq * 2.002, now);
+      var p2G = ctx.createGain(); p2G.gain.value = 0.22;
+      outGain.gain.setValueAtTime(0.001, now);
+      outGain.gain.linearRampToValueAtTime(vol, now + 0.025);
+      outGain.gain.exponentialRampToValueAtTime(0.001, now + d + 0.12);
+      p1.connect(outGain); p2.connect(p2G); p2G.connect(outGain);
+      p1.start(now); p2.start(now);
+      p1.stop(now + d + 0.14); p2.stop(now + d + 0.14);
+    } else {
+      // Punchy Studio Bass: slap_bass / warm_bass / sub_bass
+      var sub = ctx.createOscillator(), top = ctx.createOscillator();
+      sub.type = 'sine';
+      top.type = preset === 'slap_bass' ? 'sawtooth' : 'triangle';
+      sub.frequency.setValueAtTime(freq, now);
+      top.frequency.setValueAtTime(freq * (preset === 'slap_bass' ? 2.0 : 1.0), now);
+      var bFilt = ctx.createBiquadFilter();
+      bFilt.type = 'lowpass';
+      bFilt.frequency.setValueAtTime(preset === 'slap_bass' ? 1450 : 620, now);
+      bFilt.frequency.exponentialRampToValueAtTime(210, now + 0.085);
+      var topG = ctx.createGain();
+      topG.gain.setValueAtTime(preset === 'sub_bass' ? 0.15 : 0.42, now);
+      topG.gain.exponentialRampToValueAtTime(0.001, now + Math.min(0.11, d));
+      outGain.gain.setValueAtTime(0.001, now);
+      outGain.gain.linearRampToValueAtTime(vol * 1.15, now + 0.005);
+      outGain.gain.exponentialRampToValueAtTime(0.001, now + d + 0.04);
+      sub.connect(outGain);
+      top.connect(bFilt); bFilt.connect(topG); topG.connect(outGain);
+      sub.start(now); top.start(now);
+      sub.stop(now + d + 0.06); top.stop(now + d + 0.06);
+    }
   };
 
   AudioEngine.prototype.startMusic = function (themeName, finalLap) {
@@ -488,6 +944,7 @@
     this.finalLap = wantFinal;
     this.stepIdx = 0;
     var theme = THEMES[themeName] || THEMES.bark_park;
+    var inst = THEME_INSTRUMENTS[themeName] || THEME_INSTRUMENTS.bark_park;
     var bpm = theme.bpm * (wantFinal ? 1.18 : 1.0);
     var stepMs = (60 / bpm / 2) * 1000;
     var self = this;
@@ -501,17 +958,29 @@
       var bassNote = theme.bass[i % theme.bass.length];
       var drumCh = theme.drums ? theme.drums[i % theme.drums.length] : '.';
 
-      if (leadNote > 0) {
-        var leadVol = theme.leadWave === 'sawtooth' ? 0.13 : (theme.leadWave === 'triangle' ? 0.24 : 0.17);
-        self.playTone(mtof(leadNote + shift), stepMs * 0.00084, theme.leadWave || 'square', leadVol, self.musicGain);
-      }
-      if (harmNote > 0) {
-        var harmVol = theme.harmWave === 'sawtooth' ? 0.06 : 0.10;
-        self.playTone(mtof(harmNote + shift), stepMs * 0.00072, theme.harmWave || 'triangle', harmVol, self.musicGain);
-      }
-      if (bassNote > 0) {
-        var bassVol = theme.bassWave === 'sawtooth' ? 0.14 : 0.28;
-        self.playTone(mtof(bassNote + shift), stepMs * 0.0009, theme.bassWave || 'triangle', bassVol, self.musicGain);
+      if (self.isRetro()) {
+        if (leadNote > 0) {
+          var leadVol = theme.leadWave === 'sawtooth' ? 0.13 : (theme.leadWave === 'triangle' ? 0.24 : 0.17);
+          self.playTone(mtof(leadNote + shift), stepMs * 0.00084, theme.leadWave || 'square', leadVol, self.musicGain);
+        }
+        if (harmNote > 0) {
+          var harmVol = theme.harmWave === 'sawtooth' ? 0.06 : 0.10;
+          self.playTone(mtof(harmNote + shift), stepMs * 0.00072, theme.harmWave || 'triangle', harmVol, self.musicGain);
+        }
+        if (bassNote > 0) {
+          var bassVol = theme.bassWave === 'sawtooth' ? 0.14 : 0.28;
+          self.playTone(mtof(bassNote + shift), stepMs * 0.0009, theme.bassWave || 'triangle', bassVol, self.musicGain);
+        }
+      } else {
+        if (leadNote > 0) {
+          self.playInstrument(inst.lead, mtof(leadNote + shift), stepMs * 0.00095, 0.20, true);
+        }
+        if (harmNote > 0) {
+          self.playInstrument(inst.harm, mtof(harmNote + shift), stepMs * 0.00082, 0.10, true);
+        }
+        if (bassNote > 0) {
+          self.playInstrument(inst.bass, mtof(bassNote + shift), stepMs * 0.00095, 0.28, false);
+        }
       }
       if (drumCh && drumCh !== '.') self.playDrum(drumCh);
       self.stepIdx++;
@@ -526,33 +995,77 @@
     this.currentTheme = null;
   };
 
-  AudioEngine.prototype.sfxClick = function () { this.playTone(660, 0.05, 'square', 0.18); };
+  AudioEngine.prototype.sfxClick = function () {
+    if (this.isRetro()) { this.playTone(660, 0.05, 'square', 0.18); return; }
+    this.playTone(740, 0.035, 'triangle', 0.18, this.sfxGain, 980);
+    this.playTone(1480, 0.025, 'sine', 0.09);
+  };
   AudioEngine.prototype.sfxCountdown = function (isGo) {
-    if (isGo) this.playTone(880, 0.28, 'square', 0.32, this.sfxGain, 1046);
-    else this.playTone(440, 0.14, 'square', 0.26);
+    if (this.isRetro()) {
+      if (isGo) this.playTone(880, 0.28, 'square', 0.32, this.sfxGain, 1046);
+      else this.playTone(440, 0.14, 'square', 0.26);
+      return;
+    }
+    if (isGo) {
+      this.playTone(523.25, 0.30, 'triangle', 0.24, this.sfxGain, 523.25);
+      this.playTone(659.25, 0.30, 'sawtooth', 0.14, this.sfxGain, 659.25);
+      this.playTone(783.99, 0.32, 'triangle', 0.22, this.sfxGain, 1046.5);
+    } else {
+      this.playTone(440, 0.15, 'triangle', 0.26);
+      this.playTone(880, 0.11, 'sine', 0.12);
+    }
   };
   AudioEngine.prototype.sfxCoin = function () {
     var self = this;
-    this.playTone(988, 0.06, 'square', 0.2);
-    window.setTimeout(function () { self.playTone(1319, 0.12, 'square', 0.2); }, 55);
+    if (this.isRetro()) {
+      this.playTone(988, 0.06, 'square', 0.2);
+      window.setTimeout(function () { self.playTone(1319, 0.12, 'square', 0.2); }, 55);
+      return;
+    }
+    this.playTone(987.77, 0.07, 'sine', 0.24);
+    this.playTone(1975.5, 0.05, 'triangle', 0.10);
+    window.setTimeout(function () {
+      self.playTone(1318.5, 0.15, 'sine', 0.26);
+      self.playTone(2637.0, 0.10, 'triangle', 0.11);
+    }, 55);
   };
   AudioEngine.prototype.sfxBiscuitPack = function () {
     var self = this;
+    var wave = this.isRetro() ? 'square' : 'triangle';
     [988, 1175, 1319, 1568].forEach(function (f, idx) {
-      window.setTimeout(function () { self.playTone(f, 0.08, 'square', 0.22); }, idx * 55);
+      window.setTimeout(function () {
+        self.playTone(f, 0.09, wave, 0.22);
+        if (!self.isRetro()) self.playTone(f * 2, 0.06, 'sine', 0.09);
+      }, idx * 55);
     });
   };
   AudioEngine.prototype.sfxLoseBiscuits = function () {
     var self = this;
+    var wave = this.isRetro() ? 'square' : 'triangle';
     [784, 622, 466].forEach(function (f, idx) {
-      window.setTimeout(function () { self.playTone(f, 0.07, 'square', 0.2); }, idx * 55);
+      window.setTimeout(function () { self.playTone(f, 0.075, wave, 0.2); }, idx * 55);
     });
   };
-  AudioEngine.prototype.sfxHop = function () { this.playTone(220, 0.07, 'triangle', 0.22, this.sfxGain, 440); };
-  AudioEngine.prototype.sfxBump = function () { this.playTone(120, 0.08, 'triangle', 0.24, this.sfxGain, 65); };
+  AudioEngine.prototype.sfxHop = function () {
+    if (this.isRetro()) { this.playTone(220, 0.07, 'triangle', 0.22, this.sfxGain, 440); return; }
+    this.playTone(210, 0.085, 'sine', 0.26, this.sfxGain, 490);
+    this.playHiFiNoise(0.045, 0.07, 'bandpass', 1100, 1.5);
+  };
+  AudioEngine.prototype.sfxBump = function () {
+    if (this.isRetro()) { this.playTone(120, 0.08, 'triangle', 0.24, this.sfxGain, 65); return; }
+    this.playTone(145, 0.095, 'sine', 0.30, this.sfxGain, 52);
+    this.playHiFiNoise(0.06, 0.14, 'lowpass', 580, 1.0);
+  };
   AudioEngine.prototype.sfxBoost = function () {
-    this.playTone(240, 0.26, 'sawtooth', 0.24, this.sfxGain, 760);
-    this.playNoise(0.22, 0.14, 1800);
+    if (this.isRetro()) {
+      this.playTone(240, 0.26, 'sawtooth', 0.24, this.sfxGain, 760);
+      this.playNoise(0.22, 0.14, 1800);
+      return;
+    }
+    // Electric turbo turbine whoosh + harmonic swell!
+    this.playTone(220, 0.30, 'sine', 0.22, this.sfxGain, 880);
+    this.playTone(330, 0.28, 'triangle', 0.16, this.sfxGain, 1320);
+    this.playHiFiNoise(0.28, 0.18, 'bandpass', 2400, 1.4);
   };
   AudioEngine.prototype.sfxItemTick = function () { this.playTone(520 + Math.random() * 340, 0.035, 'square', 0.12); };
   AudioEngine.prototype.sfxItemReady = function () {
@@ -561,6 +1074,50 @@
     window.setTimeout(function () { self.playTone(880, 0.12, 'square', 0.24); }, 65);
   };
   AudioEngine.prototype.sfxThrow = function () { this.playTone(520, 0.11, 'square', 0.22, this.sfxGain, 220); };
+  AudioEngine.prototype.sfxTennisThrow = function () {
+    if (this.isRetro()) { this.sfxThrow(); return; }
+    // Authentic hollow felt-rubber tennis racquet "THWOCK!"
+    this.playTone(310, 0.09, 'sine', 0.34, this.sfxGain, 145);
+    this.playTone(620, 0.045, 'triangle', 0.16, this.sfxGain, 290);
+    this.playHiFiNoise(0.055, 0.22, 'bandpass', 1850, 2.0);
+  };
+  AudioEngine.prototype.sfxTennisBounce = function () {
+    if (this.isRetro()) { this.sfxBounce(); return; }
+    // Crisp hollow rubber-ball "PONG!" wall rebound
+    this.playTone(380, 0.085, 'sine', 0.28, this.sfxGain, 540);
+    this.playHiFiNoise(0.035, 0.14, 'bandpass', 2200, 2.4);
+  };
+  AudioEngine.prototype.sfxSqueaky = function () {
+    if (this.isRetro()) { this.sfxThrow(); return; }
+    if (!this.ctx || this.muted) return;
+    // Playful rubber dog-toy double-squeak ("SQUEAK-eeek!")
+    var self = this;
+    function oneSqueak(delayMs, baseHz, dur) {
+      window.setTimeout(function () {
+        if (!self.ctx || self.muted) return;
+        var ctx = self.ctx;
+        var now = ctx.currentTime;
+        var osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(baseHz * 0.78, now);
+        osc.frequency.exponentialRampToValueAtTime(baseHz * 1.32, now + dur * 0.45);
+        osc.frequency.exponentialRampToValueAtTime(baseHz * 0.92, now + dur);
+        var bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(baseHz * 1.15, now);
+        bp.Q.value = 5.5;
+        var g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.36, now + 0.014);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(bp); bp.connect(g); g.connect(self.sfxGain);
+        osc.start(now); osc.stop(now + dur + 0.02);
+        self.playHiFiNoise(dur * 0.7, 0.09, 'bandpass', baseHz * 1.4, 3.5);
+      }, delayMs);
+    }
+    oneSqueak(0, 1750, 0.095);
+    oneSqueak(92, 2050, 0.115);
+  };
   AudioEngine.prototype.sfxBounce = function () { this.playTone(340, 0.09, 'triangle', 0.22, this.sfxGain, 640); };
   AudioEngine.prototype.sfxHitSuccess = function () {
     var self = this;
@@ -574,31 +1131,121 @@
   };
   AudioEngine.prototype.sfxSquirrel = function () {
     var self = this;
-    [980, 740, 1120, 660].forEach(function (f, idx) {
-      window.setTimeout(function () { self.playTone(f, 0.06, 'square', 0.2); }, idx * 55);
+    if (this.isRetro()) {
+      [980, 740, 1120, 660].forEach(function (f, idx) {
+        window.setTimeout(function () { self.playTone(f, 0.06, 'square', 0.2); }, idx * 55);
+      });
+      return;
+    }
+    // Rapid chittering woodland squirrel chatter ("ch-ch-ch-krr-eeep!")
+    var chirps = [
+      { t: 0,   f1: 1650, f2: 2650, d: 0.045 },
+      { t: 52,  f1: 1900, f2: 2950, d: 0.045 },
+      { t: 105, f1: 1550, f2: 2450, d: 0.050 },
+      { t: 165, f1: 2100, f2: 3150, d: 0.065 },
+      { t: 235, f1: 2400, f2: 1450, d: 0.085 }
+    ];
+    chirps.forEach(function (c) {
+      window.setTimeout(function () {
+        self.playTone(c.f1, c.d, 'triangle', 0.24, self.sfxGain, c.f2);
+        self.playHiFiNoise(c.d * 0.65, 0.12, 'bandpass', 3200, 3.0);
+      }, c.t);
     });
   };
   AudioEngine.prototype.sfxTurkey = function () {
     var self = this;
-    [420, 580, 390, 560, 340].forEach(function (f, idx) {
-      window.setTimeout(function () { self.playTone(f, 0.055, 'sawtooth', 0.18, self.sfxGain, f * 0.85); }, idx * 45);
-    });
+    if (this.isRetro()) {
+      [420, 580, 390, 560, 340].forEach(function (f, idx) {
+        window.setTimeout(function () { self.playTone(f, 0.055, 'sawtooth', 0.18, self.sfxGain, f * 0.85); }, idx * 45);
+      });
+      return;
+    }
+    if (!this.ctx || this.muted) return;
+    // Authentic fluttering turkey gobble ("gbl-gbl-gbl-gbl!")
+    var ctx = this.ctx;
+    var now = ctx.currentTime;
+    var dur = 0.38;
+    var src = ctx.createOscillator();
+    src.type = 'sawtooth';
+    src.frequency.setValueAtTime(340, now);
+    src.frequency.exponentialRampToValueAtTime(215, now + dur);
+
+    // Fast 29Hz gobble throat warble (FM + AM!)
+    var wob = ctx.createOscillator();
+    wob.frequency.value = 29;
+    var wobFreqG = ctx.createGain();
+    wobFreqG.gain.value = 88;
+    wob.connect(wobFreqG);
+    wobFreqG.connect(src.frequency);
+
+    var formant = ctx.createBiquadFilter();
+    formant.type = 'bandpass';
+    formant.frequency.setValueAtTime(920, now);
+    formant.frequency.exponentialRampToValueAtTime(620, now + dur);
+    formant.Q.value = 3.6;
+
+    var amp = ctx.createGain();
+    amp.gain.setValueAtTime(0.001, now);
+    amp.gain.linearRampToValueAtTime(0.42, now + 0.025);
+    amp.gain.setValueAtTime(0.38, now + dur * 0.72);
+    amp.gain.exponentialRampToValueAtTime(0.001, now + dur + 0.03);
+
+    src.connect(formant); formant.connect(amp); amp.connect(this.sfxGain);
+    src.start(now); wob.start(now);
+    src.stop(now + dur + 0.05); wob.stop(now + dur + 0.05);
+    this.playHiFiNoise(0.14, 0.12, 'bandpass', 1400, 1.5);
   };
   AudioEngine.prototype.sfxTurkeyWarn = function () {
     var self = this;
-    [740, 988].forEach(function (f, idx) {
-      window.setTimeout(function () { self.playTone(f, 0.08, 'square', 0.16); }, idx * 95);
+    if (this.isRetro()) {
+      [740, 988].forEach(function (f, idx) {
+        window.setTimeout(function () { self.playTone(f, 0.08, 'square', 0.16); }, idx * 95);
+      });
+      return;
+    }
+    [784, 1046.5].forEach(function (f, idx) {
+      window.setTimeout(function () {
+        self.playTone(f, 0.09, 'triangle', 0.22);
+        self.playTone(f * 1.5, 0.06, 'sine', 0.10);
+      }, idx * 95);
     });
   };
   AudioEngine.prototype.sfxTurkeyHover = function () {
     var self = this;
-    [660, 880, 660, 988, 660, 1175].forEach(function (f, idx) {
-      window.setTimeout(function () { self.playTone(f, 0.075, 'triangle', 0.18); }, idx * 140);
+    if (this.isRetro()) {
+      [660, 880, 660, 988, 660, 1175].forEach(function (f, idx) {
+        window.setTimeout(function () { self.playTone(f, 0.075, 'triangle', 0.18); }, idx * 140);
+      });
+      return;
+    }
+    // Tense accelerating lock-on chirps + fluttering wing-flap whooshes!
+    [660, 880, 740, 1046, 880, 1318].forEach(function (f, idx) {
+      window.setTimeout(function () {
+        self.playTone(f, 0.08, 'triangle', 0.22);
+        self.playHiFiNoise(0.07, 0.12, 'bandpass', 580 + idx * 90, 1.4);
+      }, idx * 135);
     });
   };
   AudioEngine.prototype.sfxEggBlast = function () {
-    this.playTone(220, 0.28, 'sawtooth', 0.28, this.sfxGain, 55);
-    this.playNoise(0.26, 0.24, 900);
+    if (this.isRetro()) {
+      this.playTone(220, 0.28, 'sawtooth', 0.28, this.sfxGain, 55);
+      this.playNoise(0.26, 0.24, 900);
+      return;
+    }
+    // Deep punchy explosion boom + crisp cracking shell debris!
+    this.playTone(170, 0.34, 'sine', 0.42, this.sfxGain, 36);
+    this.playTone(260, 0.22, 'sawtooth', 0.18, this.sfxGain, 58);
+    this.playHiFiNoise(0.32, 0.28, 'lowpass', 950, 1.0);
+    this.playHiFiNoise(0.16, 0.22, 'bandpass', 2600, 1.8);
+  };
+  AudioEngine.prototype.sfxWaterSplash = function () {
+    if (this.isRetro()) {
+      this.playNoise(0.14, 0.16, 1800);
+      return;
+    }
+    this.playHiFiNoise(0.20, 0.22, 'bandpass', 2100, 1.2);
+    this.playHiFiNoise(0.14, 0.14, 'highpass', 3600, 0.9);
+    this.playTone(320, 0.09, 'sine', 0.12, this.sfxGain, 640);
   };
   AudioEngine.prototype.sfxLeashShoot = function () {
     this.playTone(280, 0.14, 'triangle', 0.22, this.sfxGain, 840);
@@ -625,6 +1272,21 @@
     var self = this;
     window.setTimeout(function () { self.playNoise(0.14, 0.16, 1400); }, 80);
   };
+  AudioEngine.prototype.sfxFreeze = function () {
+    var self = this;
+    [1318, 1568, 2093, 1760].forEach(function (f, idx) {
+      window.setTimeout(function () { self.playTone(f, 0.09, 'triangle', 0.22, self.sfxGain, f * 1.06); }, idx * 35);
+    });
+    this.playNoise(0.14, 0.16, 2600);
+  };
+  AudioEngine.prototype.sfxLavaHop = function () {
+    this.playTone(210, 0.16, 'sawtooth', 0.22, this.sfxGain, 560);
+    this.playNoise(0.18, 0.22, 1600);
+  };
+  AudioEngine.prototype.sfxMudSplash = function () {
+    this.playNoise(0.15, 0.20, 480);
+    this.playTone(170, 0.12, 'triangle', 0.20, this.sfxGain, 82);
+  };
   AudioEngine.prototype.sfxLap = function (isFinal) {
     var notes = isFinal ? [523, 659, 784, 1046] : [523, 659, 784];
     var self = this;
@@ -632,8 +1294,160 @@
       window.setTimeout(function () { self.playTone(f, 0.11, 'square', 0.26); }, idx * 80);
     });
   };
+  // Expressive Vocal-Tract Formant Bark / Woof / Yap / Snort / Meow (Hi-Fi) + Original Chiptune (Retro)!
+  AudioEngine.prototype.playFormantBark = function (pitch, pitchEnd, dur, isSnort) {
+    if (!this.ctx || this.muted) return;
+    var ctx = this.ctx;
+    var now = ctx.currentTime;
+    var d = Math.max(0.11, dur || 0.15);
+
+    // Glottal vocal cord source: rich sawtooth + chest sub-harmonic with authentic "ARF/WOOF" pitch-up-then-down arc
+    var src = ctx.createOscillator();
+    var sub = ctx.createOscillator();
+    src.type = 'sawtooth';
+    sub.type = 'triangle';
+    var peakP = pitch * 1.18;
+    src.frequency.setValueAtTime(pitch * 0.88, now);
+    src.frequency.exponentialRampToValueAtTime(peakP, now + d * 0.24);
+    src.frequency.exponentialRampToValueAtTime(Math.max(65, pitchEnd * 0.82), now + d);
+
+    sub.frequency.setValueAtTime(pitch * 0.44, now);
+    sub.frequency.exponentialRampToValueAtTime(peakP * 0.5, now + d * 0.24);
+    sub.frequency.exponentialRampToValueAtTime(Math.max(40, pitchEnd * 0.42), now + d);
+
+    // Slight vocal cord throat roughness (fast FM jitter)
+    var rough = ctx.createOscillator();
+    var roughG = ctx.createGain();
+    rough.frequency.value = isSnort ? 34 : 26;
+    roughG.gain.value = pitch * (isSnort ? 0.12 : 0.055);
+    rough.connect(roughG);
+    roughG.connect(src.frequency);
+
+    // Parallel dual vocal-tract formants (F1 chest/mouth resonance + F2 snout formant)
+    var sizeScale = Math.max(0.65, Math.min(1.55, pitch / 300));
+    var f1 = ctx.createBiquadFilter();
+    f1.type = 'bandpass';
+    f1.Q.value = isSnort ? 4.2 : 3.2;
+    f1.frequency.setValueAtTime(520 * sizeScale, now);
+    f1.frequency.exponentialRampToValueAtTime(340 * sizeScale, now + d);
+
+    var f2 = ctx.createBiquadFilter();
+    f2.type = 'bandpass';
+    f2.Q.value = 3.8;
+    f2.frequency.setValueAtTime(1280 * sizeScale, now);
+    f2.frequency.exponentialRampToValueAtTime(860 * sizeScale, now + d);
+
+    var f1G = ctx.createGain(); f1G.gain.value = 1.15;
+    var f2G = ctx.createGain(); f2G.gain.value = 0.65;
+    var subG = ctx.createGain(); subG.gain.value = 0.36;
+
+    var env = ctx.createGain();
+    env.gain.setValueAtTime(0.001, now);
+    env.gain.linearRampToValueAtTime(0.46, now + 0.015);
+    env.gain.setValueAtTime(0.42, now + d * 0.48);
+    env.gain.exponentialRampToValueAtTime(0.001, now + d + 0.03);
+
+    src.connect(f1); src.connect(f2);
+    f1.connect(f1G); f2.connect(f2G);
+    f1G.connect(env); f2G.connect(env);
+    sub.connect(subG); subG.connect(env);
+    env.connect(this.sfxGain);
+
+    src.start(now); sub.start(now); rough.start(now);
+    src.stop(now + d + 0.04); sub.stop(now + d + 0.04); rough.stop(now + d + 0.04);
+
+    // Breathy snout onset air puff ("h-WOOF!" / pug snort!)
+    this.playHiFiNoise(isSnort ? 0.095 : 0.055, isSnort ? 0.24 : 0.14, 'bandpass', (isSnort ? 780 : 1250) * sizeScale, 2.2);
+  };
+
+  AudioEngine.prototype.playFormantMeow = function (pitch, pitchEnd, dur) {
+    if (!this.ctx || this.muted) return;
+    var ctx = this.ctx;
+    var now = ctx.currentTime;
+    var d = Math.max(0.24, (dur || 0.22) * 1.32);
+    var p0 = pitch || 580;
+    var pEnd = pitchEnd || 440;
+
+    // Harmonic vocal source (soft sawtooth + sine blend) with expressive "Mee-oww" pitch arch & natural vibrato
+    var osc = ctx.createOscillator();
+    var sine = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    sine.type = 'sine';
+
+    osc.frequency.setValueAtTime(p0 * 0.86, now);
+    osc.frequency.exponentialRampToValueAtTime(p0 * 1.24, now + d * 0.34);
+    osc.frequency.exponentialRampToValueAtTime(p0 * 1.05, now + d * 0.62);
+    osc.frequency.exponentialRampToValueAtTime(pEnd * 0.86, now + d);
+
+    sine.frequency.setValueAtTime(p0 * 0.86, now);
+    sine.frequency.exponentialRampToValueAtTime(p0 * 1.24, now + d * 0.34);
+    sine.frequency.exponentialRampToValueAtTime(p0 * 1.05, now + d * 0.62);
+    sine.frequency.exponentialRampToValueAtTime(pEnd * 0.86, now + d);
+
+    var vib = ctx.createOscillator();
+    var vibG = ctx.createGain();
+    vib.frequency.value = 6.2;
+    vibG.gain.value = p0 * 0.018;
+    vib.connect(vibG);
+    vibG.connect(osc.frequency);
+    vibG.connect(sine.frequency);
+
+    // Vowel glide formant filters: "ee" (380/2300Hz) -> "aa/ow" (760/1220Hz) -> "oo" (420/860Hz)!
+    var f1 = ctx.createBiquadFilter();
+    f1.type = 'bandpass'; f1.Q.value = 4.0;
+    f1.frequency.setValueAtTime(380, now);
+    f1.frequency.exponentialRampToValueAtTime(780, now + d * 0.42);
+    f1.frequency.exponentialRampToValueAtTime(410, now + d);
+
+    var f2 = ctx.createBiquadFilter();
+    f2.type = 'bandpass'; f2.Q.value = 4.6;
+    f2.frequency.setValueAtTime(2250, now);
+    f2.frequency.exponentialRampToValueAtTime(1240, now + d * 0.55);
+    f2.frequency.exponentialRampToValueAtTime(840, now + d);
+
+    var f1G = ctx.createGain(); f1G.gain.value = 1.05;
+    var f2G = ctx.createGain(); f2G.gain.value = 0.78;
+    var sineG = ctx.createGain(); sineG.gain.value = 0.28;
+
+    var env = ctx.createGain();
+    env.gain.setValueAtTime(0.001, now);
+    env.gain.linearRampToValueAtTime(0.42, now + d * 0.18);
+    env.gain.setValueAtTime(0.38, now + d * 0.58);
+    env.gain.exponentialRampToValueAtTime(0.001, now + d + 0.04);
+
+    osc.connect(f1); osc.connect(f2);
+    f1.connect(f1G); f2.connect(f2G);
+    f1G.connect(env); f2G.connect(env);
+    sine.connect(sineG); sineG.connect(env);
+    env.connect(this.sfxGain);
+
+    osc.start(now); sine.start(now); vib.start(now);
+    osc.stop(now + d + 0.05); sine.stop(now + d + 0.05); vib.stop(now + d + 0.05);
+
+    // Soft whispery cat-breath onset
+    this.playHiFiNoise(0.06, 0.06, 'bandpass', 2800, 2.5);
+  };
+
   AudioEngine.prototype.sfxPetVoice = function (voice) {
     if (!voice) return;
+    if (!this.isRetro()) {
+      if (voice.type === 'meow') {
+        this.playFormantMeow(voice.pitch, voice.pitchEnd, voice.dur);
+      } else if (voice.type === 'snort') {
+        this.playFormantBark(voice.pitch, voice.pitchEnd, voice.dur, true);
+      } else if (voice.type === 'yap') {
+        var self = this;
+        this.playFormantBark(voice.pitch, voice.pitchEnd, voice.dur * 0.92, false);
+        window.setTimeout(function () {
+          self.playFormantBark(voice.pitch * 1.08, voice.pitchEnd * 1.05, voice.dur * 0.85, false);
+        }, 105);
+      } else {
+        this.playFormantBark(voice.pitch, voice.pitchEnd, voice.dur, false);
+      }
+      return;
+    }
+
+    // Classic Retro Chiptune Pet Voices
     if (voice.type === 'meow') {
       if (!this.ctx || this.muted) return;
       var now = this.ctx.currentTime;

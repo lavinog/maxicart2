@@ -1612,6 +1612,92 @@
       px(ctx, 10, 36, 26, 4, '#ff4d00');
       px(ctx, 16, 37, 14, 2, '#ffd54f');
       px(ctx, 20, 44, 12, 3, '#ff5400');
+    } else if (type === 'ice_hazard') {
+      // Freezing Frost Crystal Hazard on Husky Snow Peaks!
+      // Icy base snow mound
+      boxOut(ctx, 6, 42, 36, 14, '#bae6fd', '#1e3a5f');
+      px(ctx, 9, 44, 30, 6, '#e0f2fe');
+      // Jagged glowing ice spikes (center tall crystal + twin side shards)
+      boxOut(ctx, 16, 8, 16, 38, '#38bdf8', '#0c4a6e');
+      px(ctx, 19, 10, 6, 34, '#bae6fd');
+      px(ctx, 21, 12, 3, 22, '#ffffff');
+      boxOut(ctx, 8, 22, 10, 24, '#0ea5e9', '#0c4a6e');
+      px(ctx, 10, 24, 4, 18, '#7dd3fc');
+      boxOut(ctx, 30, 20, 10, 26, '#0ea5e9', '#0c4a6e');
+      px(ctx, 32, 22, 4, 20, '#7dd3fc');
+      // Frost sparkle dots
+      dot(ctx, 12, 14, '#ffffff');
+      dot(ctx, 36, 12, '#ffffff');
+      dot(ctx, 24, 4, '#e0f2fe');
+    } else if (type.indexOf('car_') === 0) {
+      // City Traffic Cars (taxi / sedan / van x front / back / side) for Metro Barkway!
+      var parts = type.split('_');
+      var variant = parts[1] || 'taxi';
+      var view = parts[2] || 'front';
+      var bodyCol = variant === 'taxi' ? '#f5b800' : (variant === 'van' ? '#2563eb' : '#dc2626');
+      var shadeCol = variant === 'taxi' ? '#c98a00' : (variant === 'van' ? '#1d4ed8' : '#991b1b');
+      var hiCol = variant === 'taxi' ? '#ffe566' : (variant === 'van' ? '#60a5fa' : '#f87171');
+
+      if (view === 'side') {
+        // Side profile city vehicle crossing the intersection!
+        var topY = variant === 'van' ? 14 : 18;
+        boxOut(ctx, 3, 30, 42, 18, bodyCol, '#12151f');
+        px(ctx, 5, 32, 38, 5, hiCol);
+        px(ctx, 5, 42, 38, 4, shadeCol);
+        // Cabin roof & side windows
+        boxOut(ctx, variant === 'van' ? 8 : 11, topY, variant === 'van' ? 32 : 24, 32 - topY, bodyCol, '#12151f');
+        boxOut(ctx, variant === 'van' ? 11 : 14, topY + 3, variant === 'van' ? 26 : 18, 10, '#7dd3fc', '#1e293b');
+        px(ctx, 22, topY + 3, 3, 10, bodyCol); // door pillar
+        if (variant === 'taxi') {
+          boxOut(ctx, 20, topY - 4, 8, 5, '#fff5a8', '#261a00');
+          for (var ch = 6; ch < 40; ch += 4) px(ctx, ch, 38, 2, 2, ((ch / 4) & 1) ? '#111' : '#fff');
+        }
+        // Headlight & taillight + wheels
+        px(ctx, 41, 34, 3, 4, '#fff5a8');
+        px(ctx, 4, 34, 3, 4, '#ff2e2e');
+        pixelCircle(ctx, 13, 48, 6, '#1c1f28', '#090a0e');
+        pixelCircle(ctx, 13, 48, 3, '#cbd5e1', '#1c1f28');
+        pixelCircle(ctx, 35, 48, 6, '#1c1f28', '#090a0e');
+        pixelCircle(ctx, 35, 48, 3, '#cbd5e1', '#1c1f28');
+      } else {
+        // Front (oncoming headlights!) or Back (red taillights!)
+        var roofY = variant === 'van' ? 12 : 17;
+        // Wheels
+        boxOut(ctx, 6, 44, 8, 11, '#1c1f28', '#090a0e');
+        boxOut(ctx, 34, 44, 8, 11, '#1c1f28', '#090a0e');
+        // Lower chassis
+        boxOut(ctx, 5, 29, 38, 19, bodyCol, '#12151f');
+        px(ctx, 7, 31, 34, 5, hiCol);
+        px(ctx, 7, 42, 34, 4, shadeCol);
+        // Roof & windshield
+        boxOut(ctx, 9, roofY, 30, 31 - roofY, bodyCol, '#12151f');
+        boxOut(ctx, 12, roofY + 3, 24, 10, view === 'front' ? '#93c5fd' : '#334155', '#0f172a');
+        px(ctx, 14, roofY + 4, 8, 3, '#e0f2fe');
+        if (variant === 'taxi') {
+          boxOut(ctx, 18, roofY - 5, 12, 6, '#fff5a8', '#261a00');
+          px(ctx, 20, roofY - 3, 8, 2, '#111116');
+          for (var tc = 8; tc < 40; tc += 4) px(ctx, tc, 37, 2, 2, ((tc / 4) & 1) ? '#111' : '#fff');
+        }
+        // Bumper
+        boxOut(ctx, 6, 43, 36, 5, '#475569', '#0f172a');
+        if (view === 'front') {
+          // Bright oncoming headlights + grille!
+          boxOut(ctx, 8, 33, 8, 6, '#fff9c4', '#332b00');
+          px(ctx, 10, 34, 4, 4, '#ffffff');
+          boxOut(ctx, 32, 33, 8, 6, '#fff9c4', '#332b00');
+          px(ctx, 34, 34, 4, 4, '#ffffff');
+          boxOut(ctx, 18, 34, 12, 6, '#1e293b', '#090a0f');
+          px(ctx, 20, 36, 8, 2, '#94a3b8');
+        } else {
+          // Glowing red taillights + license plate!
+          boxOut(ctx, 8, 33, 8, 6, '#ff2e2e', '#4d0808');
+          px(ctx, 10, 34, 4, 3, '#ff9494');
+          boxOut(ctx, 32, 33, 8, 6, '#ff2e2e', '#4d0808');
+          px(ctx, 34, 34, 4, 3, '#ff9494');
+          boxOut(ctx, 19, 36, 10, 5, '#f8fafc', '#1e293b');
+          px(ctx, 21, 38, 6, 1, '#2563eb');
+        }
+      }
     }
 
     return g.canvas;
@@ -1652,7 +1738,11 @@
       'tree_redwood', 'moss_rock', 'trail_sign', 'fern_cluster',
       'cactus', 'windmill', 'wagon_wheel', 'tumbleweed',
       'traffic_light', 'city_hydrant', 'street_tree', 'city_kiosk',
-      'obsidian_spire', 'lava_torch', 'magma_rock'
+      'obsidian_spire', 'lava_torch', 'magma_rock',
+      'ice_hazard',
+      'car_taxi_front', 'car_taxi_back', 'car_taxi_side',
+      'car_sedan_front', 'car_sedan_back', 'car_sedan_side',
+      'car_van_front', 'car_van_back', 'car_van_side'
     ].forEach(function (id) {
       bank.props[id] = drawPropSprite(id);
     });

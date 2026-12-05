@@ -4,7 +4,7 @@
 
   var TOTAL_LAPS = 3;
   var GP_POINTS = [15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1, 0];
-  var RANK_SCORE_RATE = [0, 50, 40, 32, 26, 22, 18, 15, 12, 10, 8, 6, 4]; // pts/sec in 1st..12th
+  var RANK_SCORE_RATE = [0, 50, 40, 32, 26, 22, 18, 15, 12, 10, 8, 6, 0]; // pts/sec in 1st..12th (last place = 0)
   var FINISH_SCORE_BONUS = [1000, 750, 550, 420, 320, 240, 180, 140, 100, 70, 50, 30];
   var KART_WALL_RADIUS = 12; // Full kart-width barrier collision radius!
   // Weighted rank-bracket item pools (Turkey & Squirrel have reduced rarity weights!)
@@ -72,7 +72,7 @@
 
   // --- INPUT MANAGER (Keyboard + Phone Multi-Touch + Native Chrome Gamepad API) ---
   var keys = {};
-  window.MaxiCart.TouchState = { left: false, right: false, gas: false, brake: false, drift: false, item: false, horn: false, rear: false };
+  window.MaxiCart.TouchState = { left: false, right: false, steer: 0, gas: false, brake: false, drift: false, item: false, horn: false, rear: false };
   window.addEventListener('keydown', function (e) {
     keys[e.code] = true;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(e.code) !== -1) {
@@ -83,13 +83,20 @@
   window.addEventListener('blur', function () { keys = {}; });
 
   function readInput(playerIndex, is2P) {
-    var inp = { gas: false, brake: false, left: false, right: false, drift: false, item: false, horn: false, rear: false, throwBack: false };
+    var inp = { gas: false, brake: false, left: false, right: false, steer: 0, drift: false, item: false, horn: false, rear: false, throwBack: false };
+    var analogSteer = 0;
     if (!is2P) {
       var ts = window.MaxiCart.TouchState;
       inp.gas = !!(keys.ArrowUp || keys.KeyW || ts.gas);
       inp.brake = !!(keys.ArrowDown || keys.KeyS || ts.brake);
-      inp.left = !!(keys.ArrowLeft || keys.KeyA || ts.left);
-      inp.right = !!(keys.ArrowRight || keys.KeyD || ts.right);
+      inp.left = !!(keys.ArrowLeft || keys.KeyA);
+      inp.right = !!(keys.ArrowRight || keys.KeyD);
+      if (typeof ts.steer === 'number' && ts.steer !== 0) {
+        analogSteer = Math.max(-1, Math.min(1, ts.steer));
+      } else {
+        if (ts.left) inp.left = true;
+        if (ts.right) inp.right = true;
+      }
       inp.drift = !!(keys.Space || keys.ShiftLeft || keys.ShiftRight || ts.drift);
       inp.item = !!(keys.KeyX || keys.KeyE || keys.Enter || keys.KeyZ || ts.item);
       inp.horn = !!(keys.KeyH || keys.KeyC || keys.KeyQ || ts.horn);
@@ -131,6 +138,11 @@
       }
     } catch (e) {}
 
+    var digitalSteer = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+    inp.steer = digitalSteer !== 0 ? digitalSteer : analogSteer;
+    if (inp.steer < -0.01) inp.left = true;
+    else if (inp.steer > 0.01) inp.right = true;
+
     return inp;
   }
 
@@ -152,6 +164,8 @@
     var reqRacers = parseInt(opts.racerCount || saved.racerCount || maxChars, 10) || maxChars;
     this.racerCount = this.mode === 'tt' ? 1 : Math.max(2, Math.min(maxChars, reqRacers));
     this.dropItemOnHit = (opts.dropItemOnHit !== undefined) ? !!opts.dropItemOnHit : (saved.dropItemOnHit !== false);
+    var rawLimit = (opts.finishTimeLimit !== undefined) ? opts.finishTimeLimit : saved.finishTimeLimit;
+    this.finishTimeLimit = (rawLimit === undefined || rawLimit === null) ? 30 : Math.max(0, parseInt(rawLimit, 10) || 0);
     var disabled = Array.isArray(opts.disabledItems) ? opts.disabledItems : (Array.isArray(saved.disabledItems) ? saved.disabledItems : []);
     this.allowedItems = ALL_ITEMS.filter(function (id) { return disabled.indexOf(id) === -1; });
 
@@ -162,6 +176,9 @@
     this.paused = false;
     this.finishedAllHumans = false;
     this.finishDelayTimer = 0;
+    this.cutoffActive = false;
+    this.cutoffTimer = 0;
+    this.cutoffLastBeep = 6;
     this.elapsedMs = 0;
     this.timeSec = 0;
     this.countdownTimer = 3.2;
@@ -175,8 +192,22 @@
     this.coins = this.track.coins.map(function (c) { return { x: c.x, y: c.y, cooldown: 0 }; });
     this.hazards = [];
     this.particles = [];
+    this.lavaSteamAccum = 0;
     this.movers = this.track.moversDef.map(function (m) {
-      return { type: m.type, s: m.s, amp: m.amp, speed: m.speed, phase: m.phase, x: 0, y: 0 };
+      return {
+        type: m.type,
+        variant: m.variant || 'taxi',
+        s: m.s,
+        s0: m.s,
+        lane: m.lane || 0,
+        dir: m.dir || 1,
+        amp: m.amp || 0,
+        speed: m.speed || 1,
+        phase: m.phase || 0,
+        angle: 0,
+        x: 0,
+        y: 0
+      };
     });
     this.updateMovers(0);
 
@@ -271,6 +302,13 @@
         starTimer: 0,
         giantTimer: 0,
         flattenTimer: 0,
+        mudTimer: 0,
+        freezeTimer: 0,
+        lavaHopCooldown: 0,
+        lavaSpinTimer: 0,
+        waterSplashCooldown: 0,
+        surfaceEmitAccum: 0,
+        offBranchTimer: 0,
         sauceTimer: 0,
         sauceMax: 8.5,
         sauceSeed: 1,
@@ -279,6 +317,10 @@
         fallTimer: 0,
         hornTimer: 0,
         celebrateTimer: 0,
+        lexiGlitchTimer: 0,
+        lexiGlitchDur: 0.95,
+        lexiGlitchSeed: 1,
+        lexiGlitchCooldown: 0,
         bannerTimer: 0,
         bannerText: '',
         bannerColor: '#ffd54f',
@@ -308,6 +350,7 @@
         progress: -0.05 - idx * 0.004,
         rank: idx + 1,
         finished: false,
+        dnf: false,
         finishTimeMs: 0,
         lapStartMs: 0,
         bestLapMs: Infinity,
@@ -328,10 +371,20 @@
     var rw = this.track.def.roadWidth;
     for (var i = 0; i < this.movers.length; i++) {
       var m = this.movers[i];
-      var wp = this.track.sampleAtS(m.s);
-      var off = Math.sin(t * m.speed + m.phase) * Math.min(m.amp, rw * 0.36);
-      m.x = wp.x + wp.nx * off;
-      m.y = wp.y + wp.ny * off;
+      if (m.type === 'car') {
+        var curS = ((m.s0 + m.dir * m.speed * t) % 1 + 1) % 1;
+        m.s = curS;
+        var cwp = this.track.sampleAtS(curS);
+        m.x = cwp.x + cwp.nx * (rw * m.lane);
+        m.y = cwp.y + cwp.ny * (rw * m.lane);
+        m.angle = m.dir > 0 ? cwp.angle : normAngle(cwp.angle + Math.PI);
+      } else {
+        var wp = this.track.sampleAtS(m.s);
+        var off = Math.sin(t * m.speed + m.phase) * Math.min(m.amp, rw * 0.36);
+        m.x = wp.x + wp.nx * off;
+        m.y = wp.y + wp.ny * off;
+        m.angle = wp.angle;
+      }
     }
   };
 
@@ -375,6 +428,28 @@
     this.updateMovers(this.timeSec);
     this.updateParticles(dt);
 
+    // Ambient Lava Steam & Glowing Ember Plumes on Lava Paws Caldera!
+    if (this.track.id === 'lava_caldera' && this.humanKarts.length > 0) {
+      this.lavaSteamAccum += dt;
+      if (this.lavaSteamAccum >= 0.14) {
+        this.lavaSteamAccum = 0;
+        var hkRef = this.humanKarts[0];
+        var rwLava = this.track.def.roadWidth;
+        var aheadWp = this.track.sampleAtS(((this.track.waypoints[hkRef.wpIdx].s + 0.02 + Math.random() * 0.09) % 1));
+        var sideSign = (Math.random() < 0.5 ? -1 : 1);
+        var sx = aheadWp.x + aheadWp.nx * sideSign * (rwLava * 0.62 + Math.random() * 58);
+        var sy = aheadWp.y + aheadWp.ny * sideSign * (rwLava * 0.62 + Math.random() * 58);
+        var isEmber = Math.random() < 0.28;
+        this.spawnParticle(
+          sx, sy, 2,
+          (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, isEmber ? (28 + Math.random() * 20) : (16 + Math.random() * 14),
+          isEmber ? 3.5 : (5.5 + Math.random() * 3.5),
+          isEmber ? (Math.random() < 0.5 ? '#ff9e00' : '#ffe84d') : (Math.random() < 0.5 ? '#e2e8f0' : '#cbd5e1'),
+          isEmber ? 0.65 : 1.05
+        );
+      }
+    }
+
     var audio = window.MaxiCart.Audio;
 
     // 1. Countdown Phase (Classic Timed Rocket Start Window!)
@@ -386,9 +461,9 @@
         audio.sfxCountdown(false);
       }
 
-      // Track each human player's pre-launch gas rev during 3-2-1!
-      var p1RevFrac = 0;
-      var p1Hot = false;
+      // Track each human player's pre-launch gas rev during 3-2-1 (both P1 & P2 in split-screen!)
+      var revVoices = [];
+      var is2PRev = this.humanKarts.length > 1;
       for (var rh = 0; rh < this.humanKarts.length; rh++) {
         var rhk = this.humanKarts[rh];
         var rhinp = readInput(rhk.playerIdx, this.mode === '2p');
@@ -405,9 +480,18 @@
             var by = rhk.y - Math.sin(rhk.angle) * 9;
             this.spawnParticle(bx, by, 2.5, (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20, 16, overHot ? 5.5 : 4.2, rCol, 0.34);
           }
-          if (rh === 0) {
-            p1RevFrac = Math.min(1, rhk.startRevTime / 2.2);
-            p1Hot = rhk.startRevTime > 2.05;
+          var revFrac = Math.min(1, rhk.startRevTime / 2.2);
+          if (revFrac > 0.02) {
+            revVoices.push({
+              active: true,
+              speedFrac: revFrac,
+              boosting: rhk.startRevTime > 2.05,
+              drifting: false,
+              driftCharge: 0,
+              charDef: rhk.charDef,
+              gainScale: is2PRev ? 0.72 : 1.0,
+              pan: is2PRev ? (rh === 0 ? -0.25 : 0.25) : 0
+            });
           }
         } else {
           rhk.startRevTime = Math.max(0, (rhk.startRevTime || 0) - dt * 1.4);
@@ -438,7 +522,7 @@
             // Perfect Rocket Start (held Gas from ~2 through GO!)
             hk.boostTimer = 1.05;
             hk.speed = hk.baseMaxSpeed * 0.88;
-            this.addScore(hk, 100, 'ROCKET START!');
+            this.addScore(hk, 100, 'ROCKET START!', true);
             audio.sfxBoost();
             hk.bannerText = 'ROCKET START!';
             hk.bannerColor = '#4ade80';
@@ -447,7 +531,7 @@
             // Good Start (held Gas from ~1 through GO!)
             hk.boostTimer = 0.55;
             hk.speed = hk.baseMaxSpeed * 0.68;
-            this.addScore(hk, 50, 'GOOD START!');
+            this.addScore(hk, 50, 'GOOD START!', true);
             audio.sfxBoost();
             hk.bannerText = 'GOOD START!';
             hk.bannerColor = '#ffd54f';
@@ -457,7 +541,7 @@
         }
         audio.setEngine(false, 0, false, false, 0);
       } else {
-        audio.setEngine(p1RevFrac > 0.02, p1RevFrac, p1Hot, false, 0);
+        audio.setEngineVoices(revVoices);
       }
       return;
     }
@@ -507,18 +591,114 @@
       }
     }
 
-    // Engine & Drift Screech Audio
-    var leadHuman = this.humanKarts[0];
-    if (leadHuman && !leadHuman.finished) {
-      audio.setEngine(
-        true,
-        Math.min(1, Math.abs(leadHuman.speed) / leadHuman.baseMaxSpeed),
-        leadHuman.boostTimer > 0,
-        leadHuman.driftDir !== 0 && leadHuman.z <= 1,
-        leadHuman.driftCharge
-      );
-    } else {
-      audio.setEngine(false, 0, false, false, 0);
+    // Spatial Multi-Kart Engine & Drift Audio (Both P1 & P2 in split-screen + distance-attenuated nearby rivals!)
+    var voices = [];
+    var activeHumans = [];
+    for (var ah = 0; ah < this.humanKarts.length; ah++) {
+      if (!this.humanKarts[ah].finished) activeHumans.push(this.humanKarts[ah]);
+    }
+    var isSplitAudio = activeHumans.length > 1;
+    for (var vh = 0; vh < activeHumans.length; vh++) {
+      var hkAud = activeHumans[vh];
+      voices.push({
+        active: true,
+        speedFrac: Math.min(1, Math.abs(hkAud.speed) / hkAud.baseMaxSpeed),
+        boosting: hkAud.boostTimer > 0,
+        drifting: hkAud.driftDir !== 0 && hkAud.z <= 1,
+        driftCharge: hkAud.driftCharge,
+        charDef: hkAud.charDef,
+        gainScale: isSplitAudio ? 0.72 : 1.0,
+        pan: isSplitAudio ? (hkAud.playerIdx === 0 ? -0.25 : 0.25) : 0
+      });
+    }
+
+    // Distance-attenuated rival kart motors (closest 2 audible rivals within 290px!)
+    var listeners = activeHumans.length > 0 ? activeHumans : this.humanKarts;
+    if (listeners.length > 0 && !this.finishedAllHumans) {
+      var nearbyRivals = [];
+      var AUDIBLE_RANGE = 290;
+      for (var rkAudIdx = 0; rkAudIdx < this.karts.length; rkAudIdx++) {
+        var rkAud = this.karts[rkAudIdx];
+        if (rkAud.isHuman || rkAud.finished || rkAud.fallTimer > 0) continue;
+        var bestDist = Infinity;
+        var bestListener = listeners[0];
+        for (var li = 0; li < listeners.length; li++) {
+          var lDist = Math.hypot(rkAud.x - listeners[li].x, rkAud.y - listeners[li].y);
+          if (lDist < bestDist) { bestDist = lDist; bestListener = listeners[li]; }
+        }
+        if (bestDist < AUDIBLE_RANGE) {
+          var rdx = rkAud.x - bestListener.x;
+          var rdy = rkAud.y - bestListener.y;
+          var rightX = -Math.sin(bestListener.camAngle);
+          var rightY = Math.cos(bestListener.camAngle);
+          var lateral = rdx * rightX + rdy * rightY;
+          var atten = Math.pow(Math.max(0, 1 - bestDist / AUDIBLE_RANGE), 1.75) * 0.68;
+          nearbyRivals.push({
+            dist: bestDist,
+            cfg: {
+              active: true,
+              speedFrac: Math.min(1, Math.abs(rkAud.speed) / rkAud.baseMaxSpeed),
+              boosting: rkAud.boostTimer > 0,
+              drifting: rkAud.driftDir !== 0 && rkAud.z <= 1,
+              driftCharge: rkAud.driftCharge,
+              charDef: rkAud.charDef,
+              gainScale: atten,
+              pan: Math.max(-0.85, Math.min(0.85, lateral / 115))
+            }
+          });
+        }
+      }
+      nearbyRivals.sort(function (a, b) { return a.dist - b.dist; });
+      for (var nr = 0; nr < nearbyRivals.length && voices.length < 4; nr++) {
+        voices.push(nearbyRivals[nr].cfg);
+      }
+    }
+    audio.setEngineVoices(voices);
+
+    // Majority Finish Time Limit (prevents stuck racers from blocking race completion!)
+    if (this.mode !== 'tt' && this.finishTimeLimit > 0 && this.karts.length > 1 && !this.finishedAllHumans) {
+      var finCount = 0;
+      for (var fi = 0; fi < this.karts.length; fi++) {
+        if (this.karts[fi].finished) finCount++;
+      }
+      var majorityNeeded = this.karts.length <= 2 ? 1 : (Math.floor(this.karts.length / 2) + 1);
+      if (!this.cutoffActive && finCount >= majorityNeeded) {
+        this.cutoffActive = true;
+        this.cutoffTimer = this.finishTimeLimit;
+        this.cutoffLastBeep = 6;
+        for (var ch = 0; ch < this.humanKarts.length; ch++) {
+          var chk = this.humanKarts[ch];
+          if (!chk.finished) {
+            chk.bannerText = 'HURRY! ' + this.finishTimeLimit + 'S LIMIT!';
+            chk.bannerColor = '#ff9e00';
+            chk.bannerTimer = 2.0;
+          }
+        }
+      }
+      if (this.cutoffActive) {
+        this.cutoffTimer = Math.max(0, this.cutoffTimer - dt);
+        var cSec = Math.ceil(this.cutoffTimer);
+        if (cSec <= 5 && cSec >= 1 && cSec < this.cutoffLastBeep) {
+          this.cutoffLastBeep = cSec;
+          audio.sfxCountdown(false);
+        }
+        if (this.cutoffTimer <= 0) {
+          for (var tf = 0; tf < this.karts.length; tf++) {
+            var tk = this.karts[tf];
+            if (!tk.finished) {
+              tk.finished = true;
+              tk.dnf = true;
+              tk.finishTimeMs = this.elapsedMs;
+              if (tk.isHuman) {
+                tk.bannerText = 'TIME UP! DNF';
+                tk.bannerColor = '#ff5e5e';
+                tk.bannerTimer = 2.2;
+              }
+            }
+          }
+          audio.sfxSpinout();
+        }
+      }
     }
 
     // Check Race Completion
@@ -562,10 +742,89 @@
 
     var targetWp = wps[(k.wpIdx + 10) % n];
     var effectiveLane = k.aiLane;
+    var dodgedHazard = false;
     if (k.sauceTimer > 0) {
       // Blind weaving while covered in spaghetti sauce!
       var weaveAmp = this.track.def.isRainbow ? 0.28 : 0.72;
       effectiveLane += Math.sin(this.timeSec * 3.9 + (k.sauceSeed || 0)) * weaveAmp;
+    } else if (this.movers.length > 0) {
+      // Gently dodge oncoming traffic cars & ice hazards directly ahead!
+      for (var am = 0; am < this.movers.length; am++) {
+        var amv = this.movers[am];
+        if (amv.type !== 'car' && amv.type !== 'ice_hazard') continue;
+        var adx = amv.x - k.x;
+        var ady = amv.y - k.y;
+        var adist = Math.hypot(adx, ady);
+        if (adist > 14 && adist < 145) {
+          var fwdDot = (adx * Math.cos(k.angle) + ady * Math.sin(k.angle)) / adist;
+          if (fwdDot > 0.72) {
+            var sideProj = (amv.x - targetWp.x) * targetWp.nx + (amv.y - targetWp.y) * targetWp.ny;
+            effectiveLane = sideProj >= 0 ? -0.34 : 0.34;
+            dodgedHazard = true;
+            break;
+          }
+        }
+      }
+    }
+
+    // Smart CPU Item Box & Off-Center Boost/Jump Pad Targeting!
+    if (k.sauceTimer <= 0 && !dodgedHazard) {
+      var cosK = Math.cos(k.angle);
+      var sinK = Math.sin(k.angle);
+      var myWp = wps[k.wpIdx];
+      var myLat = ((k.x - myWp.x) * myWp.nx + (k.y - myWp.y) * myWp.ny) / rw;
+      var targetedBox = false;
+
+      // 1. If holding no item, steer toward an AVAILABLE (non-cooldown) item box in the approaching row!
+      if (!k.item && k.itemSpinTimer <= 0 && this.itemBoxes.length > 0) {
+        var bestBoxLane = null;
+        var bestBoxScore = Infinity;
+        for (var ib = 0; ib < this.itemBoxes.length; ib++) {
+          var box = this.itemBoxes[ib];
+          if (box.cooldown > 0) continue;
+          var bdx = box.x - k.x;
+          var bdy = box.y - k.y;
+          var bdist = Math.hypot(bdx, bdy);
+          if (bdist < 14 || bdist > 205) continue;
+          var bfwd = (bdx * cosK + bdy * sinK) / bdist;
+          if (bfwd < 0.65) continue;
+          var boxLat = ((box.x - targetWp.x) * targetWp.nx + (box.y - targetWp.y) * targetWp.ny) / rw;
+          var latDiff = Math.abs(boxLat - myLat);
+          var score = bdist * 0.45 + latDiff * 140;
+          if (score < bestBoxScore) {
+            bestBoxScore = score;
+            bestBoxLane = Math.max(-0.38, Math.min(0.38, boxLat));
+          }
+        }
+        if (bestBoxLane !== null) {
+          effectiveLane = bestBoxLane;
+          targetedBox = true;
+        }
+      }
+
+      // 2. Otherwise actively aim for upcoming off-center boost pads & jump pads!
+      if (!targetedBox) {
+        var seekMaxLat = this.aiDifficulty === 'hard' ? 0.56 : (this.aiDifficulty === 'normal' ? 0.44 : 0.30);
+        var pads = (this.track.boostPads || []).concat(this.track.jumpPads || []);
+        var bestPadSide = null;
+        var bestPadDist = 185;
+        for (var pi = 0; pi < pads.length; pi++) {
+          var pad = pads[pi];
+          var pdx = pad.x - k.x;
+          var pdy = pad.y - k.y;
+          var pdist = Math.hypot(pdx, pdy);
+          if (pdist < 16 || pdist > bestPadDist) continue;
+          var pfwd = (pdx * cosK + pdy * sinK) / pdist;
+          if (pfwd < 0.68) continue;
+          if (Math.abs((pad.side || 0) - myLat) <= seekMaxLat) {
+            bestPadDist = pdist;
+            bestPadSide = Math.max(-0.36, Math.min(0.36, pad.side || 0));
+          }
+        }
+        if (bestPadSide !== null) {
+          effectiveLane = bestPadSide;
+        }
+      }
     }
     var tx = targetWp.x + targetWp.nx * (rw * effectiveLane);
     var ty = targetWp.y + targetWp.ny * (rw * effectiveLane);
@@ -602,6 +861,33 @@
     if (k.starTimer > 0) k.starTimer = Math.max(0, k.starTimer - dt);
     if (k.giantTimer > 0) k.giantTimer = Math.max(0, k.giantTimer - dt);
     if (k.flattenTimer > 0) k.flattenTimer = Math.max(0, k.flattenTimer - dt);
+    if (k.lavaHopCooldown > 0) k.lavaHopCooldown = Math.max(0, k.lavaHopCooldown - dt);
+    if (k.lavaSpinTimer > 0) k.lavaSpinTimer = Math.max(0, k.lavaSpinTimer - dt);
+    if (k.waterSplashCooldown > 0) k.waterSplashCooldown = Math.max(0, k.waterSplashCooldown - dt);
+    if (k.mudTimer > 0) {
+      var prevMud = k.mudTimer;
+      var mudRate = (k.boostTimer > 0 || k.starTimer > 0) ? 2.5 : 1.0;
+      k.mudTimer = Math.max(0, k.mudTimer - dt * mudRate);
+      if (prevMud > 0 && k.mudTimer <= 0) {
+        // Final shake-off burst of drying mud clumps!
+        for (var mf = 0; mf < 6; mf++) {
+          var ma = (mf / 6) * Math.PI * 2;
+          this.spawnParticle(k.x, k.y, k.z + 5, Math.cos(ma) * 34, Math.sin(ma) * 34, 42, 4, (mf % 2 === 0) ? '#59371c' : '#784a24', 0.45, null, 180);
+        }
+      }
+    }
+    if (k.freezeTimer > 0) {
+      var prevFrz = k.freezeTimer;
+      var frzRate = (k.boostTimer > 0 || k.starTimer > 0) ? 3.0 : 1.0;
+      k.freezeTimer = Math.max(0, k.freezeTimer - dt * frzRate);
+      if (prevFrz > 0 && k.freezeTimer <= 0) {
+        // Ice block shatters cleanly into glistening cyan shards!
+        for (var is = 0; is < 8; is++) {
+          var ia = (is / 8) * Math.PI * 2;
+          this.spawnParticle(k.x, k.y, k.z + 8, Math.cos(ia) * 44, Math.sin(ia) * 44, 62, 4.5, (is % 2 === 0) ? '#bae6fd' : '#38bdf8', 0.50, null, 200);
+        }
+      }
+    }
     if (k.sauceTimer > 0) {
       // Speed boosts & Catnip Star blow spaghetti splatter off the screen early!
       var sauceClearRate = (k.boostTimer > 0 || k.starTimer > 0) ? 5.2 : 1.0;
@@ -611,20 +897,44 @@
     if (k.squirrelTimer > 0) k.squirrelTimer = Math.max(0, k.squirrelTimer - dt);
     if (k.hornTimer > 0) k.hornTimer = Math.max(0, k.hornTimer - dt);
     if (k.celebrateTimer > 0) k.celebrateTimer = Math.max(0, k.celebrateTimer - dt);
+    if (k.lexiGlitchTimer > 0) k.lexiGlitchTimer = Math.max(0, k.lexiGlitchTimer - dt);
+    if (k.charId === 'lexi' && !k.finished && this.countdownTimer <= 0) {
+      if (k.coins >= 10) {
+        if (k.lexiGlitchTimer <= 0 && k.lexiGlitchCooldown > 0) {
+          k.lexiGlitchCooldown -= dt;
+          if (k.lexiGlitchCooldown <= 0) {
+            // Purely cosmetic occasional momentary JPEG glitch while holding max biscuits!
+            k.lexiGlitchDur = 0.44;
+            k.lexiGlitchTimer = 0.44;
+            k.lexiGlitchSeed = Math.floor(Math.random() * 9999) + 1;
+            k.lexiGlitchCooldown = 5.5 + Math.random() * 3.5;
+          }
+        }
+      } else {
+        k.lexiGlitchCooldown = 0;
+      }
+    }
     if (k.scorePopTimer > 0) k.scorePopTimer = Math.max(0, k.scorePopTimer - dt);
     if (k.bannerTimer > 0) k.bannerTimer = Math.max(0, k.bannerTimer - dt);
     if (k.wallBumpCooldown > 0) k.wallBumpCooldown = Math.max(0, k.wallBumpCooldown - dt);
 
     // Continuous Score Accumulation (increases with rank AND time held in current place!)
+    // Last place (in multi-racer races) and stopped/parked karts NEVER accumulate passive points or streak multipliers!
     if (!k.finished && this.countdownTimer <= 0) {
-      if (k.rank === k.prevRank) {
-        k.placeHoldSec += dt;
-      } else {
-        k.prevRank = k.rank;
+      var isLastPlace = (this.karts.length > 1 && k.rank >= this.karts.length);
+      if (isLastPlace || Math.abs(k.speed) < 15) {
         k.placeHoldSec = 0;
+        k.prevRank = k.rank;
+      } else {
+        if (k.rank === k.prevRank) {
+          k.placeHoldSec += dt;
+        } else {
+          k.prevRank = k.rank;
+          k.placeHoldSec = 0;
+        }
+        var holdMult = 1 + Math.min(1.5, k.placeHoldSec * 0.06);
+        k.score += (RANK_SCORE_RATE[k.rank] || 0) * holdMult * dt;
       }
-      var holdMult = 1 + Math.min(1.5, k.placeHoldSec * 0.06);
-      k.score += (RANK_SCORE_RATE[k.rank] || 4) * holdMult * dt;
     }
 
     if (k.itemSpinTimer > 0) {
@@ -729,6 +1039,62 @@
       if (k.isHuman) audio.sfxHop();
     }
 
+    var patchKind = (terr === TERRAIN.HAZARD_SLOW && this.track.getPatchKind) ? this.track.getPatchKind(k.x, k.y) : null;
+
+    // Track-Specific Ground Hazards: Lava Hop + Spin + -1 Biscuit, Sticky Mud (Mudway, Lone Star, Redwood), Water Splash!
+    if (this.track.id === 'lava_caldera' && k.z <= 1.5 && k.lavaHopCooldown <= 0 && k.starTimer <= 0) {
+      if (terr === TERRAIN.HAZARD_SLOW || terr === TERRAIN.OFFROAD) {
+        k.vz = 118;
+        k.lavaHopCooldown = 0.55;
+        k.lavaSpinTimer = 0.54;
+        k.speed *= 0.82;
+        k.driftDir = 0;
+        k.driftCharge = 0;
+        var lostLava = this.dropBiscuits(k, 1);
+        for (var lp = 0; lp < 7; lp++) {
+          var la = (lp / 7) * Math.PI * 2;
+          var isStm = lp < 4;
+          this.spawnParticle(
+            k.x, k.y, 2,
+            Math.cos(la) * 28, Math.sin(la) * 28, isStm ? 38 : 66,
+            isStm ? 6.0 : 4.2,
+            isStm ? '#e2e8f0' : ((lp % 2 === 0) ? '#ff5400' : '#ffd54f'),
+            isStm ? 0.65 : 0.48,
+            null, isStm ? 0 : 160
+          );
+        }
+        if (k.isHuman) {
+          if (audio.sfxLavaHop) audio.sfxLavaHop();
+          else audio.sfxHop();
+          k.bannerText = lostLava > 0 ? 'HOT LAVA! -1 BISCUIT!' : 'HOT LAVA!';
+          k.bannerColor = '#ff7b00';
+          k.bannerTimer = 1.1;
+        }
+      }
+    } else if (patchKind === 'mud' && k.z <= 1.5 && k.starTimer <= 0) {
+      var wasClean = k.mudTimer <= 0;
+      k.mudTimer = 2.6;
+      if (wasClean) {
+        for (var ms = 0; ms < 6; ms++) {
+          var ma2 = (ms / 6) * Math.PI * 2;
+          this.spawnParticle(k.x, k.y, 3, Math.cos(ma2) * 32, Math.sin(ma2) * 32, 48, 4.5, (ms % 2 === 0) ? '#59371c' : '#784a24', 0.48, null, 190);
+        }
+        if (k.isHuman) {
+          if (audio.sfxMudSplash) audio.sfxMudSplash();
+          k.bannerText = 'MUDDY!';
+          k.bannerColor = '#c48a52';
+          k.bannerTimer = 1.1;
+        }
+      }
+    } else if (patchKind === 'water' && k.z <= 1.5 && k.waterSplashCooldown <= 0 && Math.abs(k.speed) > 25) {
+      k.waterSplashCooldown = 0.55;
+      for (var wpS = 0; wpS < 6; wpS++) {
+        var waS = (wpS / 6) * Math.PI * 2;
+        this.spawnParticle(k.x, k.y, 3.5, Math.cos(waS) * 30, Math.sin(waS) * 30, 74 + Math.random() * 28, 4.8, (wpS % 2 === 0) ? '#ffffff' : '#38bdf8', 0.50, null, 175);
+      }
+      if (k.isHuman && audio.sfxWaterSplash) audio.sfxWaterSplash();
+    }
+
     // Effective Top Speed
     var coinBonus = Math.min(10, k.coins) * 1.5;
     var topSpd = k.baseMaxSpeed + coinBonus;
@@ -743,6 +1109,8 @@
     else if (k.squirrelTimer > 0) topSpd *= 0.72;
     if (k.giantTimer > 0) topSpd *= 1.12;
     if (k.flattenTimer > 0) topSpd *= 0.56;
+    if (k.mudTimer > 0 && k.starTimer <= 0) topSpd *= 0.80; // Sticky mud speed penalty until it falls off!
+    if (k.freezeTimer > 0 && k.starTimer <= 0) topSpd *= 0.52; // Frozen ice-cube temporary speed penalty!
     if (!k.isHuman && k.sauceTimer > 0) topSpd *= 0.88; // AI slows down ~12% while driving blind in spaghetti!
 
     var offroadDrag = false;
@@ -758,17 +1126,24 @@
     k.maxSpeed = topSpd;
 
     // --- OVERHAULED SILKY POWERSLIDE DRIFT PHYSICS ---
-    var steerInput = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
-    if (inp.drift && !k.prevDriftHeld && k.z <= 0.5 && k.spinTimer <= 0) {
+    var steerInput = (typeof inp.steer === 'number')
+      ? Math.max(-1, Math.min(1, inp.steer))
+      : ((inp.right ? 1 : 0) - (inp.left ? 1 : 0));
+    var steerSign = steerInput > 0.06 ? 1 : (steerInput < -0.06 ? -1 : 0);
+    if (k.freezeTimer > 0) {
+      k.driftDir = 0;
+      k.driftCharge = 0;
+    }
+    if (inp.drift && !k.prevDriftHeld && k.z <= 0.5 && k.spinTimer <= 0 && k.freezeTimer <= 0) {
       k.vz = 56; // snappy hop!
       if (k.isHuman) audio.sfxHop();
-      if (steerInput !== 0 && k.speed > k.baseMaxSpeed * 0.40) {
-        k.driftDir = steerInput;
+      if (steerSign !== 0 && k.speed > k.baseMaxSpeed * 0.40) {
+        k.driftDir = steerSign;
         k.driftCharge = 0;
       }
     }
-    if (inp.drift && k.driftDir === 0 && steerInput !== 0 && k.speed > k.baseMaxSpeed * 0.45 && k.spinTimer <= 0) {
-      k.driftDir = steerInput;
+    if (inp.drift && k.driftDir === 0 && steerSign !== 0 && k.speed > k.baseMaxSpeed * 0.45 && k.spinTimer <= 0 && k.freezeTimer <= 0) {
+      k.driftDir = steerSign;
       k.driftCharge = 0;
     }
     if (!inp.drift && k.driftDir !== 0) {
@@ -791,19 +1166,46 @@
     }
     k.prevDriftHeld = inp.drift;
 
+    var inAir = (k.z > 1.5);
+    var isFrozen = (k.freezeTimer > 0 && k.starTimer <= 0);
+
     if (k.spinTimer > 0) {
-      k.speed *= Math.pow(0.28, dt);
+      if (!inAir) k.speed *= Math.pow(0.28, dt);
       k.driftDir = 0;
       k.driftCharge = 0;
+    } else if (isFrozen) {
+      // Frozen solid in an ice block: cannot accelerate, brake, or steer (glides straight & bounces off walls!)
+      k.driftDir = 0;
+      k.driftCharge = 0;
+      if (!inAir) k.speed = Math.min(k.speed, topSpd);
+    } else if (inAir) {
+      // Mid-air ballistic flight: horizontal velocity (speed & travel heading velAngle) stays locked,
+      // while the kart's nose/facing angle (k.angle) and drift yaw can still turn into a drift hop or aim a landing!
+      var airSpeedFactor = Math.min(1, Math.abs(k.speed) / 48);
+      var maxAirYaw = k.driftDir !== 0 ? 0.90 : 0.65;
+      var newAngle = k.angle;
+      if (k.driftDir !== 0) {
+        var airAlign = steerInput * k.driftDir;
+        var airTurnMult = 0.50 + airAlign * 0.38;
+        newAngle += k.driftDir * k.turnRate * airTurnMult * dt;
+      } else if (steerInput !== 0) {
+        var airRevSign = k.speed >= 0 ? 1 : -1;
+        newAngle += steerInput * k.turnRate * 0.92 * airSpeedFactor * airRevSign * dt;
+      }
+      var yawOff = normAngle(newAngle - k.velAngle);
+      if (yawOff > maxAirYaw) newAngle = normAngle(k.velAngle + maxAirYaw);
+      else if (yawOff < -maxAirYaw) newAngle = normAngle(k.velAngle - maxAirYaw);
+      k.angle = newAngle;
     } else {
+      var onIce = (terr === TERRAIN.ICE && k.z <= 1.5);
       if (inp.gas) {
-        var acc = k.accel * (k.boostTimer > 0 ? 1.8 : 1.0) * (k.giantTimer > 0 ? 1.22 : 1.0);
+        var acc = k.accel * (k.boostTimer > 0 ? 1.8 : 1.0) * (k.giantTimer > 0 ? 1.22 : 1.0) * (onIce ? 0.58 : 1.0);
         if (k.speed < topSpd) k.speed = Math.min(topSpd, k.speed + acc * dt);
-        else k.speed = Math.max(topSpd, k.speed - 140 * dt);
+        else k.speed = Math.max(topSpd, k.speed - (onIce ? 75 : 140) * dt);
       } else if (inp.brake) {
-        k.speed = Math.max(-46, k.speed - 190 * dt);
+        k.speed = Math.max(-46, k.speed - (onIce ? 95 : 190) * dt);
       } else {
-        k.speed *= Math.pow(0.35, dt);
+        k.speed *= Math.pow(onIce ? 0.62 : 0.35, dt);
         if (Math.abs(k.speed) < 2) k.speed = 0;
       }
 
@@ -812,24 +1214,24 @@
       }
 
       var speedFactor = Math.min(1, Math.abs(k.speed) / 48);
-      var iceFactor = (terr === TERRAIN.ICE) ? 1.12 : 1.0;
+      var iceFactor = onIce ? 1.18 : 1.0;
 
       if (k.driftDir !== 0) {
         if (k.speed < 48) {
           k.driftDir = 0;
           k.driftCharge = 0;
         } else {
-          // SMOOTH, EXTRA-SLIDEY POWERSLIDE CURVE CONTROL!
+          // SMOOTH, EXTRA-SLIDEY POWERSLIDE CURVE CONTROL (Continuous Analog + Digital!)
           // Steer IN (+1) = sweeps tightly (0.88x)
           // Neutral  (0)  = wide sliding drift (0.50x)
           // Counter (-1)  = wide outward powerslide (0.12x)
-          var align = steerInput * k.driftDir; // -1, 0, or +1
-          var turnMult = align > 0 ? 0.88 : (align < 0 ? 0.12 : 0.50);
+          var align = steerInput * k.driftDir; // continuous [-1, +1]
+          var turnMult = 0.50 + align * 0.38;
           k.angle += k.driftDir * k.turnRate * turnMult * dt * iceFactor;
 
           // Build mini-turbo faster when leaning into the turn (only while tires are on the ground!)
           if (k.z <= 1) {
-            var chargeRate = align > 0 ? 1.30 : (align < 0 ? 0.55 : 0.85);
+            var chargeRate = align >= 0 ? (0.85 + align * 0.45) : (0.85 + align * 0.30);
             k.driftCharge += dt * chargeRate;
           }
         }
@@ -839,14 +1241,19 @@
       }
     }
 
-    // Extra-Slidey Drift Slip Angle + Velocity Inertia (wider rear-end lateral slide!)
-    var targetSlip = k.driftDir !== 0 ? (k.driftDir * 0.48) : 0;
-    k.driftSlip += (targetSlip - k.driftSlip) * Math.min(1, dt * (k.driftDir !== 0 ? 5.6 : 7.8));
+    // Extra-Slidey Drift Slip Angle + Velocity Inertia
+    // Drift body yaw animates smoothly even during a drift hop, while travel heading (velAngle) stays locked in mid-air & when frozen!
+    if (!isFrozen) {
+      var targetSlip = k.driftDir !== 0 ? (k.driftDir * 0.48) : 0;
+      k.driftSlip += (targetSlip - k.driftSlip) * Math.min(1, dt * (k.driftDir !== 0 ? 5.6 : 7.8));
 
-    // Actual travel heading lags further behind nose angle when drifting or on ice!
-    var targetMoveAngle = k.angle - k.driftSlip * 0.94;
-    var gripRate = (terr === TERRAIN.ICE) ? 2.6 : (k.driftDir !== 0 ? 3.5 : 13.0);
-    k.velAngle = normAngle(k.velAngle + normAngle(targetMoveAngle - k.velAngle) * Math.min(1, dt * gripRate));
+      if (!inAir) {
+        // Actual travel heading lags further behind nose angle when drifting or sliding on low-traction ice!
+        var targetMoveAngle = k.angle - k.driftSlip * 0.94;
+        var gripRate = (terr === TERRAIN.ICE && k.z <= 1.5) ? 1.15 : (k.driftDir !== 0 ? 3.5 : 13.0);
+        k.velAngle = normAngle(k.velAngle + normAngle(targetMoveAngle - k.velAngle) * Math.min(1, dt * gripRate));
+      }
+    }
 
     // Vertical Hop/Jump Physics
     if (k.z > 0 || k.vz !== 0) {
@@ -877,41 +1284,70 @@
 
     if (wallHits > 0) {
       var wpHome = this.track.waypoints[k.wpIdx];
-      var dotT = Math.cos(k.velAngle) * wpHome.tx + Math.sin(k.velAngle) * wpHome.ty;
-      var slideSpd = k.speed * Math.max(0.45, Math.abs(dotT));
-      var slideSign = dotT >= 0 ? 1 : -1;
-      var sx = k.x + wpHome.tx * slideSign * slideSpd * dt * 0.85;
-      var sy = k.y + wpHome.ty * slideSign * slideSpd * dt * 0.85;
-
       // Push kart cleanly inward away from colliding barrier perimeter so full kart width stays clear!
       var pLen = Math.hypot(pushX, pushY);
       if (pLen > 0.1) {
         pushX /= pLen;
         pushY /= pLen;
       } else {
-        var toCX = wpHome.x - sx;
-        var toCY = wpHome.y - sy;
+        var toCX = wpHome.x - k.x;
+        var toCY = wpHome.y - k.y;
         var toCL = Math.hypot(toCX, toCY) || 1;
         pushX = toCX / toCL;
         pushY = toCY / toCL;
       }
-      var pushAmt = Math.min(7.5, 2.8 + wallHits * 0.9);
-      k.x = sx + pushX * pushAmt;
-      k.y = sy + pushY * pushAmt;
-      k.speed = Math.max(35, k.speed * 0.85);
-      k.velAngle = normAngle(k.velAngle + normAngle(wpHome.angle - k.velAngle) * 0.28);
 
-      if (k.isHuman && k.wallBumpCooldown <= 0) {
-        audio.sfxBump();
-        k.wallBumpCooldown = 0.28;
+      if (isFrozen) {
+        // Frozen ice block ricochets cleanly off walls!
+        var fvx = Math.cos(k.velAngle) * k.speed;
+        var fvy = Math.sin(k.velAngle) * k.speed;
+        var fDot = fvx * pushX + fvy * pushY;
+        if (fDot < 0) {
+          fvx -= 2 * fDot * pushX;
+          fvy -= 2 * fDot * pushY;
+        } else {
+          fvx = pushX * Math.max(52, Math.abs(k.speed));
+          fvy = pushY * Math.max(52, Math.abs(k.speed));
+        }
+        k.velAngle = Math.atan2(fvy, fvx);
+        k.angle = k.velAngle;
+        k.speed = Math.max(50, Math.hypot(fvx, fvy) * 0.88);
+        var fPush = Math.min(9.5, 4.5 + wallHits * 1.1);
+        k.x += pushX * fPush;
+        k.y += pushY * fPush;
+        for (var ic = 0; ic < 5; ic++) {
+          var ica = (ic / 5) * Math.PI * 2;
+          this.spawnParticle(k.x, k.y, 4, Math.cos(ica) * 38, Math.sin(ica) * 38, 44, 4, '#bae6fd', 0.38, null, 180);
+        }
+        if (k.isHuman && k.wallBumpCooldown <= 0) {
+          audio.sfxBounce();
+          k.wallBumpCooldown = 0.24;
+        }
+      } else {
+        var dotT = Math.cos(k.velAngle) * wpHome.tx + Math.sin(k.velAngle) * wpHome.ty;
+        var slideSpd = k.speed * Math.max(0.45, Math.abs(dotT));
+        var slideSign = dotT >= 0 ? 1 : -1;
+        var sx = k.x + wpHome.tx * slideSign * slideSpd * dt * 0.85;
+        var sy = k.y + wpHome.ty * slideSign * slideSpd * dt * 0.85;
+        var pushAmt = Math.min(7.5, 2.8 + wallHits * 0.9);
+        k.x = sx + pushX * pushAmt;
+        k.y = sy + pushY * pushAmt;
+        k.speed = Math.max(35, k.speed * 0.85);
+        k.velAngle = normAngle(k.velAngle + normAngle(wpHome.angle - k.velAngle) * 0.28);
+
+        if (k.isHuman && k.wallBumpCooldown <= 0) {
+          audio.sfxBump();
+          k.wallBumpCooldown = 0.28;
+        }
       }
     } else {
       k.x = nx;
       k.y = ny;
     }
 
-    // --- STAMP PERSISTENT TWIN REAR-TIRE SKID MARKS ON ROAD + EMIT TIRE SMOKE! ---
+    // --- STAMP PERSISTENT TWIN REAR-TIRE SKID MARKS ON SOLID ROAD (NEVER on water, lava, mud, or ice!) ---
     var isSkidding = (k.driftDir !== 0 && k.z <= 1 && k.speed > 55) || (k.spinTimer > 0 && k.z <= 1 && k.speed > 28);
+    var noSkidSurface = (terr === TERRAIN.ICE || terr === TERRAIN.HAZARD_SLOW || (this.track.id === 'lava_caldera' && terr === TERRAIN.OFFROAD));
     if (isSkidding) {
       var visA = k.angle + k.driftSlip * 0.72;
       var backX = k.x - Math.cos(visA) * 5.5;
@@ -919,9 +1355,11 @@
       var sideX = -Math.sin(visA) * 5.2;
       var sideY = Math.cos(visA) * 5.2;
 
-      var alpha = k.driftCharge >= 1.15 ? 0.48 : 0.34;
-      this.track.stampSkidMark(backX - sideX, backY - sideY, 2, alpha);
-      this.track.stampSkidMark(backX + sideX, backY + sideY, 2, alpha);
+      if (!noSkidSurface) {
+        var alpha = k.driftCharge >= 1.15 ? 0.48 : 0.34;
+        this.track.stampSkidMark(backX - sideX, backY - sideY, 2, alpha);
+        this.track.stampSkidMark(backX + sideX, backY + sideY, 2, alpha);
+      }
 
       // Tire smoke puffs!
       k.smokeAccum += dt;
@@ -933,16 +1371,68 @@
       }
     }
 
+    // Surface Spray & Status Shedding Particles (Water Spray, Sand, Snow, Ice Glint, Shedding Mud!)
+    if (k.z <= 1.5 && Math.abs(k.speed) > 16) {
+      k.surfaceEmitAccum += dt;
+      var emitVisA = k.angle + k.driftSlip * 0.72;
+      var ebX = k.x - Math.cos(emitVisA) * 6.5;
+      var ebY = k.y - Math.sin(emitVisA) * 6.5;
+      var esX = -Math.sin(emitVisA) * 5.4;
+      var esY = Math.cos(emitVisA) * 5.4;
+
+      if (patchKind === 'water' && k.surfaceEmitAccum >= 0.045) {
+        k.surfaceEmitAccum = 0;
+        var wCol1 = (Math.random() < 0.5) ? '#ffffff' : '#7ce8ff';
+        var wCol2 = (Math.random() < 0.5) ? '#38bdf8' : '#e0f7ff';
+        this.spawnParticle(ebX - esX, ebY - esY, 3.5, -Math.cos(emitVisA) * 20 + (Math.random() - 0.5) * 28, -Math.sin(emitVisA) * 20 + (Math.random() - 0.5) * 28, 76 + Math.random() * 38, 5.2, wCol1, 0.52, null, 175);
+        this.spawnParticle(ebX + esX, ebY + esY, 3.5, -Math.cos(emitVisA) * 20 + (Math.random() - 0.5) * 28, -Math.sin(emitVisA) * 20 + (Math.random() - 0.5) * 28, 76 + Math.random() * 38, 5.2, wCol2, 0.52, null, 175);
+      } else if (this.track.id === 'sandy_paws' && (terr === TERRAIN.OFFROAD || terr === TERRAIN.CURB) && k.surfaceEmitAccum >= 0.05) {
+        k.surfaceEmitAccum = 0;
+        var sCol1 = (Math.random() < 0.5) ? '#ffe6a3' : '#c98e38';
+        var sCol2 = (Math.random() < 0.5) ? '#f2cf7e' : '#b57b28';
+        this.spawnParticle(ebX - esX, ebY - esY, 3.5, -Math.cos(emitVisA) * 22 + (Math.random() - 0.5) * 26, -Math.sin(emitVisA) * 22 + (Math.random() - 0.5) * 26, 78 + Math.random() * 36, 5.2, sCol1, 0.56, null, 165);
+        this.spawnParticle(ebX + esX, ebY + esY, 3.5, -Math.cos(emitVisA) * 22 + (Math.random() - 0.5) * 26, -Math.sin(emitVisA) * 22 + (Math.random() - 0.5) * 26, 78 + Math.random() * 36, 5.2, sCol2, 0.56, null, 165);
+      } else if (this.track.id === 'husky_peaks' && (terr === TERRAIN.OFFROAD || terr === TERRAIN.CURB) && k.surfaceEmitAccum >= 0.05) {
+        k.surfaceEmitAccum = 0;
+        var snCol1 = (Math.random() < 0.5) ? '#ffffff' : '#7dd3fc';
+        var snCol2 = (Math.random() < 0.5) ? '#e0f7ff' : '#38bdf8';
+        this.spawnParticle(ebX - esX, ebY - esY, 3.5, -Math.cos(emitVisA) * 20 + (Math.random() - 0.5) * 26, -Math.sin(emitVisA) * 20 + (Math.random() - 0.5) * 26, 82 + Math.random() * 38, 5.4, snCol1, 0.58, null, 160);
+        this.spawnParticle(ebX + esX, ebY + esY, 3.5, -Math.cos(emitVisA) * 20 + (Math.random() - 0.5) * 26, -Math.sin(emitVisA) * 20 + (Math.random() - 0.5) * 26, 82 + Math.random() * 38, 5.4, snCol2, 0.58, null, 160);
+      } else if (terr === TERRAIN.ICE && k.surfaceEmitAccum >= 0.09) {
+        k.surfaceEmitAccum = 0;
+        this.spawnParticle(ebX + (Math.random() - 0.5) * 10, ebY + (Math.random() - 0.5) * 10, 1.5, (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 18, 22, 3.2, '#e0f7ff', 0.30, null, 150);
+      } else if (k.mudTimer > 0 && k.surfaceEmitAccum >= 0.12) {
+        k.surfaceEmitAccum = 0;
+        var mSide = (Math.random() < 0.5 ? -1 : 1);
+        this.spawnParticle(ebX + esX * mSide, ebY + esY * mSide, 2.5, -Math.cos(emitVisA) * 16 + (Math.random() - 0.5) * 16, -Math.sin(emitVisA) * 16 + (Math.random() - 0.5) * 16, 26, 3.8, (Math.random() < 0.5) ? '#59371c' : '#784a24', 0.38, null, 190);
+      }
+    }
+
     // Smooth camera follow yaw & speed-locked 4-frame wheel rotation!
     var camTarget = normAngle(k.angle - k.driftSlip * 0.28);
     k.camAngle = normAngle(k.camAngle + normAngle(camTarget - k.camAngle) * Math.min(1, dt * 7.8));
     k.animPhase += dt * (Math.abs(k.speed) * 0.14);
 
-    // Moving Track Hazards
+    // Moving Track Hazards (Metro Cars flatten, Husky Ice Hazards freeze, others spin out!)
     for (var mi = 0; mi < this.movers.length; mi++) {
       var mv = this.movers[mi];
-      if (Math.hypot(k.x - mv.x, k.y - mv.y) < 13 && k.z < 6 && k.spinTimer <= 0) {
-        if (k.starTimer <= 0) this.triggerSpinout(k);
+      var hitRad = mv.type === 'car' ? 17.5 : (mv.type === 'ice_hazard' ? 15 : 13);
+      var hitZ = mv.type === 'car' ? 12 : (mv.type === 'ice_hazard' ? 10 : 6);
+      if (Math.hypot(k.x - mv.x, k.y - mv.y) < hitRad && k.z < hitZ) {
+        if (k.starTimer <= 0) {
+          if (mv.type === 'car') {
+            if (k.giantTimer <= 0 && k.flattenTimer <= 0) {
+              this.triggerFlatten(k, null);
+              if (k.isHuman) k.bannerText = 'RUN OVER!';
+            }
+          } else if (mv.type === 'ice_hazard') {
+            if (k.giantTimer <= 0 && k.freezeTimer <= 0) {
+              this.triggerFreeze(k);
+            }
+          } else if (k.spinTimer <= 0) {
+            this.triggerSpinout(k);
+          }
+        }
       }
     }
 
@@ -967,6 +1457,12 @@
         var prevCoins = k.coins;
         k.coins = Math.min(10, k.coins + 1);
         this.addScore(k, 50, 'BISCUIT');
+        if (k.charId === 'lexi' && prevCoins < 10 && k.coins === 10) {
+          k.lexiGlitchDur = 0.95;
+          k.lexiGlitchTimer = 0.95;
+          k.lexiGlitchSeed = Math.floor(Math.random() * 9999) + 1;
+          k.lexiGlitchCooldown = 5.5 + Math.random() * 3.5;
+        }
         if (k.isHuman) {
           audio.sfxCoin();
           if (!k.seenBiscuitTip && k.bannerTimer <= 0) {
@@ -1036,6 +1532,12 @@
       // Biscuit Pack! Grants +3 Dog Biscuits (up to 10 cap) & +150 pts!
       var prevC = k.coins;
       k.coins = Math.min(10, k.coins + 3);
+      if (k.charId === 'lexi' && prevC < 10 && k.coins === 10) {
+        k.lexiGlitchDur = 0.95;
+        k.lexiGlitchTimer = 0.95;
+        k.lexiGlitchSeed = Math.floor(Math.random() * 9999) + 1;
+        k.lexiGlitchCooldown = 5.5 + Math.random() * 3.5;
+      }
       this.addScore(k, 150, '3X BISCUITS!');
       for (var bp = 0; bp < 3; bp++) {
         var ba = (bp / 3) * Math.PI * 2 + 0.4;
@@ -1082,7 +1584,10 @@
         vx: Math.cos(fireAng) * tSpd, vy: Math.sin(fireAng) * tSpd,
         z: 3, life: 12.0, bouncesLeft: 5, homing: false, speed: tSpd, wpIdx: k.wpIdx
       });
-      if (k.isHuman) audio.sfxThrow();
+      if (k.isHuman) {
+        if (audio.sfxTennisThrow) audio.sfxTennisThrow();
+        else audio.sfxThrow();
+      }
       k.item = null;
       k.itemCharges = 0;
     } else if (item === 'squeaky') {
@@ -1098,7 +1603,10 @@
         z: 3, life: 8.0, chaseTimer: 5.0, bouncesLeft: 1,
         homing: true, lockedTarget: initTarget, speed: sSpd, wpIdx: k.wpIdx
       });
-      if (k.isHuman) audio.sfxThrow();
+      if (k.isHuman) {
+        if (audio.sfxSqueaky) audio.sfxSqueaky();
+        else audio.sfxThrow();
+      }
       k.item = null;
       k.itemCharges = 0;
     } else if (item === 'squirrel') {
@@ -1200,7 +1708,19 @@
     }
   };
 
-  RaceSession.prototype.addScore = function (k, pts, label) {
+  RaceSession.prototype.hasOtherActiveRacers = function (k) {
+    for (var i = 0; i < this.karts.length; i++) {
+      if (this.karts[i] !== k && !this.karts[i].finished) return true;
+    }
+    return false;
+  };
+
+  RaceSession.prototype.addScore = function (k, pts, label, allowInLast) {
+    // Last place can still earn action bonus scores while other racers are actively racing,
+    // but cannot farm points once every other racer has already finished!
+    if (!allowInLast && this.karts.length > 1 && k.rank >= this.karts.length) {
+      if (!this.hasOtherActiveRacers(k)) return;
+    }
     k.score = (k.score || 0) + pts;
     if (k.isHuman && pts >= 50) {
       k.scorePopText = '+' + pts + (label ? ' ' + label : '');
@@ -1260,6 +1780,25 @@
     k.holdingYarn = false;
     k.itemSpinTimer = 0;
     return true;
+  };
+
+  RaceSession.prototype.triggerFreeze = function (k) {
+    if (k.starTimer > 0 || k.giantTimer > 0 || k.freezeTimer > 0) return;
+    k.freezeTimer = 2.6;
+    k.driftDir = 0;
+    k.driftCharge = 0;
+    k.speed = Math.min(k.speed, k.baseMaxSpeed * 0.42);
+    for (var fp = 0; fp < 8; fp++) {
+      var fa = (fp / 8) * Math.PI * 2;
+      this.spawnParticle(k.x, k.y, k.z + 8, Math.cos(fa) * 42, Math.sin(fa) * 42, 58, 4.5, (fp % 2 === 0) ? '#e0f2fe' : '#38bdf8', 0.55, null, 180);
+    }
+    if (k.isHuman) {
+      if (window.MaxiCart.Audio.sfxFreeze) window.MaxiCart.Audio.sfxFreeze();
+      else window.MaxiCart.Audio.sfxSpinout();
+      k.bannerText = 'FROZEN!';
+      k.bannerColor = '#7dd3fc';
+      k.bannerTimer = 1.5;
+    }
   };
 
   RaceSession.prototype.triggerFlatten = function (k, attacker) {
@@ -1841,7 +2380,10 @@
                 }
                 hz.x += norm.nx * 4.5;
                 hz.y += norm.ny * 4.5;
-                if (hz.owner && hz.owner.isHuman) window.MaxiCart.Audio.sfxBounce();
+                if (hz.owner && hz.owner.isHuman) {
+                  if (window.MaxiCart.Audio.sfxTennisBounce) window.MaxiCart.Audio.sfxTennisBounce();
+                  else window.MaxiCart.Audio.sfxBounce();
+                }
               } else {
                 destroyed = true;
                 break;
@@ -1856,7 +2398,10 @@
                 }
                 hz.x += norm.nx * 4.5;
                 hz.y += norm.ny * 4.5;
-                if (hz.owner && hz.owner.isHuman) window.MaxiCart.Audio.sfxBounce();
+                if (hz.owner && hz.owner.isHuman) {
+                  if (window.MaxiCart.Audio.sfxSqueaky) window.MaxiCart.Audio.sfxSqueaky();
+                  else window.MaxiCart.Audio.sfxBounce();
+                }
                 var rebA = Math.atan2(hz.vy, hz.vx);
                 hz.lockedTarget = this.findTargetInView(hz.owner, hz.x, hz.y, rebA, 620, 1.15);
               } else if (hz.lockedTarget) {
@@ -1974,6 +2519,39 @@
     if (dotFwd < -0.45 && k.speed > 20) k.wrongWayTimer += dt;
     else k.wrongWayTimer = Math.max(0, k.wrongWayTimer - dt * 2);
 
+    // Anti-shortcut guard on self-crossing Figure-8 tracks (e.g. Metro Barkway):
+    // Turning onto the wrong branch at the crossroads cannot skip checkpoints/laps and rescues you back!
+    if (this.track.def.isCrossing) {
+      if (bestD2 > 145 * 145) {
+        k.wrongWayTimer = Math.max(k.wrongWayTimer, 0.85);
+        if (bestD2 > 210 * 210) {
+          k.offBranchTimer = (k.offBranchTimer || 0) + dt;
+          if (k.offBranchTimer > 1.35) {
+            k.offBranchTimer = 0;
+            k.x = wp.x;
+            k.y = wp.y;
+            k.angle = wp.angle;
+            k.velAngle = wp.angle;
+            k.camAngle = wp.angle;
+            k.speed = Math.min(k.speed, 45);
+            k.driftDir = 0;
+            k.driftSlip = 0;
+            k.driftCharge = 0;
+            k.z = 16;
+            k.vz = 0;
+            if (k.isHuman) {
+              window.MaxiCart.Audio.sfxBump();
+              k.bannerText = 'STAY ON COURSE!';
+              k.bannerColor = '#ff5e5e';
+              k.bannerTimer = 1.3;
+            }
+          }
+        }
+      } else {
+        k.offBranchTimer = 0;
+      }
+    }
+
     if (prevS > 0.80 && newS < 0.20 && (k.sectorMask & 7) === 7 && !k.finished) {
       this.completeKartLap(k);
     }
@@ -1984,9 +2562,9 @@
 
   RaceSession.prototype.updateRankings = function () {
     var sorted = this.karts.slice().sort(function (a, b) {
-      if (a.finished && b.finished) return a.finishTimeMs - b.finishTimeMs;
-      if (a.finished) return -1;
-      if (b.finished) return 1;
+      if (a.finished && !a.dnf && b.finished && !b.dnf) return a.finishTimeMs - b.finishTimeMs;
+      if (a.finished && !a.dnf) return -1;
+      if (b.finished && !b.dnf) return 1;
       return b.progress - a.progress;
     });
     for (var i = 0; i < sorted.length; i++) sorted[i].rank = i + 1;
@@ -2001,6 +2579,7 @@
         name: k.charDef.name,
         isHuman: k.isHuman,
         playerIdx: k.playerIdx,
+        dnf: !!k.dnf,
         timeMs: k.finishTimeMs || this.elapsedMs,
         bestLapMs: isFinite(k.bestLapMs) ? k.bestLapMs : (k.finishTimeMs || this.elapsedMs),
         score: Math.round(k.score || 0),

@@ -794,11 +794,13 @@
     var laps = Math.max(1, Math.min(9, parseInt(s.laps, 10) || 3));
     var maxChars = window.MaxiCart.Characters.length;
     var racers = Math.max(2, Math.min(maxChars, parseInt(s.racerCount, 10) || maxChars));
+    var finLimit = (s.finishTimeLimit === undefined || s.finishTimeLimit === null) ? 30 : Math.max(0, parseInt(s.finishTimeLimit, 10) || 0);
+    var limTxt = finLimit > 0 ? (finLimit + 'S LIMIT') : 'NO LIMIT';
     var disabled = Array.isArray(s.disabledItems) ? s.disabledItems : [];
     var meta = window.MaxiCart.ITEM_META || [];
     var enabledCount = meta.filter(function (it) { return disabled.indexOf(it.id) === -1; }).length;
     var itTxt = enabledCount === meta.length ? 'ALL ITEMS' : (enabledCount === 0 ? 'NO ITEMS' : (enabledCount + '/' + meta.length + ' ITEMS'));
-    var summary = laps + (laps === 1 ? ' LAP' : ' LAPS') + ' \u2022 ' + racers + ' RACERS \u2022 ' + itTxt;
+    var summary = laps + (laps === 1 ? ' LAP' : ' LAPS') + ' \u2022 ' + racers + ' RACERS \u2022 ' + limTxt + ' \u2022 ' + itTxt;
 
     this.drawPill(ctx, px + 26, barY + 46, 360, 24, summary, '#1a2548', '#ffd54f', '#4d64a6');
     this.drawButton(ctx, 'cc_rules', px + 398, barY + 46, 144, 24, 'RACE RULES', 'accent', {
@@ -1151,7 +1153,8 @@
 
       var nm = r.name + (r.playerIdx === 0 ? ' (P1)' : (r.playerIdx === 1 ? ' (P2)' : ''));
       txt(ctx, nm, rx + 76, ry + 6, 1, r.isHuman ? '#ffe84d' : '#ffffff', 'left', '#090c18');
-      txt(ctx, window.MaxiCart.formatMs(r.timeMs) + ' \u2022 ' + (r.score || 0) + 'PT', rx + 76, ry + 19, 1, '#9ab2ed', 'left', '#090c18');
+      var timeStr = r.dnf ? 'DNF' : window.MaxiCart.formatMs(r.timeMs);
+      txt(ctx, timeStr + ' \u2022 ' + (r.score || 0) + 'PT', rx + 76, ry + 19, 1, r.dnf ? '#ff7a8a' : '#9ab2ed', 'left', '#090c18');
 
       if (data.mode === 'gp') {
         txt(ctx, (app.gpTotals[r.charId] || 0) + ' PTS', rx + colW - 8, ry + 13, 1, '#8ce99a', 'right', '#090c18');
@@ -1263,18 +1266,19 @@
   // --- SCREEN 8: SETTINGS MODAL ---
   CanvasMenus.prototype.renderSettings = function (ctx, app, actions) {
     this.drawBackdrop(ctx, 0.72);
-    var px = 94, py = 14, pw = 452, ph = 332;
+    var px = 94, py = 8, pw = 452, ph = 344;
     this.drawPanel(ctx, px, py, pw, ph, '#5c78c2');
 
-    this.drawButton(ctx, 'set_done', px + 14, py + 12, 62, 22, 'DONE', 'default', {
+    this.drawButton(ctx, 'set_done', px + 14, py + 10, 62, 22, 'DONE', 'default', {
       onClick: function () { actions.action('close-settings'); }
     });
-    txt(ctx, 'SETTINGS', 320, py + 15, 2, '#ffd54f', 'center', '#090c18');
+    txt(ctx, 'SETTINGS', 320, py + 13, 2, '#ffd54f', 'center', '#090c18');
 
     var s = window.MaxiCart.Storage.getSettings();
     var crtMode = s.crtMode || (s.crt ? 'phosphor' : 'off');
+    var soundMode = s.soundMode === 'retro' ? 'retro' : 'hifi';
     var diff = s.aiDifficulty || 'normal';
-    var rx = px + 14, rw = pw - 28, rh = 30, gap = 5, ry0 = py + 46;
+    var rx = px + 14, rw = pw - 28, rh = 28, gap = 4, ry0 = py + 42;
 
     function rowBg(idx, label) {
       var y = ry0 + idx * (rh + gap);
@@ -1283,31 +1287,42 @@
       ctx.strokeStyle = '#304173';
       ctx.lineWidth = 1;
       ctx.strokeRect(rx + 0.5, y + 0.5, rw - 1, rh - 1);
-      txt(ctx, label, rx + 10, y + 11, 1, '#e8efff', 'left', '#090c18');
+      txt(ctx, label, rx + 10, y + 10, 1, '#e8efff', 'left', '#090c18');
       return y;
     }
 
     // 1. Music Volume Slider
     var y0 = rowBg(0, 'MUSIC VOLUME');
-    this.drawSlider(ctx, 'set_music', rx + rw - 186, y0 + 6, 144, 18, s.musicVol, function (val) {
+    this.drawSlider(ctx, 'set_music', rx + rw - 186, y0 + 5, 144, 18, s.musicVol, function (val) {
       actions.setMusicVol(val);
     });
-    txt(ctx, Math.round(s.musicVol * 100) + '%', rx + rw - 10, y0 + 11, 1, '#ffd54f', 'right', '#090c18');
+    txt(ctx, Math.round(s.musicVol * 100) + '%', rx + rw - 10, y0 + 10, 1, '#ffd54f', 'right', '#090c18');
 
     // 2. SFX Volume Slider
     var y1 = rowBg(1, 'SFX VOLUME');
-    this.drawSlider(ctx, 'set_sfx', rx + rw - 186, y1 + 6, 144, 18, s.sfxVol, function (val) {
+    this.drawSlider(ctx, 'set_sfx', rx + rw - 186, y1 + 5, 144, 18, s.sfxVol, function (val) {
       actions.setSfxVol(val);
     });
-    txt(ctx, Math.round(s.sfxVol * 100) + '%', rx + rw - 10, y1 + 11, 1, '#ffd54f', 'right', '#090c18');
+    txt(ctx, Math.round(s.sfxVol * 100) + '%', rx + rw - 10, y1 + 10, 1, '#ffd54f', 'right', '#090c18');
 
-    // 3. CRT Phosphor Display (OFF / SCAN / PHOSPHOR)
-    var y2 = rowBg(2, 'CRT PHOSPHOR DISPLAY');
+    // 3. Sound Style (HI-FI Synth + EV Growl vs Classic RETRO Chiptune)
+    var y2 = rowBg(2, 'SOUND ENGINE');
+    this.drawButton(ctx, 'set_snd_hifi', rx + rw - 194, y2 + 3, 94, 22, 'HI-FI', 'tab', {
+      active: soundMode === 'hifi',
+      onClick: function () { actions.setSoundMode('hifi'); }
+    });
+    this.drawButton(ctx, 'set_snd_retro', rx + rw - 96, y2 + 3, 88, 22, 'RETRO', 'tab', {
+      active: soundMode === 'retro',
+      onClick: function () { actions.setSoundMode('retro'); }
+    });
+
+    // 4. CRT Phosphor Display (OFF / SCAN / PHOSPHOR)
+    var y3 = rowBg(3, 'CRT PHOSPHOR DISPLAY');
     var crtOpts = [['off', 'OFF', 50], ['scanlines', 'SCAN', 56], ['phosphor', 'PHOSPHOR', 76]];
     var cx = rx + rw - 194;
     for (var ci = 0; ci < crtOpts.length; ci++) {
       (function (self, opt, bx) {
-        self.drawButton(ctx, 'set_crt_' + opt[0], bx, y2 + 4, opt[2], 22, opt[1], 'tab', {
+        self.drawButton(ctx, 'set_crt_' + opt[0], bx, y3 + 3, opt[2], 22, opt[1], 'tab', {
           active: crtMode === opt[0],
           isDefault: opt[0] === crtMode,
           onClick: function () { actions.setCrtMode(opt[0]); }
@@ -1316,42 +1331,42 @@
       cx += crtOpts[ci][2] + 4;
     }
 
-    // 4. Show Minimap Toggle
-    var y3 = rowBg(3, 'SHOW MINIMAP');
+    // 5. Show Minimap Toggle
+    var y4 = rowBg(4, 'SHOW MINIMAP');
     var mmOn = s.minimap !== false;
-    this.drawButton(ctx, 'set_minimap', rx + rw - 88, y3 + 4, 80, 22, mmOn ? 'ON' : 'OFF', mmOn ? 'primary' : 'default', {
+    this.drawButton(ctx, 'set_minimap', rx + rw - 88, y4 + 3, 80, 22, mmOn ? 'ON' : 'OFF', mmOn ? 'primary' : 'default', {
       onClick: function () { actions.setMinimap(!mmOn); }
     });
 
-    // 5. Touch Controls (Phone) Toggle
-    var y4 = rowBg(4, 'TOUCH CONTROLS (PHONE)');
+    // 6. Touch Controls (Phone) Toggle
+    var y5 = rowBg(5, 'TOUCH CONTROLS (PHONE)');
     var tcOn = !!s.touchControls;
-    this.drawButton(ctx, 'set_touch', rx + rw - 88, y4 + 4, 80, 22, tcOn ? 'ON' : 'OFF', tcOn ? 'primary' : 'default', {
+    this.drawButton(ctx, 'set_touch', rx + rw - 88, y5 + 3, 80, 22, tcOn ? 'ON' : 'OFF', tcOn ? 'primary' : 'default', {
       onClick: function () { actions.setTouchControls(!tcOn); }
     });
 
-    // 6. AI Difficulty
-    var y5 = rowBg(5, 'AI DIFFICULTY');
+    // 7. AI Difficulty
+    var y6 = rowBg(6, 'AI DIFFICULTY');
     var diffOpts = ['easy', 'normal', 'hard'];
     for (var di = 0; di < diffOpts.length; di++) {
       (function (self, dv, idx) {
-        self.drawButton(ctx, 'set_diff_' + dv, rx + rw - 194 + idx * 64, y5 + 4, 60, 22, dv.toUpperCase(), 'tab', {
+        self.drawButton(ctx, 'set_diff_' + dv, rx + rw - 194 + idx * 64, y6 + 3, 60, 22, dv.toUpperCase(), 'tab', {
           active: diff === dv,
           onClick: function () { actions.setDifficulty(dv); }
         });
       })(this, diffOpts[di], di);
     }
 
-    // 7. Race Rules
-    var y6 = rowBg(6, 'RACE RULES (LAPS, RACERS, ITEMS)');
-    this.drawButton(ctx, 'set_rules', rx + rw - 110, y6 + 4, 102, 22, 'CUSTOMIZE', 'accent', {
+    // 8. Race Rules
+    var y7 = rowBg(7, 'RACE RULES (LAPS, RACERS, ITEMS)');
+    this.drawButton(ctx, 'set_rules', rx + rw - 110, y7 + 3, 102, 22, 'CUSTOMIZE', 'accent', {
       onClick: function () { actions.action('open-rules'); }
     });
 
-    // 8. Saved Trophies & Times
-    var y7 = rowBg(7, 'SAVED TROPHIES & TIMES');
+    // 9. Saved Trophies & Times
+    var y8 = rowBg(8, 'SAVED TROPHIES & TIMES');
     var rstLabel = this.resetFlashTimer > 0 ? 'CLEARED!' : 'RESET DATA';
-    this.drawButton(ctx, 'set_reset', rx + rw - 110, y7 + 4, 102, 22, rstLabel, 'danger', {
+    this.drawButton(ctx, 'set_reset', rx + rw - 110, y8 + 3, 102, 22, rstLabel, 'danger', {
       onClick: function () { actions.resetSave(); }
     });
   };
@@ -1413,48 +1428,60 @@
     var laps = Math.max(1, Math.min(9, parseInt(s.laps, 10) || 3));
     var racers = Math.max(2, Math.min(maxChars, parseInt(s.racerCount, 10) || maxChars));
     var dropItem = s.dropItemOnHit !== false;
+    var finLimit = (s.finishTimeLimit === undefined || s.finishTimeLimit === null) ? 30 : Math.max(0, parseInt(s.finishTimeLimit, 10) || 0);
     var disabled = Array.isArray(s.disabledItems) ? s.disabledItems : [];
     var meta = window.MaxiCart.ITEM_META || [];
     var enabledCount = meta.filter(function (it) { return disabled.indexOf(it.id) === -1; }).length;
 
-    // Top 3 Rule Controls Row
+    // Top 4 Rule Controls Row (Laps, Racers, Drop Item on Hit, Finish Time Limit)
     var topY = py + 42, boxH = 34;
     // Box 1: Laps
     ctx.fillStyle = '#141c38';
-    ctx.fillRect(px + 12, topY, 178, boxH);
+    ctx.fillRect(px + 12, topY, 126, boxH);
     ctx.strokeStyle = '#304173';
-    ctx.strokeRect(px + 12.5, topY + 0.5, 177, boxH - 1);
-    txt(ctx, 'LAPS:', px + 22, topY + 13, 1, '#e8efff', 'left', '#090c18');
-    this.drawButton(ctx, 'rules_laps_dec', px + 96, topY + 6, 24, 22, '-', 'default', {
+    ctx.strokeRect(px + 12.5, topY + 0.5, 125, boxH - 1);
+    txt(ctx, 'LAPS', px + 19, topY + 13, 1, '#e8efff', 'left', '#090c18');
+    this.drawButton(ctx, 'rules_laps_dec', px + 54, topY + 6, 22, 22, '-', 'default', {
       onClick: function () { actions.setLaps(laps - 1); }
     });
-    txt(ctx, String(laps), px + 138, topY + 10, 2, '#ffd54f', 'center', '#090c18');
-    this.drawButton(ctx, 'rules_laps_inc', px + 156, topY + 6, 24, 22, '+', 'default', {
+    txt(ctx, String(laps), px + 92, topY + 10, 2, '#ffd54f', 'center', '#090c18');
+    this.drawButton(ctx, 'rules_laps_inc', px + 109, topY + 6, 22, 22, '+', 'default', {
       onClick: function () { actions.setLaps(laps + 1); }
     });
 
     // Box 2: Total Racers
     ctx.fillStyle = '#141c38';
-    ctx.fillRect(px + 198, topY, 192, boxH);
+    ctx.fillRect(px + 144, topY, 140, boxH);
     ctx.strokeStyle = '#304173';
-    ctx.strokeRect(px + 198.5, topY + 0.5, 191, boxH - 1);
-    txt(ctx, 'RACERS:', px + 208, topY + 13, 1, '#e8efff', 'left', '#090c18');
-    this.drawButton(ctx, 'rules_rac_dec', px + 286, topY + 6, 24, 22, '-', 'default', {
+    ctx.strokeRect(px + 144.5, topY + 0.5, 139, boxH - 1);
+    txt(ctx, 'RACERS', px + 150, topY + 13, 1, '#e8efff', 'left', '#090c18');
+    this.drawButton(ctx, 'rules_rac_dec', px + 196, topY + 6, 22, 22, '-', 'default', {
       onClick: function () { actions.setRacers(racers - 1); }
     });
-    txt(ctx, String(racers), px + 332, topY + 10, 2, '#ffd54f', 'center', '#090c18');
-    this.drawButton(ctx, 'rules_rac_inc', px + 356, topY + 6, 24, 22, '+', 'default', {
+    txt(ctx, String(racers), px + 237, topY + 10, 2, '#ffd54f', 'center', '#090c18');
+    this.drawButton(ctx, 'rules_rac_inc', px + 256, topY + 6, 22, 22, '+', 'default', {
       onClick: function () { actions.setRacers(racers + 1); }
     });
 
     // Box 3: Lose Held Item When Hit
     ctx.fillStyle = '#141c38';
-    ctx.fillRect(px + 398, topY, 202, boxH);
+    ctx.fillRect(px + 290, topY, 146, boxH);
     ctx.strokeStyle = '#304173';
-    ctx.strokeRect(px + 398.5, topY + 0.5, 201, boxH - 1);
-    txt(ctx, 'DROP ITEM ON HIT', px + 406, topY + 13, 1, '#e8efff', 'left', '#090c18');
-    this.drawButton(ctx, 'rules_drop', px + 544, topY + 6, 48, 22, dropItem ? 'ON' : 'OFF', dropItem ? 'primary' : 'default', {
+    ctx.strokeRect(px + 290.5, topY + 0.5, 145, boxH - 1);
+    txt(ctx, 'DROP ITEM', px + 298, topY + 13, 1, '#e8efff', 'left', '#090c18');
+    this.drawButton(ctx, 'rules_drop', px + 388, topY + 6, 42, 22, dropItem ? 'ON' : 'OFF', dropItem ? 'primary' : 'default', {
       onClick: function () { actions.setDropItem(!dropItem); }
+    });
+
+    // Box 4: Majority Finish Time Limit (default 30s)
+    ctx.fillStyle = '#141c38';
+    ctx.fillRect(px + 442, topY, 158, boxH);
+    ctx.strokeStyle = '#304173';
+    ctx.strokeRect(px + 442.5, topY + 0.5, 157, boxH - 1);
+    txt(ctx, 'FINISH LIMIT', px + 449, topY + 13, 1, '#e8efff', 'left', '#090c18');
+    var limLbl = finLimit > 0 ? (finLimit + 'S') : 'OFF';
+    this.drawButton(ctx, 'rules_limit', px + 548, topY + 6, 46, 22, limLbl, finLimit > 0 ? 'primary' : 'default', {
+      onClick: function () { actions.cycleFinishLimit(); }
     });
 
     // Allowed Items Box (6x2 Grid)

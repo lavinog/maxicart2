@@ -39,7 +39,7 @@
     if (el) el.classList.toggle('hidden', !show);
     if (!show) {
       var ts = window.MaxiCart.TouchState;
-      Object.keys(ts).forEach(function (k) { ts[k] = false; });
+      Object.keys(ts).forEach(function (k) { ts[k] = (k === 'steer') ? 0 : false; });
     }
   }
 
@@ -95,6 +95,7 @@
       laps: st.laps || 3,
       racerCount: st.racerCount || window.MaxiCart.Characters.length,
       dropItemOnHit: st.dropItemOnHit !== false,
+      finishTimeLimit: (st.finishTimeLimit === undefined || st.finishTimeLimit === null) ? 30 : st.finishTimeLimit,
       disabledItems: Array.isArray(st.disabledItems) ? st.disabledItems : [],
       trackId: trackId,
       p1CharId: app.p1Char,
@@ -151,8 +152,10 @@
       title = trackDef.name.toUpperCase() + ' - RESULTS';
       subtitle = results.mode === '2p'
         ? '2-PLAYER SPLIT-SCREEN FINISH!'
-        : ('FINISHED #' + p1Row.pos + ' IN ' + window.MaxiCart.formatMs(p1Row.timeMs) +
-          ' \u2022 SCORE ' + (p1Row.score || 0) + (newHighScore ? ' (NEW HI!)' : ''));
+        : (p1Row.dnf
+          ? ('TIME UP (DNF) - #' + p1Row.pos + ' \u2022 SCORE ' + (p1Row.score || 0))
+          : ('FINISHED #' + p1Row.pos + ' IN ' + window.MaxiCart.formatMs(p1Row.timeMs) +
+            ' \u2022 SCORE ' + (p1Row.score || 0) + (newHighScore ? ' (NEW HI!)' : '')));
       showNext = false;
       showRetry = true;
     }
@@ -369,6 +372,13 @@
       applySettingsToUI();
     },
 
+    setSoundMode: function (mode) {
+      var val = (mode === 'retro') ? 'retro' : 'hifi';
+      window.MaxiCart.Storage.updateSettings({ soundMode: val });
+      applySettingsToUI();
+      window.MaxiCart.Audio.sfxClick();
+    },
+
     setCrtMode: function (mode) {
       window.MaxiCart.Storage.updateSettings({ crtMode: mode, crt: mode !== 'off' });
       window.MaxiCart.Audio.sfxClick();
@@ -415,6 +425,16 @@
       window.MaxiCart.Audio.sfxClick();
     },
 
+    cycleFinishLimit: function () {
+      var order = [30, 45, 60, 0, 15];
+      var s = window.MaxiCart.Storage.getSettings();
+      var cur = (s.finishTimeLimit === undefined || s.finishTimeLimit === null) ? 30 : (parseInt(s.finishTimeLimit, 10) || 0);
+      var idx = order.indexOf(cur);
+      var next = order[(idx + 1) % order.length];
+      window.MaxiCart.Storage.updateSettings({ finishTimeLimit: next });
+      window.MaxiCart.Audio.sfxClick();
+    },
+
     toggleItem: function (itemId) {
       var curS = window.MaxiCart.Storage.getSettings();
       var curDis = Array.isArray(curS.disabledItems) ? curS.disabledItems.slice() : [];
@@ -436,6 +456,7 @@
         laps: 3,
         racerCount: window.MaxiCart.Characters.length,
         dropItemOnHit: true,
+        finishTimeLimit: 30,
         disabledItems: []
       });
       window.MaxiCart.Audio.sfxClick();
@@ -458,14 +479,15 @@
     var activePointers = {};
     var canvasPointers = {};
     var joyPointerId = null;
-    var joyState = { gas: false, brake: false, left: false, right: false };
+    var joyState = { gas: false, brake: false, left: false, right: false, steer: 0 };
 
     function syncTouchState() {
-      Object.keys(ts).forEach(function (k) { ts[k] = false; });
+      Object.keys(ts).forEach(function (k) { ts[k] = (k === 'steer') ? 0 : false; });
       if (joyState.gas) ts.gas = true;
       if (joyState.brake) ts.brake = true;
       if (joyState.left) ts.left = true;
       if (joyState.right) ts.right = true;
+      ts.steer = joyState.steer;
       Object.keys(activePointers).forEach(function (pid) {
         var k = activePointers[pid];
         if (k && ts.hasOwnProperty(k)) ts[k] = true;
@@ -502,16 +524,30 @@
 
         var nx = maxR > 0 ? (kx / maxR) : 0;
         var ny = maxR > 0 ? (ky / maxR) : 0;
-        joyState.gas = ny < -0.20;
-        joyState.brake = ny > 0.32;
-        joyState.left = nx < -0.22;
-        joyState.right = nx > 0.22;
+
+        // Generous straight-ahead steering deadzone (0.28) + progressive non-linear curve (t^2.2)
+        // Small thumb nudges make fine lane adjustments instead of snapping into hard turns!
+        var STEER_DEADZONE = 0.28;
+        var STEER_EXP = 2.2;
+        var absNx = Math.abs(nx);
+        var steerVal = 0;
+        if (absNx > STEER_DEADZONE) {
+          var t = Math.min(1, (absNx - STEER_DEADZONE) / (1 - STEER_DEADZONE));
+          steerVal = (nx < 0 ? -1 : 1) * Math.pow(t, STEER_EXP);
+        }
+
+        joyState.gas = ny < -0.15;
+        joyState.brake = ny > 0.34;
+        joyState.steer = steerVal;
+        joyState.left = steerVal < -0.02;
+        joyState.right = steerVal > 0.02;
         syncTouchState();
       }
 
       function resetJoystick() {
         joyPointerId = null;
         joyState.gas = joyState.brake = joyState.left = joyState.right = false;
+        joyState.steer = 0;
         joyEl.classList.remove('active');
         knobEl.style.transform = 'translate(0px,0px)';
         syncTouchState();
@@ -671,6 +707,7 @@
       if (joyEl && knobEl) {
         joyPointerId = null;
         joyState.gas = joyState.brake = joyState.left = joyState.right = false;
+        joyState.steer = 0;
         joyEl.classList.remove('active');
         knobEl.style.transform = 'translate(0px,0px)';
       }

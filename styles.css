@@ -163,6 +163,20 @@ html, body {
   user-select: none;
 }
 
+/* Subtle center steering deadzone corridor indicator */
+.touch-joystick::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 28%;
+  height: 28%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px dashed rgba(200, 218, 255, 0.28);
+  pointer-events: none;
+}
+
 .joy-dir {
   position: absolute;
   font-size: 13px;

@@ -13,6 +13,7 @@
       settings: {
         musicVol: 0.65,
         sfxVol: 0.80,
+        soundMode: 'hifi',
         crt: false,
         crtMode: 'off',
         minimap: true,
@@ -21,6 +22,7 @@
         laps: 3,
         racerCount: 12,
         dropItemOnHit: true,
+        finishTimeLimit: 30,
         disabledItems: [],
         muted: false
       },

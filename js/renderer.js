@@ -719,17 +719,58 @@
       })(pImg, pr.scale);
     }
 
-    // 3c. Moving Track Hazards
+    // 3c. Moving Track Hazards (Multi-Angle Metro Traffic Cars, Frost Crystal Ice Hazards, Roombas, Crabs, Tumbleweeds)
     var movers = opts.movers || [];
     for (var mi = 0; mi < movers.length; mi++) {
       var mv = movers[mi];
-      var mImg = sprites.props[mv.type];
-      if (!mImg) continue;
-      (function (img) {
-        projectPush(mv.x, mv.y, 0, 22, 24, 800, function (s) {
-          ctx.drawImage(img, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
-        });
-      })(mImg);
+      if (mv.type === 'car') {
+        var relC = (mv.angle || 0) - camAngle;
+        var cosR = Math.cos(relC);
+        var sinR = Math.sin(relC);
+        var cView = cosR > 0.55 ? 'back' : (cosR < -0.55 ? 'front' : 'side');
+        var cKey = 'car_' + (mv.variant || 'taxi') + '_' + cView;
+        var cImg = sprites.props[cKey] || sprites.props.car_taxi_front;
+        if (!cImg) continue;
+        (function (img, flipX, isSide) {
+          projectPush(mv.x, mv.y, 0, isSide ? 32 : 28, 30, 920, function (s) {
+            var shW = Math.max(5, s.dw * 0.46);
+            var shH = Math.max(2, s.dh * 0.14);
+            ctx.fillStyle = 'rgba(0,0,0,0.44)';
+            ctx.beginPath();
+            ctx.ellipse(Math.floor(s.sx), Math.floor(s.groundSy), shW, shH, 0, 0, Math.PI * 2);
+            ctx.fill();
+            if (flipX) {
+              ctx.save();
+              ctx.translate(Math.floor(s.sx), 0);
+              ctx.scale(-1, 1);
+              ctx.drawImage(img, Math.floor(-s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
+              ctx.restore();
+            } else {
+              ctx.drawImage(img, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
+            }
+          });
+        })(cImg, cView === 'side' && sinR < 0, cView === 'side');
+      } else if (mv.type === 'ice_hazard') {
+        var iImg = sprites.props.ice_hazard;
+        if (!iImg) continue;
+        (function (img) {
+          projectPush(mv.x, mv.y, 0, 22, 28, 860, function (s) {
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+            ctx.beginPath();
+            ctx.ellipse(Math.floor(s.sx), Math.floor(s.groundSy), Math.max(4, s.dw * 0.48), Math.max(2, s.dh * 0.14), 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.drawImage(img, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
+          });
+        })(iImg);
+      } else {
+        var mImg = sprites.props[mv.type];
+        if (!mImg) continue;
+        (function (img) {
+          projectPush(mv.x, mv.y, 0, 22, 24, 800, function (s) {
+            ctx.drawImage(img, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
+          });
+        })(mImg);
+      }
     }
 
     // 3d. 3D Crystal Item Boxes with Ground Drop Shadows!
@@ -902,7 +943,8 @@
       }
       (function (kart) {
         var fallSpin = kart.fallTimer > 0 ? kart.fallTimer * 16 : 0;
-        var visualAngle = kart.angle + (kart.spinTimer > 0 ? kart.spinTimer * 18 : 0) + fallSpin + (kart.driftSlip * 0.72);
+        var lavaSpin = kart.lavaSpinTimer > 0 ? kart.lavaSpinTimer * 24 : 0;
+        var visualAngle = kart.angle + (kart.spinTimer > 0 ? kart.spinTimer * 18 : 0) + fallSpin + lavaSpin + (kart.driftSlip * 0.72);
         var rel = visualAngle - camAngle;
         var dirIdx = ((Math.round((rel / (Math.PI * 2)) * 8) % 8) + 8) % 8;
         var frameIdx = ((Math.floor(kart.animPhase) % 4) + 4) % 4;
@@ -963,8 +1005,60 @@
             ctx.globalAlpha = fallAlpha;
           }
 
-          ctx.drawImage(kImg, dx0, dy0, dw, dh);
+          if (kart.charId === 'lexi' && kart.lexiGlitchTimer > 0) {
+            var gFrac = Math.min(1, kart.lexiGlitchTimer / Math.max(0.25, kart.lexiGlitchDur || 0.95));
+            selfRenderer.drawJpegGlitchSprite(ctx, kImg, dx0, dy0, dw, dh, timeSec, kart.lexiGlitchSeed || 1, gFrac);
+          } else {
+            ctx.drawImage(kImg, dx0, dy0, dw, dh);
+          }
           ctx.globalAlpha = 1;
+
+          // Sticky Mud Globs Clinging to Kart (Backyard Mudway — fades & sheds over ~2.6s!)
+          if (kart.mudTimer > 0 && kart.fallTimer <= 0) {
+            var mudFrac = Math.min(1, kart.mudTimer / 0.7);
+            var mudSpots = [
+              { fx: 0.22, fy: 0.62, fw: 0.22, fh: 0.16, col: '#4f2f15' },
+              { fx: 0.54, fy: 0.58, fw: 0.24, fh: 0.18, col: '#69401d' },
+              { fx: 0.34, fy: 0.76, fw: 0.32, fh: 0.15, col: '#4a2b12' },
+              { fx: 0.16, fy: 0.78, fw: 0.18, fh: 0.14, col: '#784b24' },
+              { fx: 0.66, fy: 0.75, fw: 0.18, fh: 0.15, col: '#59371c' },
+              { fx: 0.42, fy: 0.48, fw: 0.16, fh: 0.11, col: '#6e4320' }
+            ];
+            ctx.save();
+            ctx.globalAlpha = Math.max(0.35, mudFrac * 0.92);
+            for (var ms2 = 0; ms2 < mudSpots.length; ms2++) {
+              var msp = mudSpots[ms2];
+              if (mudFrac < 0.55 && ms2 >= 4) continue;
+              var mx0 = Math.floor(dx0 + dw * msp.fx);
+              var my0 = Math.floor(dy0 + dh * msp.fy);
+              var mw0 = Math.max(2, Math.floor(dw * msp.fw * (0.7 + 0.3 * mudFrac)));
+              var mh0 = Math.max(2, Math.floor(dh * msp.fh * (0.7 + 0.3 * mudFrac)));
+              ctx.fillStyle = msp.col;
+              ctx.fillRect(mx0, my0, mw0, mh0);
+              ctx.fillStyle = '#8c5c32';
+              ctx.fillRect(mx0 + 1, my0 + 1, Math.max(1, mw0 - 3), Math.max(1, Math.floor(mh0 * 0.35)));
+            }
+            ctx.restore();
+          }
+
+          // Frozen Translucent Pixel Ice Block Encasing Kart (Husky Snow Peaks!)
+          if (kart.freezeTimer > 0 && kart.fallTimer <= 0) {
+            var frzShake = kart.freezeTimer < 0.45 ? ((Math.floor(timeSec * 36) % 2 === 0) ? 1 : -1) : 0;
+            var ix0 = dx0 - 2 + frzShake;
+            var iy0 = dy0 - 2;
+            var iw0 = dw + 4;
+            var ih0 = dh + 4;
+            ctx.save();
+            ctx.fillStyle = 'rgba(100, 210, 255, 0.46)';
+            ctx.fillRect(ix0, iy0, iw0, ih0);
+            ctx.fillStyle = 'rgba(224, 246, 255, 0.52)';
+            ctx.fillRect(ix0 + 2, iy0 + 2, Math.max(3, Math.floor(iw0 * 0.34)), Math.max(3, Math.floor(ih0 * 0.24)));
+            ctx.fillRect(ix0 + 2, iy0 + Math.floor(ih0 * 0.34), Math.max(2, Math.floor(iw0 * 0.16)), Math.max(2, Math.floor(ih0 * 0.34)));
+            ctx.strokeStyle = '#e0f7ff';
+            ctx.lineWidth = Math.max(1, Math.min(2, Math.floor(s.scale * 0.9)));
+            ctx.strokeRect(ix0 + 0.5, iy0 + 0.5, iw0 - 1, ih0 - 1);
+            ctx.restore();
+          }
 
           // 3-Tier Powerslide Drift Sparks! (Cyan -> Orange -> Magenta/Purple — only when tires are on the road!)
           if (kart.driftDir !== 0 && kart.z <= 1 && kart.driftCharge > 0.35) {
@@ -1038,6 +1132,90 @@
     }
 
     if (opts.hudKart) this.drawHUD(ctx, opts, vy, vh, vw);
+    ctx.restore();
+  };
+
+  // Purely cosmetic momentary JPEG compression artifact glitch (Lexi max-biscuit Easter egg!)
+  Renderer.prototype.drawJpegGlitchSprite = function (ctx, img, dx, dy, dw, dh, timeSec, seed, frac) {
+    var sw = img.width || 56;
+    var sh = img.height || 56;
+    // Stepped ~14fps bitstream hiccup cadence
+    var step = Math.floor(timeSec * 14);
+    var base = (seed || 1) * 19.37 + step * 41.13;
+    function h01(n) {
+      var v = Math.sin(base + n * 127.1) * 43758.5453;
+      return v - Math.floor(v);
+    }
+
+    // Brief fade-out near tail of the glitch burst
+    var intensity = frac < 0.2 ? (frac / 0.2) : 1.0;
+
+    ctx.save();
+
+    // 1. Horizontal MCU Strip Desync (sliced rows shifting slightly like a corrupted JPEG scan!)
+    var bands = 7;
+    var srcBandH = sh / bands;
+    var dstBandH = dh / bands;
+    for (var b = 0; b < bands; b++) {
+      var r = h01(b * 3 + 1);
+      var shiftX = 0;
+      if (r > 0.48) {
+        var maxShift = Math.max(2, Math.floor(dw * 0.13 * intensity));
+        shiftX = Math.round((h01(b * 3 + 2) * 2 - 1) * maxShift);
+      }
+      var sy0 = Math.floor(b * srcBandH);
+      var sy1 = (b === bands - 1) ? sh : Math.floor((b + 1) * srcBandH);
+      var dy0 = Math.floor(dy + b * dstBandH);
+      var dy1 = (b === bands - 1) ? (dy + dh) : Math.floor(dy + (b + 1) * dstBandH);
+      ctx.drawImage(img, 0, sy0, sw, Math.max(1, sy1 - sy0), dx + shiftX, dy0, dw, Math.max(1, dy1 - dy0));
+    }
+
+    // 2. Chroma-Subsampling Horizontal Bleed Ghost on alternating ticks
+    if ((step % 2) === 0 && intensity > 0.3) {
+      ctx.globalAlpha = 0.28 * intensity;
+      var cOff = ((step % 4 === 0) ? 1 : -1) * Math.max(1, Math.floor(dw * 0.05));
+      ctx.drawImage(img, dx + cOff, dy, dw, dh);
+      ctx.globalAlpha = 1;
+    }
+
+    // 3. Chunky 8x8-Style Quantized Macroblock Smears (low-bitrate blocky DCT patches from sprite)
+    var blk = Math.max(3, Math.floor(dw / 7));
+    var numMacro = 6;
+    for (var m = 0; m < numMacro; m++) {
+      var gx = Math.floor(h01(30 + m * 5) * 6);
+      var gy = Math.floor(h01(31 + m * 5) * 6);
+      var bx = dx + gx * blk + Math.round((h01(32 + m * 5) - 0.5) * blk * 0.8);
+      var by = dy + gy * blk;
+      // Sample a tiny 3x3 pixel block and stretch it across an entire macroblock cell for flat DCT quantization!
+      var srcX = Math.max(4, Math.min(sw - 8, Math.floor((gx / 6) * (sw - 8) + 4)));
+      var srcY = Math.max(4, Math.min(sh - 8, Math.floor((gy / 6) * (sh - 8) + 4)));
+      var bw = blk * (h01(33 + m * 5) > 0.65 ? 2 : 1);
+      ctx.drawImage(img, srcX, srcY, 3, 3, bx, by, bw, blk);
+    }
+
+    // 4. Corrupted YCbCr Chroma Blocks & DCT Ringing Mosquito Noise (clustered over Lexi & kart)
+    var jpegCols = ['#35ff6e', '#ff2fa8', '#38f2ff', '#d946ef', '#ffd54f', '#14b8a6'];
+    var numChroma = 5;
+    for (var c = 0; c < numChroma; c++) {
+      var cgx = 1 + Math.floor(h01(70 + c * 4) * 5);
+      var cgy = 1 + Math.floor(h01(71 + c * 4) * 5);
+      var cbx = dx + cgx * blk;
+      var cby = dy + cgy * blk;
+      var cbw = blk * (h01(72 + c * 4) > 0.55 ? 2 : 1);
+      var cbh = Math.max(2, Math.floor(blk * (h01(73 + c * 4) > 0.5 ? 1 : 0.55)));
+      ctx.globalAlpha = (0.28 + h01(90 + c) * 0.24) * intensity;
+      ctx.fillStyle = jpegCols[Math.floor(h01(110 + c) * jpegCols.length)];
+      ctx.fillRect(cbx, cby, cbw, cbh);
+
+      // Tiny 2x2 DCT checkerboard ringing pixels inside block
+      if (cbw >= 4 && cbh >= 3) {
+        ctx.fillStyle = (c % 2 === 0) ? '#ffffff' : '#090d1c';
+        ctx.globalAlpha = 0.40 * intensity;
+        ctx.fillRect(cbx, cby, 2, 2);
+        ctx.fillRect(cbx + Math.floor(cbw * 0.5), cby + Math.floor(cbh * 0.5), 2, 2);
+      }
+    }
+
     ctx.restore();
   };
 
@@ -1310,7 +1488,12 @@
       ctx.fillStyle = '#ffd700';
       ctx.fillRect(10, vy + 10, pSize + 4, pSize + 4);
     }
-    ctx.drawImage(sprites.portraits[kart.charId], 12, vy + 13, pSize, pSize);
+    if (kart.charId === 'lexi' && kart.lexiGlitchTimer > 0) {
+      var pFrac = Math.min(1, kart.lexiGlitchTimer / Math.max(0.25, kart.lexiGlitchDur || 0.95));
+      this.drawJpegGlitchSprite(ctx, sprites.portraits[kart.charId], 12, vy + 13, pSize, pSize, opts.timeSec || 0, (kart.lexiGlitchSeed || 1) + 7, pFrac);
+    } else {
+      ctx.drawImage(sprites.portraits[kart.charId], 12, vy + 13, pSize, pSize);
+    }
 
     var dispLap = Math.min(kart.lap, race.totalLaps);
     drawPixelText(ctx, 'LAP ' + dispLap + '/' + race.totalLaps, 18 + pSize, vy + (compact ? 13 : 14), compact ? 1 : 2, '#ffffff', 'left', '#000');
@@ -1529,6 +1712,26 @@
         : prox;
       ctx.fillStyle = isHovering ? '#ff3b3b' : '#ffd54f';
       ctx.fillRect(pBarX, pBarY, Math.floor(pBarW * fillFrac), pBarH);
+    }
+
+    // Majority Finish Time Limit Countdown (visible to unfinished human racers!)
+    if (race && race.cutoffActive && !kart.finished) {
+      var cRem = Math.max(0, race.cutoffTimer || 0);
+      var urgent = cRem <= 10.0;
+      var cBlink = urgent && (Math.floor(opts.timeSec * 8) % 2 === 0);
+      var cw = compact ? 156 : 210;
+      var ch = compact ? 20 : 26;
+      var cx0 = Math.floor(vw * 0.5 - cw * 0.5);
+      var cy0 = vy + (compact ? 46 : 74) + (incomingTurkey ? (compact ? 32 : 44) : 0);
+
+      ctx.fillStyle = cBlink ? 'rgba(175, 24, 38, 0.90)' : 'rgba(16, 22, 46, 0.88)';
+      ctx.fillRect(cx0, cy0, cw, ch);
+      ctx.strokeStyle = urgent ? '#ff4d6d' : '#ffd54f';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(cx0, cy0, cw, ch);
+
+      var cLabel = 'FINISH IN ' + cRem.toFixed(1) + 'S';
+      drawPixelText(ctx, cLabel, vw * 0.5, cy0 + (compact ? 6 : 6), compact ? 1 : 2, urgent ? (cBlink ? '#fff5a8' : '#ff758a') : '#ffd54f', 'center', '#000');
     }
 
     // Wrong Way / Lap / Finish Banners

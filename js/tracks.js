@@ -56,11 +56,11 @@
       roadPalette: ['#58606e', '#4f5763', '#636c7a'],
       curbColors: ['#e63946', '#f7f7f7'],
       propTypes: ['tree_oak', 'tree_blossom', 'hydrant', 'doghouse', 'park_bench', 'flower_bush'],
-      boostIndices: [0.12, 0.36, 0.72, 0.90],
-      jumpIndices: [{ s: 0.537, side: 0.0 }],
+      boostIndices: [{ s: 0.12, side: -0.26 }, { s: 0.36, side: 0.28 }, { s: 0.72, side: -0.24 }, { s: 0.90, side: 0.22 }],
+      jumpIndices: [{ s: 0.537, side: 0.22 }],
       itemBoxIndices: [0.16, 0.44, 0.76],
       mudPatches: [
-        { s: 0.56, side: 0.0, r: 34, color: '#38bdf8' }
+        { s: 0.56, side: 0.22, r: 34, color: '#38bdf8', kind: 'water' }
       ],
       icePatches: [],
       movers: [],
@@ -90,18 +90,18 @@
       curbColors: ['#3b4252', '#e5e9f0'],
       tileStyle: 'kitchen',
       propTypes: ['stool', 'pet_bowl', 'herb_pot', 'doghouse'],
-      boostIndices: [0.11, 0.35, 0.62, 0.87],
+      boostIndices: [{ s: 0.11, side: 0.26 }, { s: 0.35, side: -0.28 }, { s: 0.62, side: 0.24 }, { s: 0.87, side: -0.22 }],
       jumpIndices: [
-        { s: 0.228, side: 0.0 },
+        { s: 0.228, side: -0.20 },
         { s: 0.268, side: 0.26 },
-        { s: 0.548, side: 0.0 },
+        { s: 0.548, side: 0.22 },
         { s: 0.728, side: -0.26 },
-        { s: 0.818, side: 0.0 }
+        { s: 0.818, side: -0.18 }
       ],
       itemBoxIndices: [0.15, 0.42, 0.72],
       mudPatches: [
-        { s: 0.29, side: 0.26, r: 34, color: '#58b4e8' },
-        { s: 0.75, side: -0.26, r: 34, color: '#58b4e8' }
+        { s: 0.29, side: 0.26, r: 34, color: '#58b4e8', kind: 'water' },
+        { s: 0.75, side: -0.26, r: 34, color: '#58b4e8', kind: 'water' }
       ],
       icePatches: [],
       movers: [
@@ -135,15 +135,15 @@
       curbColors: ['#ffd54f', '#2ec4b6'],
       tileStyle: 'boardwalk',
       propTypes: ['palm', 'umbrella', 'sandcastle', 'surfboard'],
-      boostIndices: [0.14, 0.37, 0.74, 0.91],
+      boostIndices: [{ s: 0.14, side: -0.28 }, { s: 0.37, side: 0.26 }, { s: 0.74, side: -0.24 }, { s: 0.91, side: 0.25 }],
       jumpIndices: [
-        { s: 0.288, side: 0.0 },
-        { s: 0.54, side: 0.0 },
-        { s: 0.608, side: 0.34 },
-        { s: 0.798, side: 0.0 }
+        { s: 0.288, side: -0.22 },
+        { s: 0.54, side: 0.24 },
+        { s: 0.608, side: 0.30 },
+        { s: 0.798, side: -0.20 }
       ],
       itemBoxIndices: [0.18, 0.46, 0.80],
-      mudPatches: [{ s: 0.63, side: 0.34, r: 36, color: '#29b6cc' }],
+      mudPatches: [{ s: 0.63, side: 0.30, r: 36, color: '#29b6cc', kind: 'water' }],
       icePatches: [],
       movers: [
         { type: 'crab', s: 0.31, amp: 34, speed: 1.9, phase: 0.5 },
@@ -175,34 +175,36 @@
       curbColors: ['#d97706', '#fef3c7'],
       tileStyle: 'dirt',
       propTypes: ['doghouse', 'tree_oak', 'hay_bale', 'mud_sign', 'hydrant'],
-      boostIndices: [0.10, 0.42, 0.70, 0.90],
+      boostIndices: [{ s: 0.10, side: 0.28 }, { s: 0.40, side: -0.26 }, { s: 0.72, side: 0.26 }, { s: 0.91, side: -0.24 }],
       jumpIndices: [
-        { s: 0.218, side: -0.25 },
-        { s: 0.538, side: 0.24 },
-        { s: 0.838, side: 0.0 }
+        { s: 0.218, side: -0.24 },
+        { s: 0.458, side: 0.22 },
+        { s: 0.658, side: -0.20 },
+        { s: 0.838, side: 0.22 }
       ],
-      itemBoxIndices: [0.15, 0.48, 0.76],
+      itemBoxIndices: [0.15, 0.42, 0.74],
       mudPatches: [
-        { s: 0.24, side: -0.25, r: 36, color: '#59371c' },
-        { s: 0.56, side: 0.24, r: 38, color: '#59371c' },
-        { s: 0.86, side: 0.0, r: 34, color: '#59371c' }
+        { s: 0.24, side: -0.24, r: 36, color: '#59371c', kind: 'mud' },
+        { s: 0.48, side: 0.22, r: 38, color: '#59371c', kind: 'mud' },
+        { s: 0.68, side: -0.20, r: 36, color: '#59371c', kind: 'mud' },
+        { s: 0.86, side: 0.22, r: 34, color: '#59371c', kind: 'mud' }
       ],
       icePatches: [],
       movers: [],
       points: [
-        [0.18, 0.82], [0.16, 0.50], [0.30, 0.40], [0.20, 0.16],
-        [0.54, 0.15], [0.84, 0.20], [0.86, 0.52], [0.68, 0.64],
-        [0.78, 0.84], [0.46, 0.86]
+        [0.16, 0.82], [0.15, 0.44], [0.22, 0.16], [0.56, 0.15],
+        [0.84, 0.24], [0.78, 0.46], [0.44, 0.46], [0.44, 0.66],
+        [0.82, 0.68], [0.78, 0.86], [0.42, 0.86]
       ]
     },
     {
       id: 'husky_peaks',
       cup: 'zoomies',
       name: 'Husky Snow Peaks',
-      tagline: 'Alpine snow-fences, ice crystals, ski cabins & powdery drifts!',
+      tagline: 'Alpine slalom, slick road ice, frost crystal hazards & powdery drifts!',
       musicTheme: 'husky_peaks',
       roadWidth: 112,
-      shoulderWidth: 70,
+      shoulderWidth: 66,
       wallTheme: { h: 21, colA: '#0ea5e9', colB: '#e0f2fe', top: '#ffffff', base: '#1e3a5f', post: '#38bdf8' },
       skidColor: [215, 240, 255],
       skyTop: '#162f61',
@@ -215,23 +217,28 @@
       curbColors: ['#38bdf8', '#ffffff'],
       tileStyle: 'snow',
       propTypes: ['pine_snow', 'snowman', 'ice_crystal', 'ski_cabin'],
-      boostIndices: [0.12, 0.40, 0.66, 0.89],
+      boostIndices: [{ s: 0.12, side: -0.26 }, { s: 0.42, side: 0.28 }, { s: 0.64, side: -0.24 }, { s: 0.90, side: 0.26 }],
       jumpIndices: [
-        { s: 0.220, side: 0.0 },
-        { s: 0.48, side: 0.0 },
-        { s: 0.660, side: 0.0 }
+        { s: 0.220, side: 0.24 },
+        { s: 0.340, side: -0.22 },
+        { s: 0.540, side: 0.22 },
+        { s: 0.800, side: -0.24 }
       ],
-      itemBoxIndices: [0.16, 0.50, 0.80],
+      itemBoxIndices: [0.16, 0.48, 0.76],
       mudPatches: [],
       icePatches: [
-        { s: 0.24, len: 0.11 },
-        { s: 0.68, len: 0.12 }
+        { s: 0.23, len: 0.11 },
+        { s: 0.65, len: 0.13 }
       ],
-      movers: [],
+      movers: [
+        { type: 'ice_hazard', s: 0.36, amp: 32, speed: 1.5, phase: 0.4 },
+        { type: 'ice_hazard', s: 0.56, amp: 34, speed: 1.7, phase: 2.2 },
+        { type: 'ice_hazard', s: 0.82, amp: 30, speed: 1.6, phase: 4.1 }
+      ],
       points: [
-        [0.16, 0.80], [0.15, 0.44], [0.20, 0.16], [0.50, 0.16],
-        [0.64, 0.32], [0.85, 0.20], [0.87, 0.52], [0.72, 0.66],
-        [0.80, 0.84], [0.44, 0.86]
+        [0.16, 0.80], [0.15, 0.44], [0.22, 0.16], [0.52, 0.16],
+        [0.44, 0.44], [0.70, 0.36], [0.86, 0.18], [0.86, 0.56],
+        [0.64, 0.66], [0.78, 0.85], [0.42, 0.85]
       ]
     },
     {
@@ -254,15 +261,15 @@
       curbColors: ['#ff2e97', '#38f2ff'],
       tileStyle: 'neon',
       propTypes: ['neon_cat', 'alley_lamp', 'dumpster'],
-      boostIndices: [0.10, 0.36, 0.62, 0.86],
+      boostIndices: [{ s: 0.10, side: 0.26 }, { s: 0.36, side: -0.26 }, { s: 0.62, side: 0.28 }, { s: 0.86, side: -0.24 }],
       jumpIndices: [
-        { s: 0.28, side: 0.0 },
-        { s: 0.518, side: 0.0 },
-        { s: 0.728, side: 0.0 }
+        { s: 0.28, side: -0.24 },
+        { s: 0.518, side: 0.22 },
+        { s: 0.728, side: -0.20 }
       ],
       itemBoxIndices: [0.15, 0.44, 0.76],
       mudPatches: [
-        { s: 0.75, side: 0.0, r: 34, color: '#2b1e4a' }
+        { s: 0.75, side: -0.20, r: 34, color: '#2b1e4a', kind: 'water' }
       ],
       icePatches: [],
       movers: [
@@ -294,22 +301,22 @@
       curbColors: ['#ff595e', '#ffca3a'],
       tileStyle: 'checker',
       propTypes: ['toy_block', 'plush_dice', 'crayon_post'],
-      boostIndices: [0.10, 0.32, 0.58, 0.84],
+      boostIndices: [{ s: 0.10, side: -0.28 }, { s: 0.32, side: 0.26 }, { s: 0.58, side: -0.26 }, { s: 0.84, side: 0.24 }],
       jumpIndices: [
-        { s: 0.228, side: 0.0 },
-        { s: 0.718, side: -0.20 }
+        { s: 0.228, side: 0.22 },
+        { s: 0.718, side: -0.24 }
       ],
       itemBoxIndices: [0.14, 0.45, 0.78],
       mudPatches: [
-        { s: 0.25, side: 0.0, r: 32, color: '#ff595e' },
-        { s: 0.74, side: -0.20, r: 32, color: '#1982c4' }
+        { s: 0.25, side: 0.22, r: 32, color: '#ff595e', kind: 'paint' },
+        { s: 0.74, side: -0.24, r: 32, color: '#1982c4', kind: 'water' }
       ],
       icePatches: [],
       movers: [],
       points: [
-        [0.16, 0.82], [0.15, 0.46], [0.18, 0.16], [0.44, 0.16],
-        [0.50, 0.40], [0.68, 0.16], [0.86, 0.24], [0.85, 0.58],
-        [0.72, 0.84], [0.42, 0.86]
+        [0.16, 0.82], [0.15, 0.44], [0.18, 0.16], [0.44, 0.16],
+        [0.46, 0.54], [0.68, 0.52], [0.68, 0.18], [0.87, 0.22],
+        [0.86, 0.68], [0.76, 0.86], [0.42, 0.85]
       ]
     },
     {
@@ -332,8 +339,8 @@
       roadPalette: ['#ff4d6d', '#ff9e00', '#ffd54f', '#4ade80', '#38bdf8', '#a855f7'],
       curbColors: ['#fff6b0', '#ffffff'],
       propTypes: ['rainbow_pillar', 'star_crystal'],
-      boostIndices: [0.11, 0.34, 0.55, 0.76, 0.91],
-      jumpIndices: [0.24, 0.65],
+      boostIndices: [{ s: 0.11, side: 0.24 }, { s: 0.34, side: -0.26 }, { s: 0.55, side: 0.26 }, { s: 0.76, side: -0.24 }, { s: 0.91, side: 0.22 }],
+      jumpIndices: [{ s: 0.24, side: -0.22 }, { s: 0.65, side: 0.24 }],
       itemBoxIndices: [0.15, 0.44, 0.73],
       mudPatches: [],
       icePatches: [],
@@ -364,24 +371,24 @@
       curbColors: ['#8c542b', '#e6dec8'],
       tileStyle: 'forest',
       propTypes: ['tree_redwood', 'tree_redwood', 'tree_redwood', 'moss_rock', 'fern_cluster', 'trail_sign'],
-      boostIndices: [0.11, 0.37, 0.67, 0.90],
+      boostIndices: [{ s: 0.11, side: -0.26 }, { s: 0.37, side: 0.28 }, { s: 0.67, side: -0.26 }, { s: 0.90, side: 0.24 }],
       jumpIndices: [
-        { s: 0.258, side: 0.0 },
-        { s: 0.578, side: -0.22 },
-        { s: 0.788, side: 0.22 }
+        { s: 0.258, side: 0.22 },
+        { s: 0.578, side: -0.24 },
+        { s: 0.788, side: 0.24 }
       ],
       itemBoxIndices: [0.16, 0.46, 0.74],
       mudPatches: [
-        { s: 0.28, side: 0.0, r: 34, color: '#3b9cc2' },
-        { s: 0.60, side: -0.22, r: 34, color: '#3b9cc2' },
-        { s: 0.81, side: 0.22, r: 34, color: '#4d3621' }
+        { s: 0.28, side: 0.22, r: 34, color: '#3b9cc2', kind: 'water' },
+        { s: 0.60, side: -0.24, r: 34, color: '#3b9cc2', kind: 'water' },
+        { s: 0.81, side: 0.24, r: 34, color: '#4d3621', kind: 'mud' }
       ],
       icePatches: [],
       movers: [],
       points: [
-        [0.16, 0.82], [0.15, 0.46], [0.22, 0.16], [0.46, 0.20],
-        [0.64, 0.14], [0.86, 0.26], [0.82, 0.56], [0.62, 0.52],
-        [0.74, 0.82], [0.42, 0.86]
+        [0.15, 0.82], [0.15, 0.42], [0.24, 0.16], [0.58, 0.15],
+        [0.86, 0.24], [0.85, 0.52], [0.56, 0.44], [0.44, 0.62],
+        [0.78, 0.78], [0.54, 0.88], [0.32, 0.84]
       ]
     },
     {
@@ -404,15 +411,17 @@
       curbColors: ['#c93b2b', '#f7eed7'],
       tileStyle: 'dirt',
       propTypes: ['cactus', 'windmill', 'wagon_wheel', 'hay_bale'],
-      boostIndices: [0.12, 0.41, 0.69, 0.89],
+      boostIndices: [{ s: 0.12, side: 0.28 }, { s: 0.41, side: -0.26 }, { s: 0.69, side: 0.26 }, { s: 0.89, side: -0.24 }],
       jumpIndices: [
-        { s: 0.238, side: 0.0 },
-        { s: 0.518, side: 0.22 },
-        { s: 0.748, side: 0.0 }
+        { s: 0.238, side: -0.22 },
+        { s: 0.518, side: 0.24 },
+        { s: 0.748, side: -0.22 }
       ],
       itemBoxIndices: [0.16, 0.46, 0.80],
       mudPatches: [
-        { s: 0.54, side: 0.22, r: 35, color: '#6b4222' }
+        { s: 0.33, side: -0.22, r: 35, color: '#6b4222', kind: 'mud' },
+        { s: 0.54, side: 0.24, r: 36, color: '#6b4222', kind: 'mud' },
+        { s: 0.84, side: -0.20, r: 34, color: '#6b4222', kind: 'mud' }
       ],
       icePatches: [],
       movers: [
@@ -420,19 +429,20 @@
         { type: 'tumbleweed', s: 0.77, amp: 36, speed: 1.9, phase: 2.8 }
       ],
       points: [
-        [0.18, 0.82], [0.16, 0.52], [0.18, 0.18], [0.50, 0.14],
-        [0.84, 0.20], [0.87, 0.48], [0.68, 0.60], [0.82, 0.82],
-        [0.52, 0.88], [0.32, 0.76]
+        [0.16, 0.82], [0.16, 0.46], [0.22, 0.18], [0.50, 0.14],
+        [0.84, 0.20], [0.86, 0.48], [0.64, 0.48], [0.46, 0.62],
+        [0.80, 0.82], [0.46, 0.86]
       ]
     },
     {
       id: 'metro_barkway',
       cup: 'adventure',
       name: 'Metro Barkway',
-      tagline: 'Sunny big-city boulevards, towering skyscrapers, traffic lights & crosswalks!',
+      tagline: 'Figure-8 city crossroads, two-way traffic cars, skyscrapers & crosswalks!',
       musicTheme: 'metro_barkway',
-      roadWidth: 116,
-      shoulderWidth: 66,
+      roadWidth: 112,
+      shoulderWidth: 56,
+      isCrossing: true,
       wallTheme: { h: 22, colA: '#b8c0cc', colB: '#9fa8b5', top: '#ffd54f', base: '#3d4452', post: '#6c7585' },
       skidColor: [20, 22, 28],
       skyTop: '#1e6bd6',
@@ -445,25 +455,31 @@
       curbColors: ['#ffd54f', '#2b303d'],
       tileStyle: 'city_ave',
       propTypes: ['traffic_light', 'city_hydrant', 'street_tree', 'city_kiosk'],
-      boostIndices: [0.10, 0.35, 0.63, 0.88],
+      boostIndices: [{ s: 0.10, side: -0.26 }, { s: 0.41, side: 0.28 }, { s: 0.62, side: -0.26 }, { s: 0.91, side: 0.26 }],
       jumpIndices: [
-        { s: 0.248, side: 0.0 },
+        { s: 0.22, side: 0.24 },
         { s: 0.498, side: -0.24 },
-        { s: 0.758, side: 0.0 }
+        { s: 0.72, side: 0.22 }
       ],
-      itemBoxIndices: [0.15, 0.43, 0.71],
+      itemBoxIndices: [0.14, 0.46, 0.75],
       mudPatches: [
-        { s: 0.52, side: -0.24, r: 34, color: '#3fa9db' }
+        { s: 0.52, side: -0.24, r: 32, color: '#3fa9db', kind: 'water' }
       ],
       icePatches: [],
       movers: [
-        { type: 'roomba', s: 0.27, amp: 34, speed: 1.8, phase: 0.9 },
-        { type: 'roomba', s: 0.78, amp: 32, speed: 2.1, phase: 3.4 }
+        { type: 'car', variant: 'taxi',  s: 0.16, lane:  0.26, dir:  1, speed: 0.024 },
+        { type: 'car', variant: 'sedan', s: 0.39, lane: -0.26, dir: -1, speed: 0.022 },
+        { type: 'car', variant: 'van',   s: 0.58, lane:  0.26, dir:  1, speed: 0.025 },
+        { type: 'car', variant: 'sedan', s: 0.79, lane: -0.26, dir: -1, speed: 0.023 },
+        { type: 'car', variant: 'taxi',  s: 0.94, lane: -0.26, dir: -1, speed: 0.021 }
       ],
       points: [
-        [0.15, 0.84], [0.15, 0.50], [0.15, 0.16], [0.48, 0.16],
-        [0.54, 0.36], [0.85, 0.18], [0.86, 0.54], [0.84, 0.84],
-        [0.52, 0.84], [0.34, 0.84]
+        [0.16, 0.74], [0.16, 0.42], [0.22, 0.18], [0.40, 0.20],
+        [0.50, 0.50],
+        [0.64, 0.82], [0.84, 0.78], [0.85, 0.46], [0.80, 0.18],
+        [0.62, 0.20],
+        [0.50, 0.50],
+        [0.36, 0.84]
       ]
     },
     {
@@ -486,24 +502,24 @@
       curbColors: ['#ff6b00', '#ffd54f'],
       tileStyle: 'lava',
       propTypes: ['obsidian_spire', 'lava_torch', 'magma_rock'],
-      boostIndices: [0.11, 0.34, 0.58, 0.82, 0.92],
+      boostIndices: [{ s: 0.11, side: 0.26 }, { s: 0.34, side: -0.28 }, { s: 0.58, side: 0.26 }, { s: 0.82, side: -0.26 }, { s: 0.92, side: 0.22 }],
       jumpIndices: [
-        { s: 0.228, side: 0.0 },
-        { s: 0.458, side: 0.22 },
-        { s: 0.698, side: -0.22 }
+        { s: 0.228, side: -0.20 },
+        { s: 0.458, side: 0.24 },
+        { s: 0.698, side: -0.24 }
       ],
       itemBoxIndices: [0.15, 0.42, 0.74],
       mudPatches: [
-        { s: 0.25, side: 0.0, r: 34, color: '#ff4d00' },
-        { s: 0.48, side: 0.22, r: 34, color: '#ff4d00' },
-        { s: 0.72, side: -0.22, r: 34, color: '#ff4d00' }
+        { s: 0.25, side: -0.20, r: 34, color: '#ff4d00', kind: 'lava' },
+        { s: 0.48, side: 0.24, r: 34, color: '#ff4d00', kind: 'lava' },
+        { s: 0.72, side: -0.24, r: 34, color: '#ff4d00', kind: 'lava' }
       ],
       icePatches: [],
       movers: [],
       points: [
-        [0.16, 0.82], [0.14, 0.46], [0.26, 0.16], [0.54, 0.15],
-        [0.72, 0.32], [0.87, 0.20], [0.86, 0.56], [0.64, 0.62],
-        [0.78, 0.84], [0.44, 0.86]
+        [0.16, 0.80], [0.14, 0.44], [0.26, 0.16], [0.50, 0.34],
+        [0.74, 0.16], [0.87, 0.42], [0.72, 0.60], [0.50, 0.58],
+        [0.68, 0.84], [0.36, 0.86]
       ]
     }
   ];
@@ -899,6 +915,25 @@
           ctx.restore();
         }
       }
+      // Clean 4-Way Downtown Crossroads Asphalt Box & Crosswalks on Figure-8 Intersections!
+      if (def.isCrossing) {
+        var ixC = W * 0.50;
+        var iyC = H * 0.50;
+        ctx.save();
+        ctx.translate(ixC, iyC);
+        ctx.fillStyle = def.roadPalette[0];
+        ctx.beginPath();
+        ctx.arc(0, 0, rw * 0.68, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffd54f';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, rw * 0.62, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
     }
 
     // 5. Ice Patches
@@ -923,11 +958,13 @@
       mctx.stroke();
     });
 
-    // 6. Mud / Water Puddles
+    // 6. Mud / Water / Lava Puddles (with world-coordinate patch registry for surface splash/mud logic!)
+    var patches = [];
     (def.mudPatches || []).forEach(function (mp) {
       var wp = sampleAtS(waypoints, mp.s);
       var mx = wp.x + wp.nx * (rw * mp.side);
       var my = wp.y + wp.ny * (rw * mp.side);
+      patches.push({ x: mx, y: my, r: mp.r, kind: mp.kind || 'mud' });
       ctx.fillStyle = mp.color;
       ctx.beginPath();
       ctx.arc(mx, my, mp.r, 0, Math.PI * 2);
@@ -942,13 +979,15 @@
       mctx.fill();
     });
 
-    // 7. Narrow Precision Boost Pads (takes careful line aiming!)
+    // 7. Narrow Precision Boost Pads (varied off-center racing lines + registered for AI targeting!)
+    var boostPads = [];
     (def.boostIndices || []).forEach(function (entry) {
       var bs = typeof entry === 'number' ? entry : entry.s;
       var side = typeof entry === 'number' ? 0 : (entry.side || 0);
       var wp = sampleAtS(waypoints, bs);
       var px0 = wp.x + wp.nx * (rw * side);
       var py0 = wp.y + wp.ny * (rw * side);
+      boostPads.push({ x: px0, y: py0, s: bs, side: side });
       ctx.save();
       ctx.translate(px0, py0);
       ctx.rotate(wp.angle);
@@ -980,13 +1019,15 @@
       mctx.restore();
     });
 
-    // 8. Narrow Precision Jump Pads (aligned ahead of road obstacles to leap over them!)
+    // 8. Narrow Precision Jump Pads (varied lanes + aligned ahead of road obstacles!)
+    var jumpPads = [];
     (def.jumpIndices || []).forEach(function (entry) {
       var js = typeof entry === 'number' ? entry : entry.s;
       var side = typeof entry === 'number' ? 0 : (entry.side || 0);
       var wp = sampleAtS(waypoints, js);
       var px0 = wp.x + wp.nx * (rw * side);
       var py0 = wp.y + wp.ny * (rw * side);
+      jumpPads.push({ x: px0, y: py0, s: js, side: side });
       ctx.save();
       ctx.translate(px0, py0);
       ctx.rotate(wp.angle);
@@ -1140,9 +1181,32 @@
     mn.strokeStyle = '#090d1c';
     mn.lineWidth = 9;
     mn.stroke();
-    mn.strokeStyle = def.isRainbow ? '#c4962b' : '#6c82b5';
-    mn.lineWidth = 5.5;
-    mn.stroke();
+    if (def.isRainbow && def.roadPalette && def.roadPalette.length > 0) {
+      var rbCols = def.roadPalette;
+      var rbBands = rbCols.length * 2; // 2 full vibrant rainbow cycles around the loop
+      var wpLen = waypoints.length;
+      mn.lineWidth = 5.5;
+      mn.lineCap = 'butt';
+      for (var rb = 0; rb < rbBands; rb++) {
+        var iStart = Math.floor((rb / rbBands) * wpLen);
+        var iEnd = Math.floor(((rb + 1) / rbBands) * wpLen) + 1;
+        mn.beginPath();
+        for (var wi = iStart; wi <= iEnd; wi++) {
+          var wpt = waypoints[wi % wpLen];
+          var rmx = (wpt.x / W) * 96;
+          var rmy = (wpt.y / H) * 96;
+          if (wi === iStart) mn.moveTo(rmx, rmy);
+          else mn.lineTo(rmx, rmy);
+        }
+        mn.strokeStyle = rbCols[rb % rbCols.length];
+        mn.stroke();
+      }
+      mn.lineCap = 'round';
+    } else {
+      mn.strokeStyle = '#6c82b5';
+      mn.lineWidth = 5.5;
+      mn.stroke();
+    }
 
     // Crisp Checkered Finish Line across the minimap track!
     var smx = (startWp.x / W) * 96;
@@ -1209,6 +1273,9 @@
       terrain: terrain,
       itemBoxes: itemBoxes,
       coins: coins,
+      boostPads: boostPads,
+      jumpPads: jumpPads,
+      patches: patches,
       wallSegments: wallSegments,
       props: props,
       moversDef: def.movers || [],
@@ -1216,6 +1283,14 @@
       stampSkidMark: stampSkidMark,
       clearSkidMarks: clearSkidMarks,
       sampleAtS: function (s) { return sampleAtS(waypoints, s); },
+      getPatchKind: function (x, y) {
+        for (var pk = 0; pk < patches.length; pk++) {
+          var p = patches[pk];
+          var dx = x - p.x, dy = y - p.y;
+          if (dx * dx + dy * dy <= (p.r + 6) * (p.r + 6)) return p.kind;
+        }
+        return null;
+      },
       getTerrain: function (x, y) {
         var ix = Math.floor(x);
         var iy = Math.floor(y);
