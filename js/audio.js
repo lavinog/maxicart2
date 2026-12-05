@@ -440,6 +440,12 @@
     this.playTone(988, 0.06, 'square', 0.2);
     window.setTimeout(function () { self.playTone(1319, 0.12, 'square', 0.2); }, 55);
   };
+  AudioEngine.prototype.sfxBiscuitPack = function () {
+    var self = this;
+    [988, 1175, 1319, 1568].forEach(function (f, idx) {
+      window.setTimeout(function () { self.playTone(f, 0.08, 'square', 0.22); }, idx * 55);
+    });
+  };
   AudioEngine.prototype.sfxLoseBiscuits = function () {
     var self = this;
     [784, 622, 466].forEach(function (f, idx) {
@@ -506,6 +512,22 @@
     [523, 784, 1046, 1319].forEach(function (f, idx) {
       window.setTimeout(function () { self.playTone(f, 0.08, 'square', 0.22); }, idx * 45);
     });
+  };
+  AudioEngine.prototype.sfxGiant = function () {
+    var self = this;
+    [196, 247, 294, 392, 523].forEach(function (f, idx) {
+      window.setTimeout(function () { self.playTone(f, 0.11, 'sawtooth', 0.24, self.sfxGain, f * 1.12); }, idx * 60);
+    });
+  };
+  AudioEngine.prototype.sfxFlatten = function () {
+    this.playTone(420, 0.22, 'triangle', 0.28, this.sfxGain, 75);
+    this.playNoise(0.16, 0.20, 620);
+  };
+  AudioEngine.prototype.sfxSauceSplat = function () {
+    this.playNoise(0.24, 0.24, 850);
+    this.playTone(300, 0.14, 'triangle', 0.22, this.sfxGain, 95);
+    var self = this;
+    window.setTimeout(function () { self.playNoise(0.14, 0.16, 1400); }, 80);
   };
   AudioEngine.prototype.sfxLap = function (isFinal) {
     var notes = isFinal ? [523, 659, 784, 1046] : [523, 659, 784];

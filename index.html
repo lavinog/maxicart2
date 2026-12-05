@@ -88,11 +88,17 @@
             </button>
           </div>
           <div class="cc-diff-bar">
-            <span class="cc-diff-label">AI DIFFICULTY:</span>
-            <div class="diff-group">
-              <button type="button" class="diff-btn" data-ai-diff="easy">EASY</button>
-              <button type="button" class="diff-btn active" data-ai-diff="normal">NORMAL</button>
-              <button type="button" class="diff-btn" data-ai-diff="hard">HARD</button>
+            <div class="cc-bar-group">
+              <span class="cc-diff-label">AI:</span>
+              <div class="diff-group">
+                <button type="button" class="diff-btn" data-ai-diff="easy">EASY</button>
+                <button type="button" class="diff-btn active" data-ai-diff="normal">NORMAL</button>
+                <button type="button" class="diff-btn" data-ai-diff="hard">HARD</button>
+              </div>
+            </div>
+            <div class="cc-bar-group">
+              <span id="rules-summary-pill" class="rules-summary-pill">3 LAPS &bull; 12 RACERS &bull; ALL ITEMS</span>
+              <button type="button" class="pixel-btn small accent" data-action="open-rules">RACE RULES</button>
             </div>
           </div>
         </div>
@@ -216,9 +222,56 @@
               </div>
             </div>
             <div class="setting-row">
+              <span>Race Rules (Laps, Racers &amp; Items)</span>
+              <button type="button" class="pixel-btn small accent" data-action="open-rules">CUSTOMIZE</button>
+            </div>
+            <div class="setting-row">
               <span>Saved Trophies &amp; Times</span>
               <button id="btn-reset-save" class="pixel-btn small danger">RESET DATA</button>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RACE RULES CUSTOMIZATION MODAL -->
+      <section id="screen-rules" class="screen modal">
+        <div class="panel wide">
+          <div class="panel-header">
+            <button type="button" class="pixel-btn small" data-action="close-rules">DONE</button>
+            <h2>RACE RULES</h2>
+            <button type="button" id="btn-rules-reset" class="pixel-btn small danger">DEFAULTS</button>
+          </div>
+          <div class="rules-top-grid">
+            <div class="setting-row">
+              <span>Number of Laps</span>
+              <div class="stepper">
+                <button type="button" class="diff-btn" id="btn-laps-dec">-</button>
+                <span id="val-laps" class="stepper-val">3</span>
+                <button type="button" class="diff-btn" id="btn-laps-inc">+</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <span>Total Racers</span>
+              <div class="stepper">
+                <button type="button" class="diff-btn" id="btn-racers-dec">-</button>
+                <span id="val-racers" class="stepper-val">12</span>
+                <button type="button" class="diff-btn" id="btn-racers-inc">+</button>
+              </div>
+            </div>
+            <label class="setting-row">
+              <span>Lose Held Item When Hit</span>
+              <input id="rule-drop-item" type="checkbox" checked />
+            </label>
+          </div>
+          <div class="rules-items-box">
+            <div class="rules-items-header">
+              <span id="rules-items-count" class="cc-diff-label">ALLOWED ITEMS (12/12)</span>
+              <div class="diff-group">
+                <button type="button" class="diff-btn" id="btn-items-all">ALL ON</button>
+                <button type="button" class="diff-btn" id="btn-items-none">NO ITEMS</button>
+              </div>
+            </div>
+            <div id="rules-items-grid" class="item-toggle-grid"></div>
           </div>
         </div>
       </section>
@@ -247,7 +300,7 @@
                 <li><strong>P1 (Top):</strong> W/A/S/D &bull; Drift: L-Shift/Space &bull; Item: E/F &bull; Horn: Q &bull; Rear: R</li>
                 <li><strong>P2 (Bottom):</strong> Arrows &bull; Drift: R-Shift// &bull; Item: Enter/. &bull; Horn: ' &bull; Rear: \</li>
                 <li><strong>Menus:</strong> Arrow Keys, WASD, or Gamepad D-Pad/Stick + Enter/A to confirm, Esc/B to go back!</li>
-                <li><strong>Gamepads:</strong> Stick/D-Pad Steer, A/RT Gas, B Brake, RB Drift, X/LB Item, Y Horn</li>
+                <li><strong>Gamepads:</strong> Stick/D-Pad Steer, A/RT Gas, B/LT Brake, RB Drift, X/LB Item, Y Reverse View, L3/R3 Horn, D-Pad Down + Item for rear Tennis shot</li>
               </ul>
             </div>
           </div>
@@ -255,6 +308,7 @@
             <h3>DOG BISCUITS &amp; PET POWER-UPS</h3>
             <div class="item-chips">
               <span><b>Dog Biscuits:</b> Collect up to 10 to boost top speed (+50 pts each)! Hits knock up to 3 loose.</span>
+              <span><b>Biscuit Pack:</b> Instantly grants +3 Dog Biscuits (+150 pts)!</span>
               <span><b>Race Score:</b> Points climb faster in higher places &amp; streaks, plus biscuits, drifts &amp; rival KOs (+300)!</span>
               <span><b>Zoomies Treat:</b> Turbo burst</span>
               <span><b>Triple Treats:</b> 3x Turbo bursts</span>
@@ -265,6 +319,8 @@
               <span><b>Squirrel!:</b> Distracts leaders &amp; drops biscuits</span>
               <span><b>Flying Turkey:</b> Flies along the track to 1st place &amp; lays an egg blasting nearby rivals!</span>
               <span><b>Retractable Leash:</b> Extends forward up to 2s — snags first rival to swap places!</span>
+              <span><b>Milk:</b> Grow Giant for 5s (+speed &amp; accel) and flatten rivals on contact!</span>
+              <span><b>Spaghetti Bowl:</b> Splatters dripping sauce &amp; noodles across players ahead (boosts clear it fast; AI weaves blindly)!</span>
             </div>
           </div>
         </div>

@@ -17,6 +17,10 @@
         minimap: true,
         touchControls: isTouchDevice(),
         aiDifficulty: 'normal',
+        laps: 3,
+        racerCount: 12,
+        dropItemOnHit: true,
+        disabledItems: [],
         muted: false
       },
       trophies: {},

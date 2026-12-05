@@ -146,7 +146,7 @@
       togglePause();
       return;
     }
-    var backBtn = document.querySelector('#screen-' + app.screen + ' [data-action="back"], #screen-' + app.screen + ' [data-action="close-settings"], #screen-' + app.screen + ' [data-action="close-controls"]');
+    var backBtn = document.querySelector('#screen-' + app.screen + ' [data-action="back"], #screen-' + app.screen + ' [data-action="close-settings"], #screen-' + app.screen + ' [data-action="close-controls"], #screen-' + app.screen + ' [data-action="close-rules"]');
     if (backBtn) backBtn.click();
   }
 
@@ -200,7 +200,73 @@
       diffBtns[db].classList.toggle('active', diffBtns[db].getAttribute('data-ai-diff') === diff);
     }
     $('btn-mute-quick').textContent = s.muted ? 'SFX OFF' : 'SFX ON';
+    renderRaceRulesUI();
     updateTouchControlsVisibility();
+  }
+
+  function renderRaceRulesUI() {
+    var s = window.MaxiCart.Storage.getSettings();
+    var laps = Math.max(1, Math.min(9, parseInt(s.laps, 10) || 3));
+    var maxChars = window.MaxiCart.Characters.length;
+    var racers = Math.max(2, Math.min(maxChars, parseInt(s.racerCount, 10) || maxChars));
+    var dropItem = s.dropItemOnHit !== false;
+    var disabled = Array.isArray(s.disabledItems) ? s.disabledItems : [];
+    var meta = window.MaxiCart.ITEM_META || [];
+    var enabledCount = meta.filter(function (it) { return disabled.indexOf(it.id) === -1; }).length;
+
+    if ($('val-laps')) $('val-laps').textContent = String(laps);
+    if ($('val-racers')) $('val-racers').textContent = String(racers);
+    if ($('rule-drop-item')) $('rule-drop-item').checked = dropItem;
+    if ($('rules-items-count')) {
+      $('rules-items-count').textContent = 'ALLOWED ITEMS (' + enabledCount + '/' + meta.length + ')';
+    }
+    if ($('rules-summary-pill')) {
+      var itTxt = enabledCount === meta.length ? 'ALL ITEMS' : (enabledCount === 0 ? 'NO ITEMS' : (enabledCount + '/' + meta.length + ' ITEMS'));
+      $('rules-summary-pill').textContent = laps + (laps === 1 ? ' LAP' : ' LAPS') + ' • ' + racers + ' RACERS • ' + itTxt;
+    }
+
+    var grid = $('rules-items-grid');
+    if (!grid || !window.MaxiCart.Sprites) return;
+    var sprites = window.MaxiCart.Sprites;
+    grid.innerHTML = '';
+    meta.forEach(function (it) {
+      var isOff = disabled.indexOf(it.id) !== -1;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'item-toggle-btn' + (isOff ? ' disabled' : '');
+      btn.setAttribute('data-item-toggle', it.id);
+
+      var cv = document.createElement('canvas');
+      cv.width = 32;
+      cv.height = 32;
+      var ctx = cv.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      if (sprites.items[it.id]) ctx.drawImage(sprites.items[it.id], 0, 0);
+      btn.appendChild(cv);
+
+      var nm = document.createElement('span');
+      nm.className = 'item-toggle-name';
+      nm.textContent = it.name;
+      btn.appendChild(nm);
+
+      var st = document.createElement('span');
+      st.className = 'item-toggle-state';
+      st.textContent = isOff ? 'OFF' : 'ON';
+      btn.appendChild(st);
+
+      btn.addEventListener('click', function () {
+        var curS = window.MaxiCart.Storage.getSettings();
+        var curDis = Array.isArray(curS.disabledItems) ? curS.disabledItems.slice() : [];
+        var idx = curDis.indexOf(it.id);
+        if (idx === -1) curDis.push(it.id);
+        else curDis.splice(idx, 1);
+        window.MaxiCart.Storage.updateSettings({ disabledItems: curDis });
+        window.MaxiCart.Audio.sfxClick();
+        renderRaceRulesUI();
+        applyFocusHighlight();
+      });
+      grid.appendChild(btn);
+    });
   }
 
   // --- REWORKED TITLE SCREEN: LIVE SIDE-PROFILE DRIVING PARADE! ---
@@ -702,10 +768,15 @@
   function startRace(trackId) {
     window.MaxiCart.Audio.unlock();
     var built = window.MaxiCart.buildTrack(trackId);
+    var st = window.MaxiCart.Storage.getSettings();
     app.race = new window.MaxiCart.RaceSession({
       mode: app.mode,
       cc: app.mode === 'tt' ? 100 : app.cc,
-      aiDifficulty: window.MaxiCart.Storage.getSettings().aiDifficulty || 'normal',
+      aiDifficulty: st.aiDifficulty || 'normal',
+      laps: st.laps || 3,
+      racerCount: st.racerCount || window.MaxiCart.Characters.length,
+      dropItemOnHit: st.dropItemOnHit !== false,
+      disabledItems: Array.isArray(st.disabledItems) ? st.disabledItems : [],
       trackId: trackId,
       p1CharId: app.p1Char,
       p2CharId: app.p2Char,
@@ -952,6 +1023,8 @@
       else if (act === 'open-settings') { app.prevScreen = app.screen; applySettingsToUI(); showScreen('settings'); }
       else if (act === 'open-settings-pause') { app.prevScreen = 'pause'; applySettingsToUI(); showScreen('settings'); }
       else if (act === 'close-settings') { showScreen(app.prevScreen || 'title'); }
+      else if (act === 'open-rules') { app.rulesReturnScreen = app.screen; renderRaceRulesUI(); showScreen('rules'); }
+      else if (act === 'close-rules') { renderRaceRulesUI(); showScreen(app.rulesReturnScreen || 'cc'); }
       else if (act === 'back') {
         if (app.screen === 'cc') showScreen('title');
         else if (app.screen === 'chars') {
@@ -1055,6 +1128,60 @@
       this.textContent = 'CLEARED!';
       var self = this;
       window.setTimeout(function () { self.textContent = 'RESET DATA'; }, 1200);
+    });
+
+    // Race Rules Customization Controls (Laps, Racers, Lose Item on Hit, Allowed Items!)
+    $('btn-laps-dec').addEventListener('click', function () {
+      var cur = parseInt(window.MaxiCart.Storage.getSettings().laps, 10) || 3;
+      window.MaxiCart.Storage.updateSettings({ laps: Math.max(1, cur - 1) });
+      window.MaxiCart.Audio.sfxClick();
+      renderRaceRulesUI();
+    });
+    $('btn-laps-inc').addEventListener('click', function () {
+      var cur = parseInt(window.MaxiCart.Storage.getSettings().laps, 10) || 3;
+      window.MaxiCart.Storage.updateSettings({ laps: Math.min(9, cur + 1) });
+      window.MaxiCart.Audio.sfxClick();
+      renderRaceRulesUI();
+    });
+    $('btn-racers-dec').addEventListener('click', function () {
+      var maxC = window.MaxiCart.Characters.length;
+      var cur = parseInt(window.MaxiCart.Storage.getSettings().racerCount, 10) || maxC;
+      window.MaxiCart.Storage.updateSettings({ racerCount: Math.max(2, cur - 1) });
+      window.MaxiCart.Audio.sfxClick();
+      renderRaceRulesUI();
+    });
+    $('btn-racers-inc').addEventListener('click', function () {
+      var maxC = window.MaxiCart.Characters.length;
+      var cur = parseInt(window.MaxiCart.Storage.getSettings().racerCount, 10) || maxC;
+      window.MaxiCart.Storage.updateSettings({ racerCount: Math.min(maxC, cur + 1) });
+      window.MaxiCart.Audio.sfxClick();
+      renderRaceRulesUI();
+    });
+    $('rule-drop-item').addEventListener('change', function () {
+      window.MaxiCart.Storage.updateSettings({ dropItemOnHit: this.checked });
+      window.MaxiCart.Audio.sfxClick();
+      renderRaceRulesUI();
+    });
+    $('btn-items-all').addEventListener('click', function () {
+      window.MaxiCart.Storage.updateSettings({ disabledItems: [] });
+      window.MaxiCart.Audio.sfxClick();
+      renderRaceRulesUI();
+    });
+    $('btn-items-none').addEventListener('click', function () {
+      var allIds = (window.MaxiCart.ALL_ITEMS || []).slice();
+      window.MaxiCart.Storage.updateSettings({ disabledItems: allIds });
+      window.MaxiCart.Audio.sfxClick();
+      renderRaceRulesUI();
+    });
+    $('btn-rules-reset').addEventListener('click', function () {
+      window.MaxiCart.Storage.updateSettings({
+        laps: 3,
+        racerCount: window.MaxiCart.Characters.length,
+        dropItemOnHit: true,
+        disabledItems: []
+      });
+      window.MaxiCart.Audio.sfxClick();
+      renderRaceRulesUI();
     });
 
     // Global Keyboard Navigation Across ALL Menus + In-Race Pause/Mute

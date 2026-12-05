@@ -684,17 +684,26 @@
       px(ctx, 35, 43 + y, 5, 3, '#ff3344');
       px(ctx, 36, 43 + y, 2, 1, '#ff99a2');
     } else if (dir === 1) {
-      // BACK-RIGHT 3/4 VIEW
+      // BACK-RIGHT 3/4 VIEW (shown while drifting — matches dir===0 stripe, spoiler & twin taillights!)
       drawRollingTire(ctx, 41, 29 + y, 8, 10, frame);
-      drawRollingTire(ctx, 6, 34 + y, 10, 15, frame);
-      drawRollingTire(ctx, 36, 33 + y, 10, 15, (frame + 1) % 4);
-      boxOut(ctx, 11, 30 + y, 32, 14, c.kartTrim, '#10131e');
-      px(ctx, 13, 31 + y, 28, 11, c.kartColor);
-      px(ctx, 16, 31 + y, 22, 4, c.accentColor);
-      boxOut(ctx, 10, 27 + y, 28, 4, c.kartColor, '#10131e');
-      boxOut(ctx, 14, 33 + y, 5, 7, '#a6b1c7', '#1a1e29');
-      boxOut(ctx, 12, 41 + y, 26, 4, '#2a2f3d', '#0e1017');
-      px(ctx, 14, 42 + y, 5, 2, '#ff3344');
+      px(ctx, 11, 41 + y, 30, 3, '#3b4052');
+      drawRollingTire(ctx, 5, 34 + y, 10, 15, frame);
+      drawRollingTire(ctx, 37, 33 + y, 10, 15, (frame + 1) % 4);
+      // Sculpted body shell & matching rear spoiler
+      boxOut(ctx, 11, 30 + y, 32, 15, c.kartTrim, '#10131e');
+      px(ctx, 13, 31 + y, 28, 12, c.kartColor);
+      px(ctx, 15, 31 + y, 24, 4, c.accentColor);
+      boxOut(ctx, 10, 27 + y, 30, 4, c.kartColor, '#10131e');
+      px(ctx, 12, 28 + y, 26, 1, c.accentColor);
+      // Center white racing paint stripe (shifted slightly left for 3/4 rear angle)
+      px(ctx, 21, 31 + y, 6, 11, c.kartTrim);
+      px(ctx, 22, 32 + y, 4, 9, '#ffffff');
+      // Rear bumper with BOTH matching red taillights & specular highlights!
+      boxOut(ctx, 12, 42 + y, 26, 5, '#2a2f3d', '#0e1017');
+      px(ctx, 14, 43 + y, 5, 3, '#ff3344');
+      px(ctx, 15, 43 + y, 2, 1, '#ff99a2');
+      px(ctx, 31, 43 + y, 5, 3, '#ff3344');
+      px(ctx, 32, 43 + y, 2, 1, '#ff99a2');
     } else if (dir === 2) {
       // SIDE PROFILE (facing right) — Spinning 4-spoke alloy wheels!
       boxOut(ctx, 7, 30 + y, 42, 13, c.kartTrim, '#10131e');
@@ -1120,6 +1129,80 @@
       pixelCircle(ctx, 16, 16, 9, '#ffd54f', '#4d3200');
       pixelCircle(ctx, 16, 16, 5, '#fff7b2', '#8c5e00');
       px(ctx, 14, 14, 4, 4, '#ff4d6d');
+    } else if (type === 'spaghetti') {
+      // Steaming Bowl of Spaghetti with Marinara & Meatballs!
+      // Rising steam wisps
+      px(ctx, 10, 2, 2, 4, 'rgba(255,255,255,0.75)');
+      px(ctx, 16, 1, 2, 4, 'rgba(255,255,255,0.85)');
+      px(ctx, 22, 3, 2, 4, 'rgba(255,255,255,0.75)');
+      // Mound of golden spaghetti noodles
+      boxOut(ctx, 5, 9, 22, 11, '#ffd54f', '#6b4400');
+      px(ctx, 7, 10, 18, 8, '#ffe680');
+      // Tangled noodle strand lines
+      px(ctx, 8, 12, 14, 1, '#d99b1e');
+      px(ctx, 10, 14, 15, 1, '#d99b1e');
+      px(ctx, 7, 16, 16, 1, '#c48410');
+      // Rich red marinara sauce pool in center
+      boxOut(ctx, 9, 9, 14, 7, '#d92626', '#6b0a0a');
+      px(ctx, 11, 10, 10, 4, '#f03e3e');
+      // Two juicy meatballs!
+      pixelCircle(ctx, 12, 11, 3, '#7a3b18', '#2e1305');
+      dot(ctx, 11, 10, '#a85a2c');
+      pixelCircle(ctx, 20, 12, 3, '#7a3b18', '#2e1305');
+      dot(ctx, 19, 11, '#a85a2c');
+      // Fresh green basil leaf garnish
+      px(ctx, 15, 7, 4, 3, '#2fb84f');
+      dot(ctx, 16, 8, '#7cf295');
+      // Classic ceramic pasta bowl with cobalt rim stripe
+      boxOut(ctx, 3, 17, 26, 5, '#ffffff', '#1b2238');
+      px(ctx, 5, 19, 22, 2, '#3b74d9');
+      boxOut(ctx, 6, 21, 20, 7, '#f2f5fa', '#1b2238');
+      px(ctx, 8, 22, 16, 4, '#ffffff');
+      px(ctx, 9, 26, 14, 2, '#cbd5e8');
+      // Bowl foot
+      boxOut(ctx, 10, 27, 12, 3, '#dce4f2', '#1b2238');
+    } else if (type === 'milk') {
+      // Classic Pixel-Art Fresh Milk Bottle / Carton!
+      // Bottle cap (sky blue)
+      boxOut(ctx, 11, 2, 10, 5, '#38bdf8', '#0c2c4a');
+      px(ctx, 13, 3, 6, 2, '#9be4ff');
+      // Bottle neck
+      boxOut(ctx, 12, 6, 8, 5, '#f0f7ff', '#1b2b4a');
+      px(ctx, 13, 7, 2, 3, '#ffffff');
+      // Tapered shoulder & main glossy milk bottle body
+      boxOut(ctx, 9, 10, 14, 5, '#e8f4ff', '#1b2b4a');
+      boxOut(ctx, 7, 14, 18, 15, '#ffffff', '#1b2b4a');
+      // Subtle cool shading on right & crisp highlight on left
+      px(ctx, 9, 15, 3, 12, '#ffffff');
+      px(ctx, 21, 15, 3, 12, '#cfe4fa');
+      px(ctx, 9, 26, 14, 2, '#d8e8fa');
+      // Sky-blue label band with crisp white drop/paw emblem!
+      px(ctx, 8, 18, 16, 7, '#2979ff');
+      px(ctx, 8, 18, 16, 1, '#7ce8ff');
+      px(ctx, 8, 24, 16, 1, '#144499');
+      // Tiny cute white paw/milk emblem in label center
+      px(ctx, 14, 21, 4, 3, '#ffffff');
+      dot(ctx, 13, 20, '#ffffff');
+      dot(ctx, 16, 19, '#ffffff');
+      dot(ctx, 18, 20, '#ffffff');
+    } else if (type === 'biscuit_pack') {
+      // Trio of 3 Golden Paw-Print Dog Biscuits (+3 Biscuits!)
+      var drawMiniBiscuit = function (ox, oy) {
+        boxOut(ctx, ox, oy, 13, 15, '#e69b00', '#593700');
+        px(ctx, ox + 2, oy + 2, 9, 11, '#ffd54f');
+        px(ctx, ox + 3, oy + 3, 7, 9, '#fff099');
+        // Tiny paw print
+        px(ctx, ox + 5, oy + 8, 3, 3, '#b86e00');
+        dot(ctx, ox + 4, oy + 6, '#b86e00');
+        dot(ctx, ox + 6, oy + 5, '#b86e00');
+        dot(ctx, ox + 8, oy + 6, '#b86e00');
+      };
+      drawMiniBiscuit(2, 13);
+      drawMiniBiscuit(17, 13);
+      drawMiniBiscuit(10, 4);
+      // Bright sparkle accents
+      px(ctx, 4, 5, 2, 2, '#ffffff');
+      px(ctx, 26, 6, 2, 2, '#fff8b8');
     }
     return g.canvas;
   }
@@ -1433,7 +1516,7 @@
       }
     });
 
-    ['box', 'box2', 'treat', 'triple_treat', 'tennis', 'squeaky', 'yarn', 'star', 'squirrel', 'turkey', 'turkey_flap', 'egg', 'leash', 'leash_clasp', 'coin'].forEach(function (id) {
+    ['box', 'box2', 'treat', 'triple_treat', 'tennis', 'squeaky', 'yarn', 'star', 'squirrel', 'turkey', 'turkey_flap', 'egg', 'leash', 'leash_clasp', 'milk', 'spaghetti', 'biscuit_pack', 'coin'].forEach(function (id) {
       bank.items[id] = drawItemSprite(id);
     });
 

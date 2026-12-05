@@ -7,10 +7,50 @@
   var RANK_SCORE_RATE = [0, 50, 40, 32, 26, 22, 18, 15, 12, 10, 8, 6, 4]; // pts/sec in 1st..12th
   var FINISH_SCORE_BONUS = [1000, 750, 550, 420, 320, 240, 180, 140, 100, 70, 50, 30];
   var KART_WALL_RADIUS = 12; // Full kart-width barrier collision radius!
-  var ITEM_POOL_FRONT = ['yarn', 'yarn', 'tennis', 'treat'];
-  var ITEM_POOL_MID = ['treat', 'tennis', 'squeaky', 'yarn', 'leash', 'turkey', 'triple_treat'];
-  var ITEM_POOL_BACK = ['triple_treat', 'star', 'turkey', 'leash', 'squirrel', 'squeaky'];
-  var ALL_ITEMS = ['treat', 'triple_treat', 'tennis', 'squeaky', 'yarn', 'star', 'squirrel', 'turkey', 'leash'];
+  // Weighted rank-bracket item pools (Turkey & Squirrel have reduced rarity weights!)
+  var ITEM_POOL_FRONT = [
+    { id: 'yarn', w: 30 },
+    { id: 'biscuit_pack', w: 30 },
+    { id: 'tennis', w: 22 },
+    { id: 'treat', w: 18 }
+  ];
+  var ITEM_POOL_MID = [
+    { id: 'treat', w: 15 },
+    { id: 'tennis', w: 14 },
+    { id: 'squeaky', w: 14 },
+    { id: 'yarn', w: 12 },
+    { id: 'biscuit_pack', w: 10 },
+    { id: 'triple_treat', w: 10 },
+    { id: 'leash', w: 10 },
+    { id: 'milk', w: 9 },
+    { id: 'spaghetti', w: 9 },
+    { id: 'turkey', w: 3 }
+  ];
+  var ITEM_POOL_BACK = [
+    { id: 'triple_treat', w: 18 },
+    { id: 'star', w: 16 },
+    { id: 'milk', w: 14 },
+    { id: 'spaghetti', w: 13 },
+    { id: 'leash', w: 12 },
+    { id: 'squeaky', w: 11 },
+    { id: 'turkey', w: 4 },
+    { id: 'squirrel', w: 4 }
+  ];
+  var ALL_ITEMS = ['biscuit_pack', 'treat', 'triple_treat', 'tennis', 'squeaky', 'yarn', 'star', 'squirrel', 'turkey', 'leash', 'milk', 'spaghetti'];
+  var ITEM_META = [
+    { id: 'biscuit_pack', name: 'Biscuit Pack' },
+    { id: 'treat',        name: 'Zoomies Treat' },
+    { id: 'triple_treat', name: 'Triple Treats' },
+    { id: 'tennis',       name: 'Tennis Ball' },
+    { id: 'squeaky',      name: 'Squeaky Toy' },
+    { id: 'yarn',         name: 'Yarn Ball' },
+    { id: 'star',         name: 'Catnip Star' },
+    { id: 'squirrel',     name: 'Squirrel!' },
+    { id: 'turkey',       name: 'Flying Turkey' },
+    { id: 'leash',        name: 'Leash Swap' },
+    { id: 'milk',         name: 'Milk' },
+    { id: 'spaghetti',    name: 'Spaghetti Bowl' }
+  ];
 
   var AI_DIFFICULTY = {
     easy:   { label: 'EASY',   paceMult: 0.85, rbMin: -0.10, rbMax: 0.03, itemDelayMult: 1.55, driftEnabled: false, steerThresh: 0.11, skillSpread: 0.08 },
@@ -43,7 +83,7 @@
   window.addEventListener('blur', function () { keys = {}; });
 
   function readInput(playerIndex, is2P) {
-    var inp = { gas: false, brake: false, left: false, right: false, drift: false, item: false, horn: false, rear: false };
+    var inp = { gas: false, brake: false, left: false, right: false, drift: false, item: false, horn: false, rear: false, throwBack: false };
     if (!is2P) {
       var ts = window.MaxiCart.TouchState;
       inp.gas = !!(keys.ArrowUp || keys.KeyW || ts.gas);
@@ -85,7 +125,9 @@
         if ((pad.buttons[1] && pad.buttons[1].pressed) || (pad.buttons[6] && pad.buttons[6].value > 0.2)) inp.brake = true;
         if (pad.buttons[5] && pad.buttons[5].pressed) inp.drift = true;
         if ((pad.buttons[2] && pad.buttons[2].pressed) || (pad.buttons[4] && pad.buttons[4].pressed)) inp.item = true;
-        if (pad.buttons[3] && pad.buttons[3].pressed) inp.horn = true;
+        if (pad.buttons[3] && pad.buttons[3].pressed) inp.rear = true;
+        if ((pad.buttons[10] && pad.buttons[10].pressed) || (pad.buttons[11] && pad.buttons[11].pressed)) inp.horn = true;
+        if (pad.buttons[13] && pad.buttons[13].pressed) inp.throwBack = true;
       }
     } catch (e) {}
 
@@ -93,17 +135,26 @@
   }
 
   function RaceSession(opts) {
+    var saved = window.MaxiCart.Storage.getSettings();
     this.mode = opts.mode;
     this.cc = opts.cc || 100;
     this.ccCfg = CC_CONFIG[this.cc] || CC_CONFIG[100];
-    var diffKey = opts.aiDifficulty || (window.MaxiCart.Storage.getSettings().aiDifficulty) || 'normal';
+    var diffKey = opts.aiDifficulty || saved.aiDifficulty || 'normal';
     this.aiDifficulty = AI_DIFFICULTY[diffKey] ? diffKey : 'normal';
     this.aiCfg = AI_DIFFICULTY[this.aiDifficulty];
     this.track = window.MaxiCart.buildTrack(opts.trackId);
     // Wipe previous race's tire marks cleanly on start!
     this.track.clearSkidMarks();
 
-    this.totalLaps = TOTAL_LAPS;
+    // Custom Race Rules (laps, racer count, drop item on hit, allowed items!)
+    this.totalLaps = Math.max(1, Math.min(9, parseInt(opts.laps || saved.laps || TOTAL_LAPS, 10) || TOTAL_LAPS));
+    var maxChars = window.MaxiCart.Characters.length;
+    var reqRacers = parseInt(opts.racerCount || saved.racerCount || maxChars, 10) || maxChars;
+    this.racerCount = this.mode === 'tt' ? 1 : Math.max(2, Math.min(maxChars, reqRacers));
+    this.dropItemOnHit = (opts.dropItemOnHit !== undefined) ? !!opts.dropItemOnHit : (saved.dropItemOnHit !== false);
+    var disabled = Array.isArray(opts.disabledItems) ? opts.disabledItems : (Array.isArray(saved.disabledItems) ? saved.disabledItems : []);
+    this.allowedItems = ALL_ITEMS.filter(function (id) { return disabled.indexOf(id) === -1; });
+
     this.p1CharId = opts.p1CharId || 'maxi';
     this.p2CharId = opts.p2CharId || 'tito';
     this.onFinish = opts.onFinish || function () {};
@@ -118,7 +169,9 @@
     this.goBannerTimer = 0;
     this.finalLapMusicTriggered = false;
 
-    this.itemBoxes = this.track.itemBoxes.map(function (b) { return { x: b.x, y: b.y, cooldown: 0 }; });
+    this.itemBoxes = (this.mode === 'tt' || this.allowedItems.length === 0)
+      ? []
+      : this.track.itemBoxes.map(function (b) { return { x: b.x, y: b.y, cooldown: 0 }; });
     this.coins = this.track.coins.map(function (c) { return { x: c.x, y: c.y, cooldown: 0 }; });
     this.hazards = [];
     this.particles = [];
@@ -156,7 +209,9 @@
         if (this.mode === '2p' && c.id === this.p2CharId) return false;
         return true;
       }, this);
-      for (var i = 0; i < aiChars.length; i++) {
+      var humanCount = this.mode === '2p' ? 2 : 1;
+      var aiTargetCount = Math.max(0, Math.min(aiChars.length, (this.racerCount || allChars.length) - humanCount));
+      for (var i = 0; i < aiTargetCount; i++) {
         order.push({ charDef: aiChars[i], isHuman: false, playerIdx: -1 });
       }
       order.push({ charDef: window.MaxiCart.getCharacter(this.p1CharId), isHuman: true, playerIdx: 0 });
@@ -204,6 +259,8 @@
         driftSlip: 0,         // Smooth lateral slip angle (-0.42..+0.42 rad)
         driftCharge: 0,
         smokeAccum: 0,
+        startRevTime: 0,
+        startRevSmoke: 0,
         wallBumpCooldown: 0,
         prevDriftHeld: false,
         prevItemHeld: false,
@@ -212,6 +269,11 @@
         // Timers & Status
         boostTimer: 0,
         starTimer: 0,
+        giantTimer: 0,
+        flattenTimer: 0,
+        sauceTimer: 0,
+        sauceMax: 8.5,
+        sauceSeed: 1,
         spinTimer: 0,
         squirrelTimer: 0,
         fallTimer: 0,
@@ -315,7 +377,7 @@
 
     var audio = window.MaxiCart.Audio;
 
-    // 1. Countdown Phase
+    // 1. Countdown Phase (Classic Timed Rocket Start Window!)
     if (this.countdownTimer > 0) {
       this.countdownTimer -= dt;
       var secCeil = Math.ceil(this.countdownTimer);
@@ -323,6 +385,35 @@
         this.lastBeepCount = secCeil;
         audio.sfxCountdown(false);
       }
+
+      // Track each human player's pre-launch gas rev during 3-2-1!
+      var p1RevFrac = 0;
+      var p1Hot = false;
+      for (var rh = 0; rh < this.humanKarts.length; rh++) {
+        var rhk = this.humanKarts[rh];
+        var rhinp = readInput(rhk.playerIdx, this.mode === '2p');
+        if (rhinp.gas) {
+          rhk.startRevTime = Math.min(2.45, (rhk.startRevTime || 0) + dt);
+          rhk.animPhase += dt * (10 + rhk.startRevTime * 6); // spinning rear tires while revving!
+          rhk.startRevSmoke = (rhk.startRevSmoke || 0) + dt;
+          if (rhk.startRevSmoke >= 0.085) {
+            rhk.startRevSmoke = 0;
+            var overHot = rhk.startRevTime > 2.05;
+            var sweet = rhk.startRevTime >= 1.05 && !overHot;
+            var rCol = overHot ? '#2a2a33' : (sweet ? '#ffd54f' : '#d8e4f5');
+            var bx = rhk.x - Math.cos(rhk.angle) * 9;
+            var by = rhk.y - Math.sin(rhk.angle) * 9;
+            this.spawnParticle(bx, by, 2.5, (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20, 16, overHot ? 5.5 : 4.2, rCol, 0.34);
+          }
+          if (rh === 0) {
+            p1RevFrac = Math.min(1, rhk.startRevTime / 2.2);
+            p1Hot = rhk.startRevTime > 2.05;
+          }
+        } else {
+          rhk.startRevTime = Math.max(0, (rhk.startRevTime || 0) - dt * 1.4);
+        }
+      }
+
       if (this.countdownTimer <= 0) {
         this.countdownTimer = 0;
         this.goBannerTimer = 1.0;
@@ -330,14 +421,44 @@
         for (var h = 0; h < this.humanKarts.length; h++) {
           var hk = this.humanKarts[h];
           var hinp = readInput(hk.playerIdx, this.mode === '2p');
-          if (hinp.gas) {
-            hk.boostTimer = 0.7;
-            hk.speed = hk.baseMaxSpeed * 0.72;
+          var rev = hk.startRevTime || 0;
+          if (rev > 2.05) {
+            // Held Gas too early -> engine overheated & stalled!
+            hk.spinTimer = 0.78;
+            hk.speed = 0;
+            for (var bs = 0; bs < 8; bs++) {
+              var ba = (bs / 8) * Math.PI * 2;
+              this.spawnParticle(hk.x, hk.y, 4, Math.cos(ba) * 34, Math.sin(ba) * 34, 42, 6, (bs % 2 === 0) ? '#25252e' : '#ff5400', 0.55, null, 110);
+            }
+            audio.sfxSpinout();
+            hk.bannerText = 'STALLED!';
+            hk.bannerColor = '#ff5e5e';
+            hk.bannerTimer = 1.4;
+          } else if (hinp.gas && rev >= 1.05) {
+            // Perfect Rocket Start (held Gas from ~2 through GO!)
+            hk.boostTimer = 1.05;
+            hk.speed = hk.baseMaxSpeed * 0.88;
+            this.addScore(hk, 100, 'ROCKET START!');
             audio.sfxBoost();
+            hk.bannerText = 'ROCKET START!';
+            hk.bannerColor = '#4ade80';
+            hk.bannerTimer = 1.3;
+          } else if (hinp.gas && rev >= 0.35) {
+            // Good Start (held Gas from ~1 through GO!)
+            hk.boostTimer = 0.55;
+            hk.speed = hk.baseMaxSpeed * 0.68;
+            this.addScore(hk, 50, 'GOOD START!');
+            audio.sfxBoost();
+            hk.bannerText = 'GOOD START!';
+            hk.bannerColor = '#ffd54f';
+            hk.bannerTimer = 1.2;
           }
+          hk.startRevTime = 0;
         }
+        audio.setEngine(false, 0, false, false, 0);
+      } else {
+        audio.setEngine(p1RevFrac > 0.02, p1RevFrac, p1Hot, false, 0);
       }
-      audio.setEngine(false, 0, false, false, 0);
       return;
     }
 
@@ -440,8 +561,14 @@
     }
 
     var targetWp = wps[(k.wpIdx + 10) % n];
-    var tx = targetWp.x + targetWp.nx * (rw * k.aiLane);
-    var ty = targetWp.y + targetWp.ny * (rw * k.aiLane);
+    var effectiveLane = k.aiLane;
+    if (k.sauceTimer > 0) {
+      // Blind weaving while covered in spaghetti sauce!
+      var weaveAmp = this.track.def.isRainbow ? 0.28 : 0.72;
+      effectiveLane += Math.sin(this.timeSec * 3.9 + (k.sauceSeed || 0)) * weaveAmp;
+    }
+    var tx = targetWp.x + targetWp.nx * (rw * effectiveLane);
+    var ty = targetWp.y + targetWp.ny * (rw * effectiveLane);
     var desiredAngle = Math.atan2(ty - k.y, tx - k.x);
     var diff = normAngle(desiredAngle - k.angle);
 
@@ -451,7 +578,7 @@
       brake: false,
       left: diff < -aiCfg.steerThresh,
       right: diff > aiCfg.steerThresh,
-      drift: aiCfg.driftEnabled && Math.abs(diff) > (this.aiDifficulty === 'hard' ? 0.34 : 0.44) && k.speed > k.baseMaxSpeed * 0.68,
+      drift: k.sauceTimer <= 0 && aiCfg.driftEnabled && Math.abs(diff) > (this.aiDifficulty === 'hard' ? 0.34 : 0.44) && k.speed > k.baseMaxSpeed * 0.68,
       item: false,
       horn: false,
       rear: false
@@ -473,6 +600,13 @@
 
     if (k.boostTimer > 0) k.boostTimer = Math.max(0, k.boostTimer - dt);
     if (k.starTimer > 0) k.starTimer = Math.max(0, k.starTimer - dt);
+    if (k.giantTimer > 0) k.giantTimer = Math.max(0, k.giantTimer - dt);
+    if (k.flattenTimer > 0) k.flattenTimer = Math.max(0, k.flattenTimer - dt);
+    if (k.sauceTimer > 0) {
+      // Speed boosts & Catnip Star blow spaghetti splatter off the screen early!
+      var sauceClearRate = (k.boostTimer > 0 || k.starTimer > 0) ? 5.2 : 1.0;
+      k.sauceTimer = Math.max(0, k.sauceTimer - dt * sauceClearRate);
+    }
     if (k.spinTimer > 0) k.spinTimer = Math.max(0, k.spinTimer - dt);
     if (k.squirrelTimer > 0) k.squirrelTimer = Math.max(0, k.squirrelTimer - dt);
     if (k.hornTimer > 0) k.hornTimer = Math.max(0, k.hornTimer - dt);
@@ -498,7 +632,8 @@
       k.itemTickAccum += dt;
       if (k.itemTickAccum >= 0.09) {
         k.itemTickAccum = 0;
-        k.itemSpinPreview = ALL_ITEMS[Math.floor(Math.random() * ALL_ITEMS.length)];
+        var previewPool = this.allowedItems.length > 0 ? this.allowedItems : ALL_ITEMS;
+        k.itemSpinPreview = previewPool[Math.floor(Math.random() * previewPool.length)];
         if (k.isHuman) audio.sfxItemTick();
       }
       if (k.itemSpinTimer <= 0) {
@@ -599,9 +734,12 @@
     if (k.starTimer > 0) topSpd *= 1.26;
     else if (k.boostTimer > 0) topSpd *= 1.34;
     else if (k.squirrelTimer > 0) topSpd *= 0.72;
+    if (k.giantTimer > 0) topSpd *= 1.12;
+    if (k.flattenTimer > 0) topSpd *= 0.56;
+    if (!k.isHuman && k.sauceTimer > 0) topSpd *= 0.88; // AI slows down ~12% while driving blind in spaghetti!
 
     var offroadDrag = false;
-    if (k.starTimer <= 0 && k.boostTimer <= 0 && k.z <= 1) {
+    if (k.starTimer <= 0 && k.boostTimer <= 0 && k.giantTimer <= 0 && k.z <= 1) {
       if (terr === TERRAIN.OFFROAD) {
         topSpd *= 0.65;
         offroadDrag = true;
@@ -652,7 +790,7 @@
       k.driftCharge = 0;
     } else {
       if (inp.gas) {
-        var acc = k.accel * (k.boostTimer > 0 ? 1.8 : 1.0);
+        var acc = k.accel * (k.boostTimer > 0 ? 1.8 : 1.0) * (k.giantTimer > 0 ? 1.22 : 1.0);
         if (k.speed < topSpd) k.speed = Math.min(topSpd, k.speed + acc * dt);
         else k.speed = Math.max(topSpd, k.speed - 140 * dt);
       } else if (inp.brake) {
@@ -682,9 +820,11 @@
           var turnMult = align > 0 ? 0.88 : (align < 0 ? 0.12 : 0.50);
           k.angle += k.driftDir * k.turnRate * turnMult * dt * iceFactor;
 
-          // Build mini-turbo faster when leaning into the turn
-          var chargeRate = align > 0 ? 1.30 : (align < 0 ? 0.55 : 0.85);
-          k.driftCharge += dt * chargeRate;
+          // Build mini-turbo faster when leaning into the turn (only while tires are on the ground!)
+          if (k.z <= 1) {
+            var chargeRate = align > 0 ? 1.30 : (align < 0 ? 0.55 : 0.85);
+            k.driftCharge += dt * chargeRate;
+          }
         }
       } else if (steerInput !== 0) {
         var revSign = k.speed >= 0 ? 1 : -1;
@@ -840,8 +980,42 @@
   };
 
   RaceSession.prototype.rollItemFor = function (k) {
-    var pool = k.rank <= 2 ? ITEM_POOL_FRONT : (k.rank <= 6 ? ITEM_POOL_MID : ITEM_POOL_BACK);
-    var picked = pool[Math.floor(Math.random() * pool.length)];
+    if (!this.allowedItems || this.allowedItems.length === 0) return;
+    // Scale Front / Mid / Back rank brackets proportionally to the total number of racers!
+    var total = Math.max(2, this.karts.length);
+    var rank = Math.max(1, Math.min(total, k.rank || 1));
+    var rankPool;
+    if (total === 2) {
+      rankPool = (rank === 1) ? ITEM_POOL_FRONT : ITEM_POOL_BACK;
+    } else if (total === 3) {
+      rankPool = (rank === 1) ? ITEM_POOL_FRONT : (rank === 2 ? ITEM_POOL_MID : ITEM_POOL_BACK);
+    } else {
+      var frac = (rank - 1) / (total - 1);
+      rankPool = frac <= 0.18 ? ITEM_POOL_FRONT : (frac <= 0.58 ? ITEM_POOL_MID : ITEM_POOL_BACK);
+    }
+
+    // Never give Yarn Ball to the player in last place (unless Yarn is the only enabled item!)
+    var isLast = (total > 1 && rank >= total);
+    var allowed = this.allowedItems;
+    if (isLast) {
+      var noYarn = allowed.filter(function (id) { return id !== 'yarn'; });
+      if (noYarn.length > 0) allowed = noYarn;
+    }
+    var entries = rankPool.filter(function (e) { return allowed.indexOf(e.id) !== -1; });
+    var picked;
+    if (entries.length > 0) {
+      var totalW = 0;
+      for (var i = 0; i < entries.length; i++) totalW += entries[i].w;
+      var roll = Math.random() * totalW;
+      picked = entries[entries.length - 1].id;
+      for (var j = 0; j < entries.length; j++) {
+        roll -= entries[j].w;
+        if (roll <= 0) { picked = entries[j].id; break; }
+      }
+    } else {
+      picked = allowed[Math.floor(Math.random() * allowed.length)];
+    }
+
     k.item = picked;
     k.itemCharges = picked === 'triple_treat' ? 3 : 1;
     k.itemSpinTimer = k.isHuman ? 1.15 : 0.5;
@@ -851,7 +1025,25 @@
   RaceSession.prototype.activateItem = function (k, inp) {
     var audio = window.MaxiCart.Audio;
     var item = k.item;
-    if (item === 'treat' || item === 'triple_treat') {
+    if (item === 'biscuit_pack') {
+      // Biscuit Pack! Grants +3 Dog Biscuits (up to 10 cap) & +150 pts!
+      var prevC = k.coins;
+      k.coins = Math.min(10, k.coins + 3);
+      this.addScore(k, 150, '3X BISCUITS!');
+      for (var bp = 0; bp < 3; bp++) {
+        var ba = (bp / 3) * Math.PI * 2 + 0.4;
+        this.spawnParticle(k.x, k.y, k.z + 10, Math.cos(ba) * 32, Math.sin(ba) * 32, 78 + bp * 12, 9, '#ffd54f', 0.85, 'coin', 210);
+      }
+      if (k.isHuman) {
+        if (audio.sfxBiscuitPack) audio.sfxBiscuitPack();
+        else audio.sfxCoin();
+        k.bannerText = (prevC < 10 && k.coins === 10) ? '10 BISCUITS! MAX SPEED!' : '+3 BISCUITS!';
+        k.bannerColor = '#ffd54f';
+        k.bannerTimer = 1.3;
+      }
+      k.item = null;
+      k.itemCharges = 0;
+    } else if (item === 'treat' || item === 'triple_treat') {
       k.boostTimer = Math.max(k.boostTimer, 1.25);
       if (k.isHuman) audio.sfxBoost();
       k.itemCharges--;
@@ -873,8 +1065,8 @@
       k.itemCharges = 0;
       k.holdingYarn = false;
     } else if (item === 'tennis') {
-      // Fire BACKWARD if holding brake/back OR looking behind (rearview)!
-      var fireBack = !!(inp && (inp.brake || inp.rear));
+      // Fire BACKWARD if holding brake/back, D-Pad Down, OR looking behind (rearview)!
+      var fireBack = !!(inp && (inp.brake || inp.rear || inp.throwBack));
       var fireAng = fireBack ? (k.angle + Math.PI) : k.angle;
       var tSpd = fireBack ? Math.max(410, 340 + Math.abs(k.speed) * 0.45) : Math.max(440, k.speed + 205);
       this.hazards.push({
@@ -912,8 +1104,12 @@
           other.spinTimer = Math.max(other.spinTimer, 0.55);
           sqHits++;
           var lostSq = this.dropBiscuits(other, 3);
+          var lostSqIt = this.dropHeldItem(other);
           if (other.isHuman) {
-            other.bannerText = lostSq > 0 ? ('SQUIRREL! -' + lostSq + ' BISCUITS!') : 'SQUIRREL!!';
+            if (lostSq > 0 && lostSqIt) other.bannerText = 'SQUIRREL! -' + lostSq + ' & ITEM!';
+            else if (lostSq > 0) other.bannerText = 'SQUIRREL! -' + lostSq + ' BISCUITS!';
+            else if (lostSqIt) other.bannerText = 'SQUIRREL! ITEM LOST!';
+            else other.bannerText = 'SQUIRREL!!';
             other.bannerColor = '#ff5e5e';
             other.bannerTimer = 1.6;
             audio.sfxSquirrel();
@@ -950,6 +1146,48 @@
         z: 5, life: 2.0, homing: false, speed: lsSpd, wpIdx: k.wpIdx
       });
       if (k.isHuman && audio.sfxLeashShoot) audio.sfxLeashShoot();
+      k.item = null;
+      k.itemCharges = 0;
+    } else if (item === 'milk') {
+      // Fresh Milk! Grow Giant for 5 seconds (+speed/accel, flattens rivals on contact!)
+      k.giantTimer = 5.0;
+      k.flattenTimer = 0;
+      k.squirrelTimer = 0;
+      for (var sp = 0; sp < 8; sp++) {
+        var sa = (sp / 8) * Math.PI * 2;
+        this.spawnParticle(k.x, k.y, k.z + 8, Math.cos(sa) * 48, Math.sin(sa) * 48, 60, 5, (sp % 2 === 0) ? '#ffffff' : '#38bdf8', 0.55, null, 150);
+      }
+      if (k.isHuman) {
+        if (audio.sfxGiant) audio.sfxGiant();
+        k.bannerText = 'GIANT MILK!';
+        k.bannerColor = '#7ce8ff';
+        k.bannerTimer = 1.4;
+      }
+      k.item = null;
+      k.itemCharges = 0;
+    } else if (item === 'spaghetti') {
+      // Spaghetti Bowl! Splatters dripping noodles & marinara across all players ahead of the user!
+      if (k.isHuman && audio.sfxSauceSplat) audio.sfxSauceSplat();
+      var sauceHits = 0;
+      for (var si = 0; si < this.karts.length; si++) {
+        var ahead = this.karts[si];
+        if (ahead !== k && ahead.rank < k.rank && ahead.starTimer <= 0 && !ahead.finished) {
+          ahead.sauceTimer = 8.5;
+          ahead.sauceMax = 8.5;
+          ahead.sauceSeed = Math.floor(Math.random() * 999) + 1;
+          sauceHits++;
+          if (ahead.isHuman) {
+            if (audio.sfxSauceSplat) audio.sfxSauceSplat();
+            ahead.bannerText = 'SPAGHETTI SPLAT!';
+            ahead.bannerColor = '#ff7043';
+            ahead.bannerTimer = 1.2;
+          }
+        }
+      }
+      if (sauceHits > 0) {
+        this.addScore(k, Math.min(300, sauceHits * 80), 'SAUCED!');
+        this.triggerCelebration(k);
+      }
       k.item = null;
       k.itemCharges = 0;
     }
@@ -1000,19 +1238,67 @@
     return lost;
   };
 
+  RaceSession.prototype.dropHeldItem = function (k) {
+    if (!this.dropItemOnHit) return false;
+    var had = k.item || (k.itemSpinTimer > 0 ? k.itemSpinPreview : null);
+    if (!had) return false;
+    var ang = Math.random() * Math.PI * 2;
+    this.spawnParticle(
+      k.x, k.y, k.z + 10,
+      Math.cos(ang) * 34, Math.sin(ang) * 34, 95,
+      11, '#ffffff', 0.95, had, 230
+    );
+    k.item = null;
+    k.itemCharges = 0;
+    k.holdingYarn = false;
+    k.itemSpinTimer = 0;
+    return true;
+  };
+
+  RaceSession.prototype.triggerFlatten = function (k, attacker) {
+    if (k.starTimer > 0 || k.giantTimer > 0 || k.flattenTimer > 0) return;
+    k.flattenTimer = 1.65;
+    k.driftDir = 0;
+    k.driftCharge = 0;
+    k.speed = Math.min(k.speed, k.baseMaxSpeed * 0.45);
+    var lost = this.dropBiscuits(k, 2);
+    var lostIt = this.dropHeldItem(k);
+    if (attacker && attacker !== k) {
+      this.addScore(attacker, 250, 'SQUISH!');
+      this.triggerCelebration(attacker);
+    }
+    if ((k.isHuman || (attacker && attacker.isHuman)) && window.MaxiCart.Audio.sfxFlatten) {
+      window.MaxiCart.Audio.sfxFlatten();
+    }
+    if (k.isHuman) {
+      k.bannerText = lostIt ? 'FLATTENED! ITEM LOST!' : (lost > 0 ? ('FLATTENED! -' + lost + ' BISCUITS') : 'FLATTENED!');
+      k.bannerColor = '#ff70a6';
+      k.bannerTimer = 1.5;
+    }
+  };
+
   RaceSession.prototype.triggerSpinout = function (k, attacker) {
     if (k.starTimer > 0 || k.spinTimer > 0) return;
     k.spinTimer = 0.85;
     k.driftDir = 0;
     k.driftCharge = 0;
     var lost = this.dropBiscuits(k, 3);
+    var lostIt = this.dropHeldItem(k);
     if (attacker && attacker !== k) {
       this.addScore(attacker, 300, 'KO!');
       this.triggerCelebration(attacker);
     }
     if (k.isHuman) {
       window.MaxiCart.Audio.sfxSpinout();
-      if (lost > 0) {
+      if (lost > 0 && lostIt) {
+        k.bannerText = '-' + lost + ' BISCUITS & ITEM!';
+        k.bannerColor = '#ff5e5e';
+        k.bannerTimer = 1.5;
+      } else if (lostIt) {
+        k.bannerText = 'ITEM LOST!';
+        k.bannerColor = '#ff5e5e';
+        k.bannerTimer = 1.4;
+      } else if (lost > 0) {
         k.bannerText = '-' + lost + (lost === 1 ? ' BISCUIT!' : ' BISCUITS!');
         k.bannerColor = '#ff5e5e';
         k.bannerTimer = 1.4;
@@ -1029,18 +1315,22 @@
         var dx = b.x - a.x;
         var dy = b.y - a.y;
         var d = Math.hypot(dx, dy);
-        var minDist = 14.5;
+        var minDist = (a.giantTimer > 0 || b.giantTimer > 0) ? 20.5 : 14.5;
         if (d > 0.01 && d < minDist) {
           var overlap = (minDist - d) * 0.52;
           var nx = dx / d;
           var ny = dy / d;
-          var totalW = a.weight + b.weight;
-          a.x -= nx * overlap * (b.weight / totalW) * 2;
-          a.y -= ny * overlap * (b.weight / totalW) * 2;
-          b.x += nx * overlap * (a.weight / totalW) * 2;
-          b.y += ny * overlap * (a.weight / totalW) * 2;
+          var wA = a.giantTimer > 0 ? a.weight * 3.0 : a.weight;
+          var wB = b.giantTimer > 0 ? b.weight * 3.0 : b.weight;
+          var totalW = wA + wB;
+          a.x -= nx * overlap * (wB / totalW) * 2;
+          a.y -= ny * overlap * (wB / totalW) * 2;
+          b.x += nx * overlap * (wA / totalW) * 2;
+          b.y += ny * overlap * (wA / totalW) * 2;
           if (a.starTimer > 0 && b.starTimer <= 0) this.triggerSpinout(b, a);
           if (b.starTimer > 0 && a.starTimer <= 0) this.triggerSpinout(a, b);
+          if (a.giantTimer > 0 && b.giantTimer <= 0 && b.starTimer <= 0) this.triggerFlatten(b, a);
+          if (b.giantTimer > 0 && a.giantTimer <= 0 && a.starTimer <= 0) this.triggerFlatten(a, b);
         }
       }
       // Check if any rival runs into a player's trailed held Yarn Ball!
@@ -1751,4 +2041,6 @@
 
   window.MaxiCart.RaceSession = RaceSession;
   window.MaxiCart.GP_POINTS = GP_POINTS;
+  window.MaxiCart.ALL_ITEMS = ALL_ITEMS;
+  window.MaxiCart.ITEM_META = ITEM_META;
 })();

@@ -6,6 +6,7 @@
   var INTERNAL_H = 360;
 
   var ITEM_LABELS = {
+    biscuit_pack: '3X BISCUITS',
     treat: 'ZOOMIES',
     triple_treat: '3X TREAT',
     tennis: 'TENNIS',
@@ -14,7 +15,9 @@
     star: 'CATNIP!',
     squirrel: 'SQUIRREL!',
     turkey: 'TURKEY!',
-    leash: 'LEASH SWAP'
+    leash: 'LEASH SWAP',
+    milk: 'MILK!',
+    spaghetti: 'SPAGHETTI!'
   };
 
   // --- CRISP 5x7 BITMAP PIXEL FONT (ZERO SUBPIXEL HINTING!) ---
@@ -778,9 +781,26 @@
         var dirIdx = ((Math.round((rel / (Math.PI * 2)) * 8) % 8) + 8) % 8;
         var frameIdx = ((Math.floor(kart.animPhase) % 4) + 4) % 4;
         var kImg = sprites.karts[kart.charId][dirIdx][frameIdx];
-        var shrink = kart.squirrelTimer > 0 ? 0.68 : 1.0;
+        var scaleW = 1.0;
+        var scaleH = 1.0;
+        if (kart.giantTimer > 0) {
+          var growFrac = kart.giantTimer > 4.75 ? ((5.0 - kart.giantTimer) / 0.25)
+            : (kart.giantTimer < 0.45 ? (kart.giantTimer / 0.45) : 1.0);
+          var gScale = 1.0 + 0.56 * Math.max(0, Math.min(1, growFrac));
+          scaleW *= gScale;
+          scaleH *= gScale;
+        }
+        if (kart.flattenTimer > 0) {
+          var flatFrac = kart.flattenTimer < 0.22 ? (kart.flattenTimer / 0.22) : 1.0;
+          scaleW *= (1.0 + 0.28 * flatFrac);
+          scaleH *= (1.0 - 0.58 * flatFrac);
+        }
+        if (kart.squirrelTimer > 0) {
+          scaleW *= 0.68;
+          scaleH *= 0.68;
+        }
 
-        projectPush(kart.x, kart.y, kart.z, 19 * shrink, 19 * shrink, 950, function (s) {
+        projectPush(kart.x, kart.y, kart.z, 19 * scaleW, 19 * scaleH, 950, function (s) {
           var dx0 = Math.floor(s.sx - s.dw * 0.5);
           var dy0 = Math.floor(s.sy - s.dh);
           var dw = Math.ceil(s.dw);
@@ -797,12 +817,17 @@
             ctx.globalAlpha = 0.44;
             ctx.fillRect(dx0 - 2, dy0 - 2, dw + 4, dh + 4);
             ctx.globalAlpha = 1;
+          } else if (kart.giantTimer > 0) {
+            ctx.fillStyle = (Math.floor(timeSec * 10) % 2 === 0) ? '#ffffff' : '#38bdf8';
+            ctx.globalAlpha = 0.28;
+            ctx.fillRect(dx0 - 3, dy0 - 3, dw + 6, dh + 6);
+            ctx.globalAlpha = 1;
           }
 
           ctx.drawImage(kImg, dx0, dy0, dw, dh);
 
-          // 3-Tier Powerslide Drift Sparks! (Cyan -> Orange -> Magenta/Purple!)
-          if (kart.driftDir !== 0 && kart.driftCharge > 0.35) {
+          // 3-Tier Powerslide Drift Sparks! (Cyan -> Orange -> Magenta/Purple — only when tires are on the road!)
+          if (kart.driftDir !== 0 && kart.z <= 1 && kart.driftCharge > 0.35) {
             var sparkCol = kart.driftCharge >= 2.0 ? '#e85dff' : (kart.driftCharge >= 1.15 ? '#ff8800' : '#38f2ff');
             var sparkCore = '#ffffff';
             var spSize = Math.max(3, Math.floor(s.scale * 2.4));
@@ -828,6 +853,10 @@
           if (kart.squirrelTimer > 0) {
             var sqSz = Math.max(10, Math.floor(dw * 0.45));
             ctx.drawImage(sprites.items.squirrel, Math.floor(s.sx - sqSz * 0.5), Math.floor(dy0 - sqSz - 2), sqSz, sqSz);
+          } else if (kart.sauceTimer > 0 && kart !== opts.hudKart) {
+            // Visible spaghetti & sauce splat floating over sauced rivals so you can watch them weave!
+            var saSz = Math.max(10, Math.floor(dw * 0.42));
+            ctx.drawImage(sprites.items.spaghetti, Math.floor(s.sx - saSz * 0.5), Math.floor(dy0 - saSz - 2), saSz, saSz);
           }
 
           if (kart.hornTimer > 0) {
@@ -863,7 +892,244 @@
     drawList.sort(function (a, b) { return b.fwd - a.fwd; });
     for (var di = 0; di < drawList.length; di++) drawList[di].drawFn(drawList[di]);
 
+    // Dripping Spaghetti & Marinara Screen Splatter Overlay (covers road view, slides down screen, clears fast on boost!)
+    if (opts.hudKart && opts.hudKart.sauceTimer > 0) {
+      this.drawSpaghettiOverlay(ctx, opts.hudKart, vy, vh, vw);
+    }
+
     if (opts.hudKart) this.drawHUD(ctx, opts, vy, vh, vw);
+    ctx.restore();
+  };
+
+  Renderer.prototype.drawSpaghettiOverlay = function (ctx, kart, vy, vh, vw) {
+    var sMax = kart.sauceMax || 8.5;
+    var rem = kart.sauceTimer;
+    var elapsed = Math.max(0, sMax - rem);
+    var prog = Math.min(1, elapsed / sMax);
+    var splatPop = elapsed < 0.14 ? (0.68 + 0.32 * (elapsed / 0.14)) : 1.0;
+    var alpha = rem < 1.0 ? Math.max(0, rem / 1.0) : 1.0;
+    var seed = kart.sauceSeed || 17;
+    var compact = vh < 220;
+    var sc = (compact ? 0.56 : 1.0) * splatPop;
+
+    function h01(n) {
+      var x = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453;
+      return x - Math.floor(x);
+    }
+
+    function drawNoodleCurve(x1, y1, cx1, cy1, cx2, cy2, x2, y2, thick) {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#8c5a06';
+      ctx.lineWidth = Math.max(4, Math.floor(thick * sc));
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.bezierCurveTo(cx1, cy1, cx2, cy2, x2, y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffd84d';
+      ctx.lineWidth = Math.max(2, Math.floor((thick - 2.4) * sc));
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.bezierCurveTo(cx1, cy1, cx2, cy2, x2, y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fff3b0';
+      ctx.lineWidth = Math.max(1, Math.floor((thick - 4.4) * sc));
+      ctx.beginPath();
+      ctx.moveTo(x1, y1 - 1);
+      ctx.bezierCurveTo(cx1, cy1 - 1, cx2, cy2 - 1, x2, y2 - 1);
+      ctx.stroke();
+    }
+
+    // Sauce & pasta slowly run down the viewport over 8.5s (accelerating faster if boosting!)
+    var slideY = (prog * 0.22 + prog * prog * 0.60) * vh;
+
+    // 9 organic splattery marinara + heavy pasta clusters covering key sightlines
+    var blobs = [
+      { fx: 0.16, fy: 0.22, r: 46, meatball: true,  drip: 1.15 },
+      { fx: 0.37, fy: 0.20, r: 54, meatball: false, drip: 1.28 },
+      { fx: 0.56, fy: 0.25, r: 58, meatball: true,  drip: 1.35 },
+      { fx: 0.77, fy: 0.21, r: 50, meatball: false, drip: 1.12 },
+      { fx: 0.86, fy: 0.42, r: 44, meatball: true,  drip: 1.24 },
+      { fx: 0.14, fy: 0.46, r: 46, meatball: false, drip: 1.18 },
+      { fx: 0.34, fy: 0.48, r: 56, meatball: false, drip: 1.28 },
+      { fx: 0.54, fy: 0.52, r: 58, meatball: true,  drip: 1.22 },
+      { fx: 0.72, fy: 0.47, r: 50, meatball: false, drip: 1.30 }
+    ];
+
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.95;
+
+    // Pass 1: Loose flying marinara micro-droplets scattered across the whole screen!
+    for (var d0 = 0; d0 < 46; d0++) {
+      var dx = Math.floor((0.06 + h01(d0 * 3 + 1) * 0.88) * vw);
+      var dy = Math.floor(vy + (0.08 + h01(d0 * 3 + 2) * 0.70) * vh + slideY * (0.75 + h01(d0 * 3 + 3) * 0.65));
+      var dr = Math.max(2, Math.floor((2 + h01(d0 * 3 + 4) * 6.5) * sc));
+      ctx.fillStyle = (d0 % 3 === 0) ? '#9e1313' : '#d62424';
+      ctx.beginPath();
+      ctx.arc(dx, dy, dr, 0, Math.PI * 2);
+      ctx.fill();
+      if (dr >= 4) {
+        var tinyDrip = Math.floor((4 + prog * 26 * h01(d0 + 99)) * sc);
+        ctx.fillRect(dx - Math.floor(dr * 0.45), dy, Math.max(2, Math.floor(dr * 0.9)), tinyDrip);
+      }
+    }
+
+    // Pass 2: Jagged organic marinara splashes, running drip rivulets & satellite splatters
+    for (var i = 0; i < blobs.length; i++) {
+      var b = blobs[i];
+      var jx = (h01(i * 19 + 1) - 0.5) * 44 * sc;
+      var jy = (h01(i * 19 + 2) - 0.5) * 28 * sc;
+      var cx = Math.floor(b.fx * vw + jx);
+      var cy = Math.floor(vy + b.fy * vh + jy + slideY * b.drip);
+      var r = Math.floor(b.r * sc);
+      b._cx = cx; b._cy = cy; b._r = r;
+
+      // 4 uneven running marinara drip trails with bulbous droplet tips!
+      for (var drp = 0; drp < 4; drp++) {
+        var dOffX = Math.floor((-0.68 + drp * 0.45 + (h01(i * 11 + drp) - 0.5) * 0.16) * r);
+        var dW = Math.max(3, Math.floor((5 + h01(i * 13 + drp) * 7) * sc));
+        var dLen = Math.floor((16 + prog * (68 + h01(i * 17 + drp) * 85) * b.drip) * sc);
+        ctx.fillStyle = (drp % 2 === 0) ? '#9c1212' : '#cf2121';
+        ctx.fillRect(cx + dOffX - Math.floor(dW * 0.5), cy, dW, dLen);
+        ctx.beginPath();
+        ctx.arc(cx + dOffX, cy + dLen, Math.max(2, Math.floor(dW * 0.65)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Irregular 18-point jagged radial marinara splash shape (no neat circles!)
+      var pts = 18;
+      ctx.fillStyle = '#7a0d0d';
+      ctx.beginPath();
+      for (var v = 0; v < pts; v++) {
+        var ang = (v / pts) * Math.PI * 2;
+        var spike = (v % 2 === 0)
+          ? (0.96 + h01(i * 41 + v) * 0.48)
+          : (0.58 + h01(i * 41 + v) * 0.24);
+        var vx = cx + Math.cos(ang) * (r * spike + 2);
+        var vy2 = cy + Math.sin(ang) * (r * spike * 0.88 + 2);
+        if (v === 0) ctx.moveTo(vx, vy2);
+        else ctx.lineTo(vx, vy2);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#d42222';
+      ctx.beginPath();
+      for (var v2 = 0; v2 < pts; v2++) {
+        var ang2 = (v2 / pts) * Math.PI * 2;
+        var spike2 = (v2 % 2 === 0)
+          ? (0.92 + h01(i * 41 + v2) * 0.46)
+          : (0.55 + h01(i * 41 + v2) * 0.24);
+        var vx2 = cx + Math.cos(ang2) * (r * spike2);
+        var vy3 = cy + Math.sin(ang2) * (r * spike2 * 0.86);
+        if (v2 === 0) ctx.moveTo(vx2, vy3);
+        else ctx.lineTo(vx2, vy3);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      // Radial flung satellite splash droplets around each blob
+      for (var sat = 0; sat < 6; sat++) {
+        var sAng = (sat / 6) * Math.PI * 2 + h01(i * 23 + sat) * 0.7;
+        var sDist = r * (1.15 + h01(i * 29 + sat) * 0.55);
+        var sRad = Math.max(3, Math.floor((4 + h01(i * 31 + sat) * 8) * sc));
+        ctx.fillStyle = (sat % 2 === 0) ? '#c91c1c' : '#e03131';
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(sAng) * sDist, cy + Math.sin(sAng) * sDist * 0.86, sRad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Glossy marinara highlights
+      ctx.fillStyle = '#ff7261';
+      ctx.fillRect(cx - Math.floor(r * 0.42), cy - Math.floor(r * 0.36), Math.floor(r * 0.34), Math.max(3, Math.floor(5 * sc)));
+      ctx.fillRect(cx + Math.floor(r * 0.14), cy + Math.floor(r * 0.18), Math.floor(r * 0.22), Math.max(2, Math.floor(4 * sc)));
+    }
+
+    // Pass 3: HEAPS of tangled golden spaghetti noodles bridging & smothering every splash!
+    for (var ln = 0; ln < 18; ln++) {
+      var lx1 = Math.floor((0.08 + h01(ln * 7 + 501) * 0.80) * vw);
+      var ly1 = Math.floor(vy + (0.10 + h01(ln * 7 + 502) * 0.52) * vh + slideY * (0.95 + h01(ln + 600) * 0.35));
+      var spanX = ((h01(ln * 7 + 503) - 0.5) * 180) * sc;
+      var spanY = (35 + h01(ln * 7 + 504) * 75 + prog * 36) * sc;
+      drawNoodleCurve(
+        lx1, ly1,
+        lx1 + spanX * 0.35 + ((ln % 2 === 0 ? 34 : -34) * sc), ly1 + spanY * 0.25,
+        lx1 + spanX * 0.70 + ((ln % 2 === 0 ? -36 : 36) * sc), ly1 + spanY * 0.75,
+        lx1 + spanX, ly1 + spanY,
+        6.5
+      );
+    }
+
+    // Pass 4: Dense tangled pasta nests, dangling noodles, meatballs, parmesan & basil on each splash!
+    for (var j = 0; j < blobs.length; j++) {
+      var bb = blobs[j];
+      var bcx = bb._cx, bcy = bb._cy, br = bb._r;
+
+      // 8 criss-crossing squiggly spaghetti strands piled right on each marinara splash!
+      for (var n = 0; n < 8; n++) {
+        var na = (n / 8) * Math.PI + (h01(j * 53 + n) - 0.5) * 0.55;
+        var len = br * (1.05 + h01(j * 59 + n) * 0.55);
+        var ox1 = bcx - Math.cos(na) * len;
+        var oy1 = bcy - Math.sin(na) * len * 0.8;
+        var ox2 = bcx + Math.cos(na) * len;
+        var oy2 = bcy + Math.sin(na) * len * 0.8 + Math.floor(prog * 22 * sc);
+        var bend = ((n % 2 === 0 ? 1 : -1) * (16 + h01(j * 61 + n) * 26)) * sc;
+        var px = -Math.sin(na), py = Math.cos(na);
+        drawNoodleCurve(
+          ox1, oy1,
+          bcx - Math.cos(na) * len * 0.35 + px * bend, bcy - Math.sin(na) * len * 0.3 + py * bend,
+          bcx + Math.cos(na) * len * 0.35 - px * bend, bcy + Math.sin(na) * len * 0.3 - py * bend + prog * 14 * sc,
+          ox2, oy2,
+          6.8
+        );
+      }
+
+      // 3 long dangling wavy spaghetti strands sliding downward from each splash!
+      for (var dn = 0; dn < 3; dn++) {
+        var dx0 = bcx + Math.floor((-0.55 + dn * 0.55) * br);
+        var dy0 = bcy + Math.floor((h01(j * 71 + dn) - 0.3) * br * 0.5);
+        var dLen2 = Math.floor((34 + h01(j * 73 + dn) * 44 + prog * 78) * sc);
+        var sway = ((dn % 2 === 0 ? 1 : -1) * 18) * sc;
+        drawNoodleCurve(
+          dx0, dy0,
+          dx0 + sway, dy0 + dLen2 * 0.34,
+          dx0 - sway, dy0 + dLen2 * 0.68,
+          dx0 + sway * 0.4, dy0 + dLen2,
+          6.2
+        );
+      }
+
+      // Chunky meatball + marinara glaze!
+      if (bb.meatball) {
+        var mr = Math.max(6, Math.floor(14 * sc));
+        var mx = bcx + Math.floor((h01(j * 83) - 0.5) * br * 0.45);
+        var my = bcy + Math.floor((h01(j * 89) - 0.5) * br * 0.35);
+        ctx.fillStyle = '#3b1906';
+        ctx.beginPath();
+        ctx.arc(mx, my, mr + 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#7a3b18';
+        ctx.beginPath();
+        ctx.arc(mx, my, mr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#a85a2c';
+        ctx.fillRect(mx - Math.floor(mr * 0.45), my - Math.floor(mr * 0.45), Math.floor(mr * 0.5), Math.max(2, Math.floor(4 * sc)));
+        // Red sauce dab on top of meatball
+        ctx.fillStyle = '#d92626';
+        ctx.fillRect(mx - Math.floor(mr * 0.2), my + Math.floor(mr * 0.1), Math.floor(mr * 0.6), Math.max(3, Math.floor(5 * sc)));
+      }
+
+      // Grated parmesan cheese flecks & fresh green basil bits!
+      for (var p = 0; p < 7; p++) {
+        var pmx = bcx + Math.floor((h01(j * 97 + p * 2) - 0.5) * br * 1.4);
+        var pmy = bcy + Math.floor((h01(j * 97 + p * 2 + 1) - 0.5) * br * 1.2);
+        ctx.fillStyle = (p < 5) ? '#fff6d1' : '#2fb84f';
+        var psz = Math.max(2, Math.floor((p < 5 ? 3 : 6) * sc));
+        ctx.fillRect(pmx, pmy, psz, Math.max(2, Math.floor((p < 5 ? 3 : 4) * sc)));
+      }
+    }
+
     ctx.restore();
   };
 
@@ -913,25 +1179,53 @@
     var biscLabel = kart.coins + '/10 ' + (kart.coins >= 10 ? 'MAX!' : 'SPD+');
     drawPixelText(ctx, biscLabel, 33 + pSize, vy + (compact ? 29 : 37), 1, kart.coins >= 10 ? '#4ade80' : '#ffd54f', 'left', '#000');
 
-    // Speed & 3-Tier Drift Gauge (Bottom-Center-Left)
+    // Speed & 3-Tier Drift Gauge (doubles as Live Timed-Start Rev Gauge during 3-2-1 countdown!)
     var barX = 16 + pBoxW;
     var barY = vy + vh - (compact ? 22 : 26);
     var barW = compact ? 96 : 132;
     var barH = compact ? 12 : 14;
     ctx.fillStyle = 'rgba(10,14,28,0.78)';
     ctx.fillRect(barX, barY, barW, barH);
-    var spdFrac = Math.max(0, Math.min(1, kart.speed / (kart.maxSpeed * 1.15)));
-    ctx.fillStyle = kart.boostTimer > 0 ? '#ff6b00'
-      : (kart.driftCharge >= 2.0 ? '#e85dff'
-      : (kart.driftCharge >= 1.15 ? '#ff9e00'
-      : (kart.driftCharge > 0.35 ? '#38f2ff' : '#4ade80')));
-    ctx.fillRect(barX + 1, barY + 1, Math.floor((barW - 2) * spdFrac), barH - 2);
+    if (race.countdownTimer > 0) {
+      var revMax = 2.45;
+      var rev = kart.startRevTime || 0;
+      var sweetX0 = barX + 1 + Math.floor((barW - 2) * (1.05 / revMax));
+      var sweetX1 = barX + 1 + Math.floor((barW - 2) * (2.05 / revMax));
+      // Subtle sweet-spot & redline background bands
+      ctx.fillStyle = 'rgba(74, 222, 128, 0.24)';
+      ctx.fillRect(sweetX0, barY + 1, sweetX1 - sweetX0, barH - 2);
+      ctx.fillStyle = 'rgba(255, 59, 59, 0.28)';
+      ctx.fillRect(sweetX1, barY + 1, (barX + barW - 1) - sweetX1, barH - 2);
+
+      var revFrac = Math.max(0, Math.min(1, rev / revMax));
+      var revHot = rev > 2.05;
+      ctx.fillStyle = revHot
+        ? ((Math.floor(opts.timeSec * 18) % 2 === 0) ? '#ff3b3b' : '#ff9e00')
+        : (rev >= 1.05 ? '#4ade80' : (rev >= 0.35 ? '#ffd54f' : '#56c2ff'));
+      ctx.fillRect(barX + 1, barY + 1, Math.floor((barW - 2) * revFrac), barH - 2);
+      // Crisp sweet-spot tick lines
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(sweetX0, barY, 1, barH);
+      ctx.fillRect(sweetX1, barY, 1, barH);
+      if (!compact) {
+        var rLbl = revHot ? 'OVERHEAT!' : (rev >= 1.05 ? 'ROCKET ZONE!' : 'START REV');
+        drawPixelText(ctx, rLbl, barX, barY - 10, 1, revHot ? '#ff5e5e' : (rev >= 1.05 ? '#4ade80' : '#a8c4ff'), 'left', '#000');
+      }
+    } else {
+      var spdFrac = Math.max(0, Math.min(1, kart.speed / (kart.maxSpeed * 1.15)));
+      ctx.fillStyle = kart.boostTimer > 0 ? '#ff6b00'
+        : (kart.driftCharge >= 2.0 ? '#e85dff'
+        : (kart.driftCharge >= 1.15 ? '#ff9e00'
+        : (kart.driftCharge > 0.35 ? '#38f2ff' : '#4ade80')));
+      ctx.fillRect(barX + 1, barY + 1, Math.floor((barW - 2) * spdFrac), barH - 2);
+    }
     ctx.strokeStyle = '#7aa6ff';
     ctx.lineWidth = 1;
     ctx.strokeRect(barX, barY, barW, barH);
 
-    // Item Roulette Box (Top-Center — also directly tappable to use/hold item!)
-    if (race.mode !== 'tt') {
+    // Item Roulette Box (Top-Center — also directly tappable to use/hold item; hidden in Time Trial or No-Items mode!)
+    var hasItemsEnabled = race.mode !== 'tt' && (!race.allowedItems || race.allowedItems.length > 0);
+    if (hasItemsEnabled) {
       var boxSz = compact ? 36 : 48;
       var bx0 = Math.floor(vw * 0.5 - boxSz * 0.5);
       var by0 = vy + 7;
@@ -955,6 +1249,8 @@
           drawPixelText(ctx, lbl, bx0 + boxSz * 0.5, by0 + boxSz + 4, 1, kart.holdingYarn ? '#ff94d4' : '#ffe880', 'center', '#000');
         }
       }
+    } else if (kart.playerIdx === 0) {
+      this.tapZones.itemBox = null;
     }
 
     // Race Timer & Live Score Counter (Top-Right — Crisp Pixel Text!)
