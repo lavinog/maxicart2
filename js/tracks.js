@@ -27,6 +27,12 @@
       name: 'Zoomies Cup',
       subtitle: 'Snowy peaks, neon rooftops, toybox turns & cosmic rainbow speed!',
       tracks: ['husky_peaks', 'midnight_alley', 'toybox_speedway', 'rainbow_collar']
+    },
+    {
+      id: 'adventure',
+      name: 'Adventure Cup',
+      subtitle: 'Towering redwoods, Texas ranchland, big-city avenues & volcanic magma!',
+      tracks: ['redwood_trail', 'lone_star_ranch', 'metro_barkway', 'lava_caldera']
     }
   ];
 
@@ -336,6 +342,168 @@
         [0.16, 0.80], [0.14, 0.42], [0.28, 0.15], [0.58, 0.18],
         [0.82, 0.16], [0.88, 0.46], [0.68, 0.56], [0.82, 0.80],
         [0.52, 0.87], [0.32, 0.76]
+      ]
+    },
+    {
+      id: 'redwood_trail',
+      cup: 'adventure',
+      name: 'Redwood Paws Forest',
+      tagline: 'Towering Pacific Northwest redwoods, misty pines, ferns & creek jumps!',
+      musicTheme: 'redwood_trail',
+      roadWidth: 112,
+      shoulderWidth: 72,
+      wallTheme: { h: 21, colA: '#6e4226', colB: '#59331c', top: '#3c8549', base: '#2b190d', post: '#472814' },
+      skidColor: [28, 22, 16],
+      skyTop: '#2c6b82',
+      skyMid: '#7cb5c2',
+      skyBot: '#d6ebe6',
+      horizonType: 'forest',
+      fogColor: [188, 218, 212],
+      offroadPalette: ['#1f4d2d', '#183d23', '#2a633b', '#384f2b'],
+      roadPalette: ['#52585e', '#454b52', '#646b73'],
+      curbColors: ['#8c542b', '#e6dec8'],
+      tileStyle: 'forest',
+      propTypes: ['tree_redwood', 'tree_redwood', 'tree_redwood', 'moss_rock', 'fern_cluster', 'trail_sign'],
+      boostIndices: [0.11, 0.37, 0.67, 0.90],
+      jumpIndices: [
+        { s: 0.258, side: 0.0 },
+        { s: 0.578, side: -0.22 },
+        { s: 0.788, side: 0.22 }
+      ],
+      itemBoxIndices: [0.16, 0.46, 0.74],
+      mudPatches: [
+        { s: 0.28, side: 0.0, r: 34, color: '#3b9cc2' },
+        { s: 0.60, side: -0.22, r: 34, color: '#3b9cc2' },
+        { s: 0.81, side: 0.22, r: 34, color: '#4d3621' }
+      ],
+      icePatches: [],
+      movers: [],
+      points: [
+        [0.16, 0.82], [0.15, 0.46], [0.22, 0.16], [0.46, 0.20],
+        [0.64, 0.14], [0.86, 0.26], [0.82, 0.56], [0.62, 0.52],
+        [0.74, 0.82], [0.42, 0.86]
+      ]
+    },
+    {
+      id: 'lone_star_ranch',
+      cup: 'adventure',
+      name: 'Lone Star Ranch',
+      tagline: 'Sunlit Texas ranchland, cacti, windmills, mesas & rolling tumbleweeds!',
+      musicTheme: 'lone_star_ranch',
+      roadWidth: 116,
+      shoulderWidth: 74,
+      wallTheme: { h: 20, colA: '#b5743c', colB: '#9e622f', top: '#e3b57d', base: '#4f2c12', post: '#78461e' },
+      skidColor: [82, 46, 22],
+      skyTop: '#1b78d6',
+      skyMid: '#70b8f0',
+      skyBot: '#ffe2a8',
+      horizonType: 'ranch',
+      fogColor: [242, 214, 168],
+      offroadPalette: ['#d49c59', '#c78c48', '#deaa68', '#b87c3b'],
+      roadPalette: ['#ad6b3e', '#995b31', '#bf7c4d'],
+      curbColors: ['#c93b2b', '#f7eed7'],
+      tileStyle: 'dirt',
+      propTypes: ['cactus', 'windmill', 'wagon_wheel', 'hay_bale'],
+      boostIndices: [0.12, 0.41, 0.69, 0.89],
+      jumpIndices: [
+        { s: 0.238, side: 0.0 },
+        { s: 0.518, side: 0.22 },
+        { s: 0.748, side: 0.0 }
+      ],
+      itemBoxIndices: [0.16, 0.46, 0.80],
+      mudPatches: [
+        { s: 0.54, side: 0.22, r: 35, color: '#6b4222' }
+      ],
+      icePatches: [],
+      movers: [
+        { type: 'tumbleweed', s: 0.26, amp: 36, speed: 1.7, phase: 0.4 },
+        { type: 'tumbleweed', s: 0.77, amp: 36, speed: 1.9, phase: 2.8 }
+      ],
+      points: [
+        [0.18, 0.82], [0.16, 0.52], [0.18, 0.18], [0.50, 0.14],
+        [0.84, 0.20], [0.87, 0.48], [0.68, 0.60], [0.82, 0.82],
+        [0.52, 0.88], [0.32, 0.76]
+      ]
+    },
+    {
+      id: 'metro_barkway',
+      cup: 'adventure',
+      name: 'Metro Barkway',
+      tagline: 'Sunny big-city boulevards, towering skyscrapers, traffic lights & crosswalks!',
+      musicTheme: 'metro_barkway',
+      roadWidth: 116,
+      shoulderWidth: 66,
+      wallTheme: { h: 22, colA: '#b8c0cc', colB: '#9fa8b5', top: '#ffd54f', base: '#3d4452', post: '#6c7585' },
+      skidColor: [20, 22, 28],
+      skyTop: '#1e6bd6',
+      skyMid: '#68b0f2',
+      skyBot: '#d9ecff',
+      horizonType: 'metro',
+      fogColor: [198, 224, 248],
+      offroadPalette: ['#9aa1ad', '#8c94a1', '#aeb5c2', '#7e8694'],
+      roadPalette: ['#424754', '#383c47', '#4e5463'],
+      curbColors: ['#ffd54f', '#2b303d'],
+      tileStyle: 'city_ave',
+      propTypes: ['traffic_light', 'city_hydrant', 'street_tree', 'city_kiosk'],
+      boostIndices: [0.10, 0.35, 0.63, 0.88],
+      jumpIndices: [
+        { s: 0.248, side: 0.0 },
+        { s: 0.498, side: -0.24 },
+        { s: 0.758, side: 0.0 }
+      ],
+      itemBoxIndices: [0.15, 0.43, 0.71],
+      mudPatches: [
+        { s: 0.52, side: -0.24, r: 34, color: '#3fa9db' }
+      ],
+      icePatches: [],
+      movers: [
+        { type: 'roomba', s: 0.27, amp: 34, speed: 1.8, phase: 0.9 },
+        { type: 'roomba', s: 0.78, amp: 32, speed: 2.1, phase: 3.4 }
+      ],
+      points: [
+        [0.15, 0.84], [0.15, 0.50], [0.15, 0.16], [0.48, 0.16],
+        [0.54, 0.36], [0.85, 0.18], [0.86, 0.54], [0.84, 0.84],
+        [0.52, 0.84], [0.34, 0.84]
+      ]
+    },
+    {
+      id: 'lava_caldera',
+      cup: 'adventure',
+      name: 'Lava Paws Caldera',
+      tagline: 'Volcanic obsidian circuit, magma lakes, glowing spires & fiery jumps!',
+      musicTheme: 'lava_caldera',
+      roadWidth: 110,
+      shoulderWidth: 64,
+      wallTheme: { h: 22, colA: '#30273d', colB: '#241c2e', top: '#ff6b00', base: '#140f1c', post: '#473959' },
+      skidColor: [255, 110, 20],
+      skyTop: '#1a0714',
+      skyMid: '#5c1414',
+      skyBot: '#c94316',
+      horizonType: 'lava',
+      fogColor: [165, 58, 22],
+      offroadPalette: ['#d93800', '#ff5900', '#b82500', '#ff8c00'],
+      roadPalette: ['#302b38', '#26212e', '#3e374a'],
+      curbColors: ['#ff6b00', '#ffd54f'],
+      tileStyle: 'lava',
+      propTypes: ['obsidian_spire', 'lava_torch', 'magma_rock'],
+      boostIndices: [0.11, 0.34, 0.58, 0.82, 0.92],
+      jumpIndices: [
+        { s: 0.228, side: 0.0 },
+        { s: 0.458, side: 0.22 },
+        { s: 0.698, side: -0.22 }
+      ],
+      itemBoxIndices: [0.15, 0.42, 0.74],
+      mudPatches: [
+        { s: 0.25, side: 0.0, r: 34, color: '#ff4d00' },
+        { s: 0.48, side: 0.22, r: 34, color: '#ff4d00' },
+        { s: 0.72, side: -0.22, r: 34, color: '#ff4d00' }
+      ],
+      icePatches: [],
+      movers: [],
+      points: [
+        [0.16, 0.82], [0.14, 0.46], [0.26, 0.16], [0.54, 0.15],
+        [0.72, 0.32], [0.87, 0.20], [0.86, 0.56], [0.64, 0.62],
+        [0.78, 0.84], [0.44, 0.86]
       ]
     }
   ];
@@ -668,6 +836,34 @@
           ctx.fillStyle = 'rgba(235, 248, 255, 0.45)';
           ctx.fillRect(p.x - p.nx * (rw * 0.42) - 5, p.y - p.ny * (rw * 0.42) - 5, 10, 10);
           ctx.fillRect(p.x + p.nx * (rw * 0.42) - 5, p.y + p.ny * (rw * 0.42) - 5, 10, 10);
+        } else if (def.tileStyle === 'city_ave') {
+          // Big-city avenue double yellow center lines & occasional crosswalk stripes!
+          ctx.beginPath();
+          ctx.moveTo(p.x - p.nx * 4, p.y - p.ny * 4);
+          ctx.lineTo(pNext.x - pNext.nx * 4, pNext.y - pNext.ny * 4);
+          ctx.moveTo(p.x + p.nx * 4, p.y + p.ny * 4);
+          ctx.lineTo(pNext.x + pNext.nx * 4, pNext.y + pNext.ny * 4);
+          ctx.strokeStyle = '#ffd54f';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          if (ri % 32 === 12) {
+            ctx.beginPath();
+            ctx.moveTo(p.x - p.nx * (rw * 0.44), p.y - p.ny * (rw * 0.44));
+            ctx.lineTo(p.x + p.nx * (rw * 0.44), p.y + p.ny * (rw * 0.44));
+            ctx.strokeStyle = 'rgba(255,255,255,0.68)';
+            ctx.lineWidth = 10;
+            ctx.stroke();
+          }
+        } else if (def.tileStyle === 'lava') {
+          // Glowing magma edge veins along volcanic basalt road!
+          ctx.beginPath();
+          ctx.moveTo(p.x - p.nx * (rw * 0.44), p.y - p.ny * (rw * 0.44));
+          ctx.lineTo(pNext.x - pNext.nx * (rw * 0.44), pNext.y - pNext.ny * (rw * 0.44));
+          ctx.moveTo(p.x + p.nx * (rw * 0.44), p.y + p.ny * (rw * 0.44));
+          ctx.lineTo(pNext.x + pNext.nx * (rw * 0.44), pNext.y + pNext.ny * (rw * 0.44));
+          ctx.strokeStyle = (ri % 4 < 2) ? '#ff5400' : '#ff9e00';
+          ctx.lineWidth = 3;
+          ctx.stroke();
         } else {
           // Crisp asphalt / gravel aggregate speckles across the road!
           for (var sp = 0; sp < 4; sp++) {
@@ -677,8 +873,8 @@
           }
         }
 
-        // Dashed center racing line
-        if (ri % 4 < 2) {
+        // Dashed center racing line (skipped on city_ave which draws double yellow lines)
+        if (ri % 4 < 2 && def.tileStyle !== 'city_ave') {
           ctx.beginPath();
           ctx.moveTo(p.x, p.y);
           ctx.lineTo(pNext.x, pNext.y);
@@ -906,11 +1102,11 @@
     props.push({ x: startWp.x - startWp.nx * (rw * 0.5 + 14), y: startWp.y - startWp.ny * (rw * 0.5 + 14), type: 'start_pylon', scale: 1.25 });
     props.push({ x: startWp.x + startWp.nx * (rw * 0.5 + 14), y: startWp.y + startWp.ny * (rw * 0.5 + 14), type: 'start_pylon', scale: 1.25 });
 
-    var propStep = 7;
+    var propStep = def.horizonType === 'forest' ? 4 : 7;
     for (var wi2 = 4; wi2 < waypoints.length; wi2 += propStep) {
       var wp2 = waypoints[wi2];
       for (var si2 = -1; si2 <= 1; si2 += 2) {
-        var distOut = def.isRainbow ? (rw * 0.5 + 34 + rand() * 34) : (wallDist + 22 + rand() * 68);
+        var distOut = def.isRainbow ? (rw * 0.5 + 34 + rand() * 34) : (wallDist + 20 + rand() * 72);
         var px2 = wp2.x + wp2.nx * si2 * distOut;
         var py2 = wp2.y + wp2.ny * si2 * distOut;
         if (px2 < 48 || px2 > W - 48 || py2 < 48 || py2 > H - 48) continue;
@@ -918,7 +1114,8 @@
         var validBg = def.isRainbow ? (tCode === TERRAIN.FALL_VOID) : (tCode === TERRAIN.WALL);
         if (validBg) {
           var pType = def.propTypes[Math.floor(rand() * def.propTypes.length)];
-          props.push({ x: px2, y: py2, type: pType, scale: 0.9 + rand() * 0.42 });
+          var pScale = (pType === 'tree_redwood') ? (1.75 + rand() * 0.55) : ((pType === 'windmill') ? (1.35 + rand() * 0.35) : (0.9 + rand() * 0.42));
+          props.push({ x: px2, y: py2, type: pType, scale: pScale });
         }
       }
     }

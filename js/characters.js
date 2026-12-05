@@ -1495,6 +1495,123 @@
       boxOut(ctx, 6, 22, 36, 14, '#ffd54f', '#4d3000');
       px(ctx, 14, 18, 20, 22, '#fff5b8');
       px(ctx, 20, 22, 8, 14, '#ffffff');
+    } else if (type === 'tree_redwood') {
+      // Towering Pacific Northwest Redwood / Giant Douglas Fir!
+      boxOut(ctx, 18, 34, 12, 24, '#7a3b22', '#261008');
+      px(ctx, 20, 35, 4, 22, '#9e5232');
+      px(ctx, 26, 36, 2, 20, '#542514');
+      // 4 tall tiered evergreen conifer boughs reaching all the way to the top!
+      boxOut(ctx, 4, 30, 40, 11, '#1c5433', '#092112');
+      px(ctx, 7, 32, 32, 5, '#2b784a');
+      boxOut(ctx, 7, 21, 34, 11, '#1f613a', '#092112');
+      px(ctx, 10, 23, 26, 5, '#348c57');
+      boxOut(ctx, 11, 12, 26, 11, '#256e43', '#092112');
+      px(ctx, 14, 14, 18, 5, '#3fa367');
+      boxOut(ctx, 16, 2, 16, 12, '#2d804f', '#092112');
+      px(ctx, 20, 4, 7, 6, '#56bf7f');
+    } else if (type === 'moss_rock') {
+      boxOut(ctx, 6, 32, 36, 24, '#6b7280', '#1f242e');
+      px(ctx, 9, 34, 28, 12, '#8b93a3');
+      // Lush PNW green moss cap
+      boxOut(ctx, 8, 29, 32, 9, '#3b8f48', '#143819');
+      px(ctx, 11, 31, 22, 4, '#63c46e');
+    } else if (type === 'trail_sign') {
+      boxOut(ctx, 21, 24, 6, 34, '#6e4522', '#261508');
+      boxOut(ctx, 6, 14, 36, 14, '#245938', '#0c2415');
+      px(ctx, 8, 16, 32, 10, '#2e7348');
+      px(ctx, 12, 19, 20, 2, '#f5f0d8');
+      px(ctx, 12, 23, 14, 2, '#ffd54f');
+    } else if (type === 'fern_cluster') {
+      boxOut(ctx, 6, 36, 36, 20, '#25703c', '#0b2914');
+      px(ctx, 10, 32, 8, 18, '#3ea359');
+      px(ctx, 20, 28, 8, 22, '#52bd6e');
+      px(ctx, 30, 33, 8, 17, '#3ea359');
+    } else if (type === 'cactus') {
+      // Texas / Desert Saguaro Cactus with yellow blossom!
+      boxOut(ctx, 18, 8, 12, 50, '#2f8c46', '#103619');
+      px(ctx, 21, 10, 4, 46, '#4ec46a');
+      boxOut(ctx, 7, 22, 11, 8, '#2f8c46', '#103619');
+      boxOut(ctx, 7, 14, 7, 14, '#2f8c46', '#103619');
+      px(ctx, 9, 16, 2, 10, '#4ec46a');
+      boxOut(ctx, 30, 26, 11, 8, '#2f8c46', '#103619');
+      boxOut(ctx, 34, 18, 7, 14, '#2f8c46', '#103619');
+      px(ctx, 36, 20, 2, 10, '#4ec46a');
+      px(ctx, 21, 5, 6, 4, '#ffd54f'); // desert blossom!
+    } else if (type === 'windmill') {
+      // Classic Texas Ranch Windmill Tower!
+      px(ctx, 16, 22, 4, 36, '#7a502c');
+      px(ctx, 28, 22, 4, 36, '#7a502c');
+      px(ctx, 16, 32, 16, 3, '#5c391c');
+      px(ctx, 14, 44, 20, 3, '#5c391c');
+      // Steel turbine wheel
+      boxOut(ctx, 10, 4, 28, 24, '#aeb8c7', '#232836');
+      px(ctx, 14, 8, 20, 16, '#dce4f0');
+      px(ctx, 22, 4, 4, 24, '#5a6375');
+      px(ctx, 10, 14, 28, 4, '#5a6375');
+      boxOut(ctx, 20, 12, 8, 8, '#e63946', '#4d0a10');
+    } else if (type === 'wagon_wheel') {
+      boxOut(ctx, 10, 22, 28, 34, '#8f592b', '#2b1708');
+      px(ctx, 14, 26, 20, 26, '#c2834a');
+      px(ctx, 17, 29, 14, 20, '#3a2210');
+      px(ctx, 22, 24, 4, 30, '#8f592b');
+      px(ctx, 12, 37, 24, 4, '#8f592b');
+      boxOut(ctx, 20, 35, 8, 8, '#543216', '#211105');
+    } else if (type === 'tumbleweed') {
+      // Rolling Texas Tumbleweed moving hazard!
+      pixelCircle(ctx, 24, 40, 15, '#b58445', '#3d270e');
+      pixelCircle(ctx, 24, 40, 11, '#cf9e59', '#6e491c');
+      px(ctx, 15, 36, 18, 2, '#6e491c');
+      px(ctx, 17, 43, 14, 2, '#6e491c');
+      px(ctx, 22, 30, 3, 20, '#875c26');
+    } else if (type === 'traffic_light') {
+      // Big City Intersection Traffic Light!
+      boxOut(ctx, 21, 24, 6, 34, '#4b5563', '#14171f');
+      boxOut(ctx, 15, 4, 18, 26, '#ffd54f', '#261c00');
+      px(ctx, 18, 7, 12, 20, '#181a24');
+      px(ctx, 21, 9, 6, 4, '#ff3b3b');
+      px(ctx, 21, 15, 6, 4, '#ffd54f');
+      px(ctx, 21, 21, 6, 4, '#4ade80');
+    } else if (type === 'city_hydrant') {
+      boxOut(ctx, 15, 24, 18, 32, '#f5b800', '#4d3200');
+      px(ctx, 18, 27, 6, 26, '#ffe570');
+      boxOut(ctx, 11, 32, 26, 7, '#f5b800', '#4d3200');
+      boxOut(ctx, 17, 18, 14, 7, '#d99b00', '#4d3200');
+    } else if (type === 'street_tree') {
+      boxOut(ctx, 10, 44, 28, 14, '#b8533d', '#3d170f'); // brick planter
+      px(ctx, 12, 46, 24, 4, '#d96e57');
+      boxOut(ctx, 20, 28, 8, 18, '#7a4b26', '#261508');
+      boxOut(ctx, 8, 8, 32, 24, '#2d964b', '#0d3618');
+      px(ctx, 12, 11, 22, 12, '#54c973');
+    } else if (type === 'city_kiosk') {
+      boxOut(ctx, 6, 22, 36, 36, '#334155', '#0f172a');
+      px(ctx, 10, 28, 28, 14, '#7ce8ff');
+      // Red & white striped city awning!
+      for (var aw = 4; aw < 42; aw += 8) {
+        px(ctx, aw, 16, 4, 8, '#e63946');
+        px(ctx, aw + 4, 16, 4, 8, '#ffffff');
+      }
+      px(ctx, 4, 15, 40, 2, '#14171f');
+    } else if (type === 'obsidian_spire') {
+      // Volcanic Basalt Spire with Glowing Magma Veins!
+      boxOut(ctx, 10, 26, 28, 32, '#221c2e', '#08060d');
+      boxOut(ctx, 15, 10, 18, 24, '#2e263d', '#08060d');
+      boxOut(ctx, 20, 3, 8, 12, '#3d3352', '#08060d');
+      // Glowing lava cracks
+      px(ctx, 22, 14, 3, 28, '#ff5400');
+      px(ctx, 23, 18, 2, 16, '#ffd54f');
+      px(ctx, 16, 36, 6, 2, '#ff5400');
+    } else if (type === 'lava_torch') {
+      boxOut(ctx, 18, 26, 12, 32, '#383047', '#0e0b14');
+      boxOut(ctx, 12, 20, 24, 9, '#4f4463', '#0e0b14');
+      // Roaring pixel flame
+      boxOut(ctx, 14, 6, 20, 16, '#ff5400', '#6b1400');
+      px(ctx, 17, 9, 14, 11, '#ff9e00');
+      px(ctx, 20, 12, 8, 7, '#fff07c');
+    } else if (type === 'magma_rock') {
+      boxOut(ctx, 6, 30, 36, 26, '#2b2233', '#0a070f');
+      px(ctx, 10, 36, 26, 4, '#ff4d00');
+      px(ctx, 16, 37, 14, 2, '#ffd54f');
+      px(ctx, 20, 44, 12, 3, '#ff5400');
     }
 
     return g.canvas;
@@ -1531,7 +1648,11 @@
       'pine_snow', 'snowman', 'ice_crystal', 'ski_cabin',
       'neon_cat', 'alley_lamp', 'dumpster',
       'toy_block', 'plush_dice', 'crayon_post',
-      'rainbow_pillar', 'star_crystal'
+      'rainbow_pillar', 'star_crystal',
+      'tree_redwood', 'moss_rock', 'trail_sign', 'fern_cluster',
+      'cactus', 'windmill', 'wagon_wheel', 'tumbleweed',
+      'traffic_light', 'city_hydrant', 'street_tree', 'city_kiosk',
+      'obsidian_spire', 'lava_torch', 'magma_rock'
     ].forEach(function (id) {
       bank.props[id] = drawPropSprite(id);
     });

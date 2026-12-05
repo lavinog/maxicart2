@@ -45,6 +45,13 @@
     '+': [0x00,0x04,0x04,0x1f,0x04,0x04,0x00], '-': [0x00,0x00,0x00,0x1f,0x00,0x00,0x00],
     '(': [0x02,0x04,0x08,0x08,0x08,0x04,0x02], ')': [0x08,0x04,0x02,0x02,0x02,0x04,0x08],
     '=': [0x00,0x00,0x1f,0x00,0x1f,0x00,0x00], '#': [0x0a,0x1f,0x0a,0x0a,0x1f,0x0a,0x00],
+    ',': [0x00,0x00,0x00,0x00,0x06,0x06,0x04], "'": [0x06,0x06,0x04,0x00,0x00,0x00,0x00],
+    '&': [0x0c,0x12,0x14,0x08,0x15,0x12,0x0d], '%': [0x19,0x19,0x02,0x04,0x08,0x13,0x13],
+    '?': [0x0e,0x11,0x01,0x02,0x04,0x00,0x04], '>': [0x10,0x08,0x04,0x02,0x04,0x08,0x10],
+    '<': [0x02,0x04,0x08,0x10,0x08,0x04,0x02], '*': [0x00,0x04,0x15,0x0e,0x15,0x04,0x00],
+    '_': [0x00,0x00,0x00,0x00,0x00,0x00,0x1f], '|': [0x04,0x04,0x04,0x04,0x04,0x04,0x04],
+    ';': [0x00,0x04,0x04,0x00,0x04,0x04,0x08], '\\': [0x10,0x10,0x08,0x04,0x02,0x01,0x01],
+    '\u2022': [0x00,0x00,0x06,0x06,0x00,0x00,0x00],
     ' ': [0x00,0x00,0x00,0x00,0x00,0x00,0x00]
   };
 
@@ -254,6 +261,56 @@
         var cols = ['#ff8fa3', '#ffd166', '#72efdd', '#9bf6ff'];
         ctx.fillStyle = cols[Math.abs(idx) % cols.length];
         ctx.fillRect(x + 4, baseY - h - Math.floor(16 * scaleH), sw - 10, h + Math.floor(16 * scaleH));
+      } else if (trackDef.horizonType === 'forest') {
+        // Misty Pacific Northwest Cascade mountain peaks!
+        ctx.fillStyle = '#52808a';
+        ctx.beginPath();
+        ctx.moveTo(x - 16, baseY);
+        ctx.lineTo(x + sw * 0.5, baseY - h - Math.floor(26 * scaleH));
+        ctx.lineTo(x + sw + 16, baseY);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(220,240,238,0.48)';
+        ctx.beginPath();
+        ctx.moveTo(x + sw * 0.5 - 10, baseY - h - Math.floor(8 * scaleH));
+        ctx.lineTo(x + sw * 0.5, baseY - h - Math.floor(26 * scaleH));
+        ctx.lineTo(x + sw * 0.5 + 10, baseY - h - Math.floor(8 * scaleH));
+        ctx.fill();
+      } else if (trackDef.horizonType === 'ranch') {
+        // Sun-baked Texas flat-top red-rock mesas & buttes!
+        var mH = Math.floor((22 + Math.abs((idx * 31) % 24)) * scaleH);
+        ctx.fillStyle = '#c46c47';
+        ctx.beginPath();
+        ctx.moveTo(x - 6, baseY);
+        ctx.lineTo(x + 10, baseY - mH);
+        ctx.lineTo(x + sw - 10, baseY - mH);
+        ctx.lineTo(x + sw + 6, baseY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#de885d';
+        ctx.fillRect(x + 10, baseY - mH, sw - 20, Math.max(2, Math.floor(5 * scaleH)));
+      } else if (trackDef.horizonType === 'metro') {
+        // Distant sunlit Big-City skyline glass skyscrapers!
+        var skH = Math.floor((34 + Math.abs((idx * 53) % 42)) * scaleH);
+        ctx.fillStyle = (idx % 2 === 0) ? '#6e94ba' : '#587da6';
+        ctx.fillRect(x + 4, baseY - skH, sw - 10, skH);
+        ctx.fillStyle = '#9cc4e8';
+        ctx.fillRect(x + 8, baseY - skH + 3, 5, skH - 6);
+        if (idx % 3 === 0) {
+          ctx.fillStyle = '#87b0d6';
+          ctx.fillRect(x + sw * 0.5 - 1, baseY - skH - Math.floor(12 * scaleH), 2, Math.floor(12 * scaleH));
+        }
+      } else if (trackDef.horizonType === 'lava') {
+        // Towering jagged volcanic cones with glowing magma rims!
+        ctx.fillStyle = '#38151d';
+        ctx.beginPath();
+        ctx.moveTo(x - 12, baseY);
+        ctx.lineTo(x + sw * 0.36, baseY - h - Math.floor(22 * scaleH));
+        ctx.lineTo(x + sw * 0.64, baseY - h - Math.floor(22 * scaleH));
+        ctx.lineTo(x + sw + 12, baseY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ff6b00';
+        ctx.fillRect(x + sw * 0.38, baseY - h - Math.floor(22 * scaleH), sw * 0.24, Math.max(2, Math.floor(4 * scaleH)));
       }
     });
 
@@ -328,6 +385,54 @@
         ctx.fillRect(x + 2, baseY - h, sw - 4, h);
         ctx.fillStyle = 'rgba(255,255,255,0.28)';
         ctx.fillRect(x + 4, baseY - h + 2, sw - 8, 3);
+      } else if (trackDef.horizonType === 'forest') {
+        // Towering Pacific Northwest Redwood / Douglas Fir forest canopy!
+        var fh = Math.floor((32 + Math.abs((idx * 37) % 34)) * scaleH);
+        ctx.fillStyle = '#1f5938';
+        ctx.beginPath();
+        ctx.moveTo(x - 4, baseY);
+        ctx.lineTo(x + sw * 0.5, baseY - fh);
+        ctx.lineTo(x + sw + 4, baseY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#2d754b';
+        ctx.beginPath();
+        ctx.moveTo(x + 6, baseY);
+        ctx.lineTo(x + sw * 0.5, baseY - fh + Math.floor(6 * scaleH));
+        ctx.lineTo(x + sw - 6, baseY);
+        ctx.closePath();
+        ctx.fill();
+      } else if (trackDef.horizonType === 'ranch') {
+        // Golden Texas prairie rolling hills & distant ranch silos!
+        ctx.fillStyle = '#c48f45';
+        ctx.fillRect(x, baseY - Math.floor(h * 0.7), sw + 2, Math.floor(h * 0.7));
+        if (idx % 5 === 0) {
+          ctx.fillStyle = '#8c4b2b';
+          ctx.fillRect(x + 12, baseY - Math.floor(h * 0.7) - Math.floor(14 * scaleH), 14, Math.floor(16 * scaleH));
+          ctx.fillStyle = '#d6d9e0';
+          ctx.fillRect(x + 14, baseY - Math.floor(h * 0.7) - Math.floor(18 * scaleH), 10, Math.floor(5 * scaleH));
+        }
+      } else if (trackDef.horizonType === 'metro') {
+        // Midground sunny downtown office towers with sky-blue glass windows!
+        var mh = Math.floor((26 + Math.abs((idx * 31) % 32)) * scaleH);
+        ctx.fillStyle = (idx % 3 === 0) ? '#3b4e6e' : ((idx % 3 === 1) ? '#4a5f82' : '#5e6b80');
+        ctx.fillRect(x + 2, baseY - mh, sw - 5, mh);
+        ctx.fillStyle = '#9be0ff';
+        for (var mwy = baseY - mh + 5; mwy < baseY - 6; mwy += 7) {
+          ctx.fillRect(x + 7, mwy, 6, 3);
+          ctx.fillRect(x + 19, mwy, 6, 3);
+          ctx.fillRect(x + 31, mwy, 6, 3);
+        }
+      } else if (trackDef.horizonType === 'lava') {
+        // Dark volcanic ridges with glowing orange lava falls!
+        ctx.fillStyle = '#240f17';
+        ctx.fillRect(x, baseY - h, sw + 2, h);
+        if (idx % 3 === 0) {
+          ctx.fillStyle = '#ff5400';
+          ctx.fillRect(x + 18, baseY - h, 6, h);
+          ctx.fillStyle = '#ffd54f';
+          ctx.fillRect(x + 20, baseY - h, 2, h);
+        }
       }
     });
 
@@ -358,6 +463,26 @@
       } else if (trackDef.horizonType === 'city') {
         ctx.fillStyle = '#0e0a21';
         ctx.fillRect(x, baseY - h, sw + 1, h);
+      } else if (trackDef.horizonType === 'forest') {
+        // Deep close Pacific Northwest conifer treeline silhouette!
+        ctx.fillStyle = '#113821';
+        ctx.beginPath();
+        ctx.moveTo(x - 3, baseY);
+        ctx.lineTo(x + sw * 0.5, baseY - h - Math.floor(14 * scaleH));
+        ctx.lineTo(x + sw + 3, baseY);
+        ctx.closePath();
+        ctx.fill();
+      } else if (trackDef.horizonType === 'ranch') {
+        ctx.fillStyle = '#8f5a2c';
+        ctx.fillRect(x, baseY - Math.floor(h * 0.65), sw + 1, Math.floor(h * 0.65));
+      } else if (trackDef.horizonType === 'metro') {
+        ctx.fillStyle = '#253147';
+        ctx.fillRect(x + 1, baseY - h - Math.floor(4 * scaleH), sw - 2, h + Math.floor(4 * scaleH));
+      } else if (trackDef.horizonType === 'lava') {
+        ctx.fillStyle = '#14080e';
+        ctx.fillRect(x, baseY - h, sw + 1, h);
+        ctx.fillStyle = 'rgba(255, 84, 0, 0.35)';
+        ctx.fillRect(x, baseY - 2, sw + 1, 2);
       }
     });
   };
@@ -776,13 +901,22 @@
         });
       }
       (function (kart) {
-        var visualAngle = kart.angle + (kart.spinTimer > 0 ? kart.spinTimer * 18 : 0) + (kart.driftSlip * 0.72);
+        var fallSpin = kart.fallTimer > 0 ? kart.fallTimer * 16 : 0;
+        var visualAngle = kart.angle + (kart.spinTimer > 0 ? kart.spinTimer * 18 : 0) + fallSpin + (kart.driftSlip * 0.72);
         var rel = visualAngle - camAngle;
         var dirIdx = ((Math.round((rel / (Math.PI * 2)) * 8) % 8) + 8) % 8;
         var frameIdx = ((Math.floor(kart.animPhase) % 4) + 4) % 4;
         var kImg = sprites.karts[kart.charId][dirIdx][frameIdx];
         var scaleW = 1.0;
         var scaleH = 1.0;
+        var fallAlpha = 1.0;
+        if (kart.fallTimer > 0) {
+          var fallFrac = Math.max(0, Math.min(1, kart.fallTimer / 0.90));
+          var fallScale = 0.25 + 0.75 * fallFrac;
+          scaleW *= fallScale;
+          scaleH *= fallScale;
+          fallAlpha = Math.max(0.15, Math.min(1, fallFrac * 1.45));
+        }
         if (kart.giantTimer > 0) {
           var growFrac = kart.giantTimer > 4.75 ? ((5.0 - kart.giantTimer) / 0.25)
             : (kart.giantTimer < 0.45 ? (kart.giantTimer / 0.45) : 1.0);
@@ -802,29 +936,35 @@
 
         projectPush(kart.x, kart.y, kart.z, 19 * scaleW, 19 * scaleH, 950, function (s) {
           var dx0 = Math.floor(s.sx - s.dw * 0.5);
-          var dy0 = Math.floor(s.sy - s.dh);
           var dw = Math.ceil(s.dw);
           var dh = Math.ceil(s.dh);
+          var dy0 = Math.floor(s.sy - s.dh);
+          // Prevent falling kart from clipping past the bottom of the viewport
+          if (kart.fallTimer > 0 && dy0 + dh > vy + vh - 4) {
+            dy0 = vy + vh - 4 - dh;
+          }
 
           // Record exact tap hitbox for tapping the player kart to honk!
           if (opts.hudKart && kart === opts.hudKart && kart.playerIdx === 0) {
             selfRenderer.tapZones.player = { x: dx0 - 14, y: dy0 - 12, w: dw + 28, h: dh + 22 };
           }
 
+          if (fallAlpha < 0.99) ctx.globalAlpha = fallAlpha;
           if (kart.starTimer > 0) {
             var starCols = ['#ff4d6d', '#ffd54f', '#4ade80', '#38bdf8', '#c084fc'];
             ctx.fillStyle = starCols[Math.floor(timeSec * 16) % starCols.length];
-            ctx.globalAlpha = 0.44;
+            ctx.globalAlpha = 0.44 * fallAlpha;
             ctx.fillRect(dx0 - 2, dy0 - 2, dw + 4, dh + 4);
-            ctx.globalAlpha = 1;
+            ctx.globalAlpha = fallAlpha;
           } else if (kart.giantTimer > 0) {
             ctx.fillStyle = (Math.floor(timeSec * 10) % 2 === 0) ? '#ffffff' : '#38bdf8';
-            ctx.globalAlpha = 0.28;
+            ctx.globalAlpha = 0.28 * fallAlpha;
             ctx.fillRect(dx0 - 3, dy0 - 3, dw + 6, dh + 6);
-            ctx.globalAlpha = 1;
+            ctx.globalAlpha = fallAlpha;
           }
 
           ctx.drawImage(kImg, dx0, dy0, dw, dh);
+          ctx.globalAlpha = 1;
 
           // 3-Tier Powerslide Drift Sparks! (Cyan -> Orange -> Magenta/Purple — only when tires are on the road!)
           if (kart.driftDir !== 0 && kart.z <= 1 && kart.driftCharge > 0.35) {
@@ -1253,15 +1393,16 @@
       this.tapZones.itemBox = null;
     }
 
-    // Race Timer & Live Score Counter (Top-Right — Crisp Pixel Text!)
-    var tStr = formatMs(race.elapsedMs);
+    // Race Timer & Live Score Counter (Freezes cleanly at kart.finishTimeMs when player crosses the finish line!)
+    var displayMs = kart.finished ? (kart.finishTimeMs || race.elapsedMs) : race.elapsedMs;
+    var tStr = formatMs(displayMs);
     var topR = vy + (compact ? 6 : 32);
     ctx.fillStyle = 'rgba(10,14,28,0.80)';
     ctx.fillRect(vw - 128, topR, 120, compact ? 32 : 42);
-    ctx.strokeStyle = '#485e99';
+    ctx.strokeStyle = kart.finished ? '#4ade80' : '#485e99';
     ctx.lineWidth = 1;
     ctx.strokeRect(vw - 128, topR, 120, compact ? 32 : 42);
-    drawPixelText(ctx, tStr, vw - 13, topR + (compact ? 5 : 6), compact ? 1 : 2, '#ffffff', 'right', '#000');
+    drawPixelText(ctx, tStr, vw - 13, topR + (compact ? 5 : 6), compact ? 1 : 2, kart.finished ? '#4ade80' : '#ffffff', 'right', '#000');
 
     var scVal = Math.floor(kart.score || 0);
     drawPixelText(ctx, 'PTS ' + scVal, vw - 13, topR + (compact ? 19 : 26), 1, '#ffd54f', 'right', '#000');
@@ -1416,4 +1557,10 @@
   window.MaxiCart.Renderer = Renderer;
   window.MaxiCart.formatMs = formatMs;
   window.MaxiCart.drawPixelText = drawPixelText;
+  window.MaxiCart.FONT_5X7 = FONT_5X7;
+  window.MaxiCart.measurePixelText = function (text, scale) {
+    var s = Math.max(1, Math.floor(scale || 1));
+    var len = String(text || '').length;
+    return len > 0 ? (len * 6 * s - s) : 0;
+  };
 })();

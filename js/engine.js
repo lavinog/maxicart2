@@ -53,7 +53,7 @@
   ];
 
   var AI_DIFFICULTY = {
-    easy:   { label: 'EASY',   paceMult: 0.85, rbMin: -0.10, rbMax: 0.03, itemDelayMult: 1.55, driftEnabled: false, steerThresh: 0.11, skillSpread: 0.08 },
+    easy:   { label: 'EASY',   paceMult: 0.95, rbMin: -0.10, rbMax: 0.03, itemDelayMult: 1.25, driftEnabled: false, steerThresh: 0.11, skillSpread: 0.08 },
     normal: { label: 'NORMAL', paceMult: 1.00, rbMin: -0.07, rbMax: 0.08, itemDelayMult: 1.00, driftEnabled: true,  steerThresh: 0.07, skillSpread: 0.11 },
     hard:   { label: 'HARD',   paceMult: 1.09, rbMin: -0.03, rbMax: 0.13, itemDelayMult: 0.65, driftEnabled: true,  steerThresh: 0.04, skillSpread: 0.09 }
   };
@@ -642,10 +642,17 @@
       }
     }
 
-    // Rainbow Collar Road Fall-Off & Drone Rescue!
+    // Rainbow Collar Road Fall-Off & Drone Rescue (clean tumble into space with zero viewport/road clipping!)
     if (k.fallTimer > 0) {
       k.fallTimer -= dt;
-      k.z = Math.max(-28, k.z - 80 * dt);
+      var safeWpF = this.track.waypoints[k.wpIdx];
+      var outX = k.x - safeWpF.x;
+      var outY = k.y - safeWpF.y;
+      var outLen = Math.hypot(outX, outY) || 1;
+      // Drift slightly outward past the ribbon edge into open space so kart never clips the road edge
+      k.x += (outX / outLen) * 24 * dt;
+      k.y += (outY / outLen) * 24 * dt;
+      k.z = Math.max(-10, k.z - 18 * dt);
       if (k.fallTimer <= 0) {
         var safeWp = this.track.waypoints[k.wpIdx];
         k.x = safeWp.x;
@@ -656,7 +663,7 @@
         k.driftDir = 0;
         k.driftSlip = 0;
         k.driftCharge = 0;
-        k.z = 18;
+        k.z = 20;
         k.vz = 0;
         k.speed = 0;
       }
@@ -1875,6 +1882,30 @@
         if (destroyed) { this.hazards.splice(i, 1); continue; }
       }
 
+      // Dropped Yarn Balls on the track block incoming Tennis Balls & Squeaky Toys (consuming both!)
+      if (hz.type === 'tennis' || hz.type === 'squeaky') {
+        var blockedByYarn = false;
+        for (var yi = this.hazards.length - 1; yi >= 0; yi--) {
+          if (yi === i) continue;
+          var otherHz = this.hazards[yi];
+          if (otherHz.type !== 'yarn') continue;
+          if (Math.hypot(hz.x - otherHz.x, hz.y - otherHz.y) < 17) {
+            for (var yp = 0; yp < 7; yp++) {
+              var ya = (yp / 7) * Math.PI * 2;
+              var yCol = (yp % 2 === 0) ? '#ff66be' : (hz.type === 'tennis' ? '#b8f01f' : '#f02b42');
+              this.spawnParticle(otherHz.x, otherHz.y, 4, Math.cos(ya) * 48, Math.sin(ya) * 48, 52, 4.5, yCol, 0.45, null, 180);
+            }
+            window.MaxiCart.Audio.sfxBounce();
+            this.hazards.splice(yi, 1);
+            if (yi < i) i--;
+            this.hazards.splice(i, 1);
+            blockedByYarn = true;
+            break;
+          }
+        }
+        if (blockedByYarn) continue;
+      }
+
       var hit = false;
       for (var ki = 0; ki < this.karts.length; ki++) {
         var k = this.karts[ki];
@@ -1994,7 +2025,7 @@
         focal: 318,
         camX: k1.x - Math.cos(ang1) * camBack,
         camY: k1.y - Math.sin(ang1) * camBack,
-        camZ: 36 + k1.z * 0.45,
+        camZ: 36 + Math.max(0, k1.z) * 0.45,
         camAngle: ang1,
         timeSec: this.timeSec,
         karts: this.karts,
@@ -2020,7 +2051,7 @@
           focal: 224,
           camX: kp.x - Math.cos(ang) * camBack,
           camY: kp.y - Math.sin(ang) * camBack,
-          camZ: 27 + kp.z * 0.45,
+          camZ: 27 + Math.max(0, kp.z) * 0.45,
           camAngle: ang,
           timeSec: this.timeSec,
           karts: this.karts,

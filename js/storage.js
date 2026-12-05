@@ -14,6 +14,7 @@
         musicVol: 0.65,
         sfxVol: 0.80,
         crt: false,
+        crtMode: 'off',
         minimap: true,
         touchControls: isTouchDevice(),
         aiDifficulty: 'normal',
