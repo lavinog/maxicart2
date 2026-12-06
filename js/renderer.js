@@ -584,13 +584,21 @@
     ctx.rect(0, vy, vw, vh);
     ctx.clip();
 
+    var perf = window.MaxiCart.Perf;
+    var prof = !!(perf && perf.enabled);
+
     // 1. 4-Layer Parallax Skybox & Horizon
+    var tSky0 = prof ? performance.now() : 0;
     this.drawSky(ctx, track.def, camAngle, vy, vw, horizonY, timeSec);
+    if (prof) perf.add('sky', performance.now() - tSky0);
 
     // 2. Mode 7 Textured Ground (including persistent road tire marks!)
+    var tM70 = prof ? performance.now() : 0;
     this.renderMode7Ground(track, camX, camY, camZ, camAngle, vy, vh, horizonY, focal);
+    if (prof) perf.add('mode7', performance.now() - tM70);
 
     // 3. Gather & Depth-Sort All 3D Billboards (Barriers, Props, Movers, Items, Smoke, Karts)
+    var tSpr0 = prof ? performance.now() : 0;
     var fx = Math.cos(camAngle);
     var fy = Math.sin(camAngle);
     var rx = -fy;
@@ -1125,7 +1133,12 @@
 
     drawList.sort(function (a, b) { return b.fwd - a.fwd; });
     for (var di = 0; di < drawList.length; di++) drawList[di].drawFn(drawList[di]);
+    if (prof) {
+      perf.add('spr', performance.now() - tSpr0);
+      perf.drawListCount += drawList.length;
+    }
 
+    var tHud0 = prof ? performance.now() : 0;
     // 3D Debug Visuals Overlay (Checkpoints, Waypoint Spine, Tracked Tether & Patch Hitboxes!)
     if (opts.debugVisuals && opts.hudKart) {
       this.drawDebugWorldOverlay(ctx, opts, vy, vh, vw, horizonY, focal, camX, camY, camZ, camAngle);
@@ -1137,6 +1150,7 @@
     }
 
     if (opts.hudKart) this.drawHUD(ctx, opts, vy, vh, vw);
+    if (prof) perf.add('hud', performance.now() - tHud0);
     ctx.restore();
   };
 
@@ -1958,7 +1972,7 @@
 
       var dbX = 8;
       var dbY = vy + (compact ? 49 : 62);
-      var dbW = compact ? 214 : 254;
+      var dbW = compact ? 236 : 268;
       var dbH = 26;
       ctx.fillStyle = 'rgba(8,12,26,0.82)';
       ctx.fillRect(dbX, dbY, dbW, dbH);
@@ -1966,10 +1980,82 @@
       ctx.lineWidth = 1;
       ctx.strokeRect(dbX + 0.5, dbY + 0.5, dbW - 1, dbH - 1);
 
-      var lineA = 'DBG WP:' + (kart.wpIdx || 0) + '/' + wLen + ' S:' + curSVal.toFixed(2) + ' CP:[' + secStr + ']';
+      var fpsVal = window.MaxiCart.liveFps || 0;
+      var fpsCol = fpsVal >= 55 ? '#4ade80' : (fpsVal >= 35 ? '#ffd54f' : '#ff5e5e');
+      var lineA = 'DBG WP:' + (kart.wpIdx || 0) + '/' + wLen + ' S:' + curSVal.toFixed(2) + ' CP:' + secStr;
       var lineB = 'TAN:' + tanStr + ' AHD:' + ahdStr + ' D:' + distStr + ' ' + tName + ' WW:' + wwStr;
       drawPixelText(ctx, lineA, dbX + 5, dbY + 4, 1, '#38f2ff', 'left', '#000');
+      drawPixelText(ctx, 'FPS:' + fpsVal, dbX + dbW - 5, dbY + 4, 1, fpsCol, 'right', '#000');
       drawPixelText(ctx, lineB, dbX + 5, dbY + 15, 1, kart.wrongWayTimer > 0.1 ? '#ff758a' : (curTerr === TER.OFFROAD ? '#ffd54f' : '#a8f0c6'), 'left', '#000');
+
+      // Live Per-Function Frame Time Profiler (shows exact ms & % breakdown to spot optimization targets!)
+      var perf = window.MaxiCart.Perf;
+      if (perf && perf.avg && (!compact || kart.playerIdx === 0)) {
+        var rows = [
+          { key: 'mode7', label: 'MODE7' },
+          { key: 'spr',   label: 'SPR3D' },
+          { key: 'crt',   label: 'CRTGL' },
+          { key: 'karts', label: 'KARTS' },
+          { key: 'hud',   label: 'HUD'   },
+          { key: 'sky',   label: 'SKY'   },
+          { key: 'phys',  label: 'PHYS'  },
+          { key: 'aud',   label: 'AUDIO' }
+        ];
+        var totAvg = perf.avg.tot || 0;
+        var totPeak = perf.peak.tot || 0;
+        var denom = Math.max(0.1, totAvg);
+        var hotKey = '';
+        var hotVal = -1;
+        for (var hi = 0; hi < rows.length; hi++) {
+          var hv = perf.avg[rows[hi].key] || 0;
+          if (hv > hotVal) { hotVal = hv; hotKey = rows[hi].key; }
+        }
+
+        var showRows = compact ? 5 : rows.length;
+        if (compact) {
+          rows.sort(function (a, b) { return (perf.avg[b.key] || 0) - (perf.avg[a.key] || 0); });
+        }
+
+        var pfX = 8;
+        var pfY = dbY + dbH + 3;
+        var pfW = compact ? 186 : 196;
+        var rowH = 10;
+        var pfH = 15 + showRows * rowH + 3;
+
+        ctx.fillStyle = 'rgba(8,12,26,0.82)';
+        ctx.fillRect(pfX, pfY, pfW, pfH);
+        ctx.strokeStyle = totAvg > 16.6 ? '#ff4d6d' : (totAvg > 12.0 ? '#ffd54f' : '#38f2ff');
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pfX + 0.5, pfY + 0.5, pfW - 1, pfH - 1);
+
+        var totCol = totAvg > 16.6 ? '#ff5e5e' : (totAvg > 12.0 ? '#ffd54f' : '#4ade80');
+        drawPixelText(ctx, 'CPU:' + totAvg.toFixed(1) + 'MS PK:' + totPeak.toFixed(1), pfX + 5, pfY + 4, 1, totCol, 'left', '#000');
+        drawPixelText(ctx, 'DL:' + (perf.drawListCount || 0), pfX + pfW - 5, pfY + 4, 1, '#9ab2ed', 'right', '#000');
+
+        var barX = pfX + 76;
+        var barW = pfW - 110;
+        for (var ri = 0; ri < showRows; ri++) {
+          var r = rows[ri];
+          var ms = perf.avg[r.key] || 0;
+          var pct = Math.min(100, Math.round((ms / denom) * 100));
+          var ry = pfY + 15 + ri * rowH;
+          var isHot = (r.key === hotKey && ms > 0.2);
+          var barCol = ms >= 4.0 ? '#ff5e5e' : (ms >= 1.5 ? '#ffd54f' : (ms >= 0.5 ? '#38f2ff' : '#4ade80'));
+
+          drawPixelText(ctx, r.label, pfX + 5, ry + 1, 1, isHot ? '#ffe84d' : '#c8d6ff', 'left', '#000');
+          drawPixelText(ctx, ms.toFixed(1), pfX + 70, ry + 1, 1, barCol, 'right', '#000');
+
+          ctx.fillStyle = '#111830';
+          ctx.fillRect(barX, ry + 2, barW, 5);
+          var fillW = Math.min(barW, Math.round((ms / denom) * barW));
+          if (fillW > 0) {
+            ctx.fillStyle = barCol;
+            ctx.fillRect(barX, ry + 2, fillW, 5);
+          }
+
+          drawPixelText(ctx, pct + '%', pfX + pfW - 5, ry + 1, 1, isHot ? '#ffe84d' : '#9ab2ed', 'right', '#000');
+        }
+      }
     }
   };
 

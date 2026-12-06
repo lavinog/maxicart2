@@ -761,21 +761,102 @@
   }
 
   var lastTime = null;
+  var fpsFrames = 0;
+  var fpsAccumSec = 0;
+  window.MaxiCart.liveFps = 60;
+
+  // Lightweight Zero-Allocation Per-Frame Function Profiler (active ONLY when Debug Visuals is ON!)
+  var PERF_KEYS = ['mode7', 'spr', 'sky', 'karts', 'phys', 'aud', 'hud', 'crt', 'tot'];
+  var perfCur = {};
+  var perfSum = {};
+  var perfMax = {};
+  var perfAvg = {};
+  var perfPeak = {};
+  for (var pki = 0; pki < PERF_KEYS.length; pki++) {
+    var pk = PERF_KEYS[pki];
+    perfCur[pk] = 0;
+    perfSum[pk] = 0;
+    perfMax[pk] = 0;
+    perfAvg[pk] = 0;
+    perfPeak[pk] = 0;
+  }
+  var perfFrames = 0;
+  var perfWindowSec = 0;
+  var Perf = {
+    enabled: false,
+    keys: PERF_KEYS,
+    avg: perfAvg,
+    peak: perfPeak,
+    drawListCount: 0,
+    particleCount: 0,
+    beginFrame: function () {
+      for (var i = 0; i < PERF_KEYS.length; i++) perfCur[PERF_KEYS[i]] = 0;
+      this.drawListCount = 0;
+    },
+    add: function (key, ms) {
+      perfCur[key] = (perfCur[key] || 0) + ms;
+    },
+    endFrame: function (totalMs, rawDt) {
+      perfCur.tot = totalMs;
+      for (var i = 0; i < PERF_KEYS.length; i++) {
+        var k = PERF_KEYS[i];
+        var v = perfCur[k];
+        perfSum[k] += v;
+        if (v > perfMax[k]) perfMax[k] = v;
+      }
+      perfFrames++;
+      perfWindowSec += rawDt;
+      if (perfWindowSec >= 0.25 && perfFrames > 0) {
+        var inv = 1 / perfFrames;
+        for (var j = 0; j < PERF_KEYS.length; j++) {
+          var kj = PERF_KEYS[j];
+          perfAvg[kj] = perfSum[kj] * inv;
+          perfPeak[kj] = perfMax[kj];
+          perfSum[kj] = 0;
+          perfMax[kj] = 0;
+        }
+        perfFrames = 0;
+        perfWindowSec = 0;
+      }
+    }
+  };
+  window.MaxiCart.Perf = Perf;
 
   function tick(now) {
     requestAnimationFrame(tick);
-    var dt = lastTime === null ? 0.016 : Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
+    var rawDt = lastTime === null ? 0.016 : Math.max(0.0001, (now - lastTime) / 1000);
+    var dt = Math.max(0, Math.min(0.05, rawDt));
     lastTime = now;
+
+    // Smoothed live FPS tracker (updates every 0.25s for crisp, non-jittery readout!)
+    if (rawDt < 1.0) {
+      fpsFrames++;
+      fpsAccumSec += rawDt;
+      if (fpsAccumSec >= 0.25) {
+        window.MaxiCart.liveFps = Math.round(fpsFrames / fpsAccumSec);
+        fpsFrames = 0;
+        fpsAccumSec = 0;
+      }
+    }
 
     pollGamepadMenus();
 
+    var stRender = window.MaxiCart.Storage.getSettings();
+    var showDbg = !!stRender.debugVisuals;
+    Perf.enabled = showDbg;
+    var frameT0 = 0;
+    if (showDbg) {
+      frameT0 = performance.now();
+      Perf.beginFrame();
+    }
+
     if (app.race && (app.screen === 'race' || app.screen === 'pause' || app.screen === 'results' || app.screen === 'settings' || app.screen === 'rules')) {
       if (app.screen === 'race') app.race.update(dt);
-      var stRender = window.MaxiCart.Storage.getSettings();
+      if (showDbg) Perf.particleCount = app.race.particles ? app.race.particles.length : 0;
       var showMM = stRender.minimap !== false;
-      var showDbg = !!stRender.debugVisuals;
       app.race.render(app.renderer, showMM, showDbg);
     } else {
+      if (showDbg) Perf.particleCount = 0;
       app.demoTime += dt;
       app.demoS = (app.demoS + dt * 0.022) % 1;
       var wp = app.demoTrack.sampleAtS(app.demoS);
@@ -804,12 +885,38 @@
 
     // Draw active canvas menu (or in-race corner PAUSE/SFX buttons) directly onto #race-canvas!
     if (app.menus && app.renderer) {
+      var tMenu0 = showDbg ? performance.now() : 0;
       app.menus.render(app.renderer.ctx, app, menuActions, dt);
+      if (showDbg) Perf.add('hud', performance.now() - tMenu0);
+    }
+
+    // Show compact FPS + timing strip on non-race screens when Debug Visuals is ON!
+    if (showDbg && app.screen !== 'race' && app.renderer) {
+      var rctx = app.renderer.ctx;
+      var fpsVal = window.MaxiCart.liveFps || 0;
+      var fpsCol = fpsVal >= 55 ? '#4ade80' : (fpsVal >= 35 ? '#ffd54f' : '#ff5e5e');
+      var totMs = (Perf.avg.tot || 0).toFixed(1);
+      var m7Ms = (Perf.avg.mode7 || 0).toFixed(1);
+      var crtMs = (Perf.avg.crt || 0).toFixed(1);
+      var menuStrip = 'FPS:' + fpsVal + ' TOT:' + totMs + 'MS M7:' + m7Ms + ' CRT:' + crtMs;
+      var stripW = menuStrip.length * 6 + 10;
+      rctx.fillStyle = 'rgba(8,12,26,0.86)';
+      rctx.fillRect(6, 342, stripW, 14);
+      rctx.strokeStyle = '#38f2ff';
+      rctx.lineWidth = 1;
+      rctx.strokeRect(6.5, 342.5, stripW - 1, 13);
+      window.MaxiCart.drawPixelText(rctx, menuStrip, 11, 346, 1, fpsCol, 'left', '#000');
     }
 
     // Run pixel-locked WebGL RGB phosphor shader OVER the complete composited canvas (game + menus)!
     if (app.crt && app.crt.enabled) {
+      var tCrt0 = showDbg ? performance.now() : 0;
       app.crt.render();
+      if (showDbg) Perf.add('crt', performance.now() - tCrt0);
+    }
+
+    if (showDbg && rawDt < 1.0) {
+      Perf.endFrame(performance.now() - frameT0, rawDt);
     }
   }
 

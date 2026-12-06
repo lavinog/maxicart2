@@ -426,10 +426,14 @@
 
   RaceSession.prototype.update = function (dt) {
     if (this.paused) return;
+    var perf = window.MaxiCart.Perf;
+    var prof = !!(perf && perf.enabled);
+    var tPhys0 = prof ? performance.now() : 0;
     dt = Math.min(dt, 0.05);
     this.timeSec += dt;
     this.updateMovers(this.timeSec);
     this.updateParticles(dt);
+    if (prof) perf.add('phys', performance.now() - tPhys0);
 
     // Ambient Lava Steam & Glowing Ember Plumes on Lava Paws Caldera!
     if (this.track.id === 'lava_caldera' && this.humanKarts.length > 0) {
@@ -559,13 +563,17 @@
       if (this.coins[ci].cooldown > 0) this.coins[ci].cooldown -= dt;
     }
 
+    var tKarts0 = prof ? performance.now() : 0;
     for (var ki = 0; ki < this.karts.length; ki++) {
       this.updateKart(this.karts[ki], dt);
     }
+    if (prof) perf.add('karts', performance.now() - tKarts0);
 
+    var tPhys1 = prof ? performance.now() : 0;
     this.resolveKartCollisions();
     this.updateHazards(dt);
     this.updateRankings();
+    if (prof) perf.add('phys', performance.now() - tPhys1);
 
     // Time Trial Ghost
     if (this.mode === 'tt' && this.humanKarts[0]) {
@@ -595,6 +603,7 @@
     }
 
     // Spatial Multi-Kart Engine & Drift Audio (Both P1 & P2 in split-screen + distance-attenuated nearby rivals!)
+    var tAud0 = prof ? performance.now() : 0;
     var voices = [];
     var activeHumans = [];
     for (var ah = 0; ah < this.humanKarts.length; ah++) {
@@ -657,6 +666,7 @@
       }
     }
     audio.setEngineVoices(voices);
+    if (prof) perf.add('aud', performance.now() - tAud0);
 
     // Majority Finish Time Limit (prevents stuck racers from blocking race completion!)
     if (this.mode !== 'tt' && this.finishTimeLimit > 0 && this.karts.length > 1 && !this.finishedAllHumans) {
@@ -2015,9 +2025,13 @@
   // Only completes a lap if the direct short path crossed the start/finish line forward after running the lap.
   RaceSession.prototype.applySwapTrackProgress = function (k, oldS, newS) {
     var deltaS = newS - oldS;
+    var secAt = this.track.getSectorAtS
+      ? this.track.getSectorAtS
+      : function (sv) { return Math.min(3, Math.floor(sv * 4)); };
+    var cp3S = (this.track.checkpoints && this.track.checkpoints[3]) ? this.track.checkpoints[3].s : 0.75;
     if (deltaS < -0.5) {
       // Direct short path crossed forward across s=0 (start/finish line)!
-      if (oldS < 0.75 && (k.sectorMask & 2)) k.sectorMask |= 4;
+      if (oldS < cp3S && (k.sectorMask & 2)) k.sectorMask |= 4;
       if ((k.sectorMask & 7) === 7 && !k.finished) {
         this.completeKartLap(k);
       }
@@ -2025,8 +2039,8 @@
       // Direct short path crossed backward across s=0; never grants a lap!
     } else if (deltaS > 0) {
       // Mark any sequential sectors crossed along the direct forward swap segment
-      var sStart = Math.min(3, Math.floor(oldS * 4));
-      var sEnd = Math.min(3, Math.floor(newS * 4));
+      var sStart = secAt(oldS);
+      var sEnd = secAt(newS);
       for (var sec = sStart; sec <= sEnd; sec++) {
         if (sec === 1) k.sectorMask |= 1;
         if (sec === 2 && (k.sectorMask & 1)) k.sectorMask |= 2;
@@ -2562,17 +2576,20 @@
     k.wpIdx = bestIdx;
 
     // Walk any forward waypoint jump so off-road corner cuts never skip a sector boundary
+    var getSec = this.track.getSectorAtS
+      ? this.track.getSectorAtS
+      : function (sv) { return Math.min(3, Math.floor(sv * 4)); };
     var stepDelta = ((bestIdx - prevIdx + n + Math.floor(n / 2)) % n) - Math.floor(n / 2);
     if (stepDelta > 0 && stepDelta <= 115) {
       for (var st = 1; st <= stepDelta; st++) {
         var sWalk = wps[(prevIdx + st) % n].s;
-        var secW = Math.min(3, Math.floor(sWalk * 4));
+        var secW = getSec(sWalk);
         if (secW === 1) k.sectorMask |= 1;
         if (secW === 2 && (k.sectorMask & 1)) k.sectorMask |= 2;
         if (secW === 3 && (k.sectorMask & 2)) k.sectorMask |= 4;
       }
     } else {
-      var sec = Math.min(3, Math.floor(newS * 4));
+      var sec = getSec(newS);
       if (sec === 1) k.sectorMask |= 1;
       if (sec === 2 && (k.sectorMask & 1)) k.sectorMask |= 2;
       if (sec === 3 && (k.sectorMask & 2)) k.sectorMask |= 4;

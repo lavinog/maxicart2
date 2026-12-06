@@ -1263,31 +1263,25 @@
       skidUndoMap.clear();
     }
 
-    // 15. Precompute Exact Wall-to-Wall Checkpoint Gates (FINISH, CP 1, CP 2, CP 3)
+    // 15. Precompute Exact Wall-to-Wall Checkpoint Gates (FINISH + Auto-Snapped CP 1, CP 2, CP 3)
     var checkpoints = [];
     var cpSpecs = [
-      { s: 0.00, sec: 0, label: 'FINISH', baseCol: '#ff70c8' },
-      { s: 0.25, sec: 1, label: 'CP 1',   baseCol: '#ffd54f' },
-      { s: 0.50, sec: 2, label: 'CP 2',   baseCol: '#ffd54f' },
-      { s: 0.75, sec: 3, label: 'CP 3',   baseCol: '#ffd54f' }
+      { s: 0.00, sec: 0, label: 'FINISH', baseCol: '#ff70c8', snap: false },
+      { s: 0.25, sec: 1, label: 'CP 1',   baseCol: '#ffd54f', snap: true  },
+      { s: 0.50, sec: 2, label: 'CP 2',   baseCol: '#ffd54f', snap: true  },
+      { s: 0.75, sec: 3, label: 'CP 3',   baseCol: '#ffd54f', snap: true  }
     ];
     var maxRay = def.isRainbow ? (rw * 0.5 + 16) : (def.isCrossing ? 170 : 420);
-    for (var cpi = 0; cpi < cpSpecs.length; cpi++) {
-      var cps = cpSpecs[cpi];
-      var cpWpIdx = 0;
-      var cpBestDiff = Infinity;
-      for (var cw = 0; cw < waypoints.length; cw++) {
-        var df = Math.abs(waypoints[cw].s - cps.s);
-        if (df < cpBestDiff) { cpBestDiff = df; cpWpIdx = cw; }
-      }
-      var cwp = waypoints[cpWpIdx];
+    var wpCount = waypoints.length;
+
+    function measureWallRay(wp) {
       var leftDist = rw * 0.5 + 8;
       var rightDist = rw * 0.5 + 8;
       if (!def.isRainbow) {
         var ld = rw * 0.5;
         while (ld < maxRay) {
-          var rxL = Math.floor(cwp.x - cwp.nx * ld);
-          var ryL = Math.floor(cwp.y - cwp.ny * ld);
+          var rxL = Math.floor(wp.x - wp.nx * ld);
+          var ryL = Math.floor(wp.y - wp.ny * ld);
           if (rxL < 2 || rxL >= W - 2 || ryL < 2 || ryL >= H - 2 || terrain[ryL * W + rxL] === TERRAIN.WALL) break;
           ld += 4;
         }
@@ -1295,15 +1289,52 @@
 
         var rd = rw * 0.5;
         while (rd < maxRay) {
-          var rxR = Math.floor(cwp.x + cwp.nx * rd);
-          var ryR = Math.floor(cwp.y + cwp.ny * rd);
+          var rxR = Math.floor(wp.x + wp.nx * rd);
+          var ryR = Math.floor(wp.y + wp.ny * rd);
           if (rxR < 2 || rxR >= W - 2 || ryR < 2 || ryR >= H - 2 || terrain[ryR * W + rxR] === TERRAIN.WALL) break;
           rd += 4;
         }
         rightDist = rd;
       }
+      return { leftDist: leftDist, rightDist: rightDist };
+    }
+
+    for (var cpi = 0; cpi < cpSpecs.length; cpi++) {
+      var cps = cpSpecs[cpi];
+      var cpWpIdx = 0;
+      var bestSpan = null;
+      if (!cps.snap) {
+        var cpBestDiff = Infinity;
+        for (var cw0 = 0; cw0 < wpCount; cw0++) {
+          var df0 = Math.abs(waypoints[cw0].s - cps.s);
+          if (df0 < cpBestDiff) { cpBestDiff = df0; cpWpIdx = cw0; }
+        }
+        bestSpan = measureWallRay(waypoints[cpWpIdx]);
+      } else {
+        // Snap within +-0.065 of 0.25/0.50/0.75 to the narrowest, straightest wall-to-wall corridor!
+        var bestScore = Infinity;
+        for (var cw = 0; cw < wpCount; cw++) {
+          var candWp = waypoints[cw];
+          var sDiff = Math.abs(candWp.s - cps.s);
+          if (sDiff > 0.065) continue;
+          var span = measureWallRay(candWp);
+          var wPrev = waypoints[(cw - 4 + wpCount) % wpCount];
+          var wNext = waypoints[(cw + 4) % wpCount];
+          var curv = 1 - (wPrev.tx * wNext.tx + wPrev.ty * wNext.ty);
+          var score = (span.leftDist + span.rightDist) + Math.abs(span.leftDist - span.rightDist) * 0.45 + curv * 420 + sDiff * 380;
+          if (score < bestScore) {
+            bestScore = score;
+            cpWpIdx = cw;
+            bestSpan = span;
+          }
+        }
+        if (!bestSpan) bestSpan = measureWallRay(waypoints[cpWpIdx]);
+      }
+      var cwp = waypoints[cpWpIdx];
+      var leftDist = bestSpan.leftDist;
+      var rightDist = bestSpan.rightDist;
       checkpoints.push({
-        s: cps.s,
+        s: cwp.s,
         sec: cps.sec,
         label: cps.label,
         baseCol: cps.baseCol,
@@ -1324,12 +1355,23 @@
       });
     }
 
+    var cp1S = checkpoints[1].s;
+    var cp2S = checkpoints[2].s;
+    var cp3S = checkpoints[3].s;
+    function getSectorAtS(s) {
+      if (s < cp1S) return 0;
+      if (s < cp2S) return 1;
+      if (s < cp3S) return 2;
+      return 3;
+    }
+
     var built = {
       id: def.id,
       def: def,
       size: W,
       waypoints: waypoints,
       checkpoints: checkpoints,
+      getSectorAtS: getSectorAtS,
       totalLen: spline.totalLen,
       texPixels: texPixels,
       terrain: terrain,
