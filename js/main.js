@@ -1214,12 +1214,13 @@
       var crtMs = (Perf.avg.crt || 0).toFixed(1);
       var menuStrip = 'FPS:' + fpsVal + ' TOT:' + totMs + 'MS M7:' + m7Ms + ' CRT:' + crtMs;
       var stripW = menuStrip.length * 6 + 10;
+      var stripX = (app.screen === 'mp_lobby') ? (634 - stripW) : 6;
       rctx.fillStyle = 'rgba(8,12,26,0.86)';
-      rctx.fillRect(6, 342, stripW, 14);
+      rctx.fillRect(stripX, 342, stripW, 14);
       rctx.strokeStyle = '#38f2ff';
       rctx.lineWidth = 1;
-      rctx.strokeRect(6.5, 342.5, stripW - 1, 13);
-      window.MaxiCart.drawPixelText(rctx, menuStrip, 11, 346, 1, fpsCol, 'left', '#000');
+      rctx.strokeRect(stripX + 0.5, 342.5, stripW - 1, 13);
+      window.MaxiCart.drawPixelText(rctx, menuStrip, stripX + 5, 346, 1, fpsCol, 'left', '#000');
     }
 
     // Run pixel-locked WebGL RGB phosphor shader OVER the complete composited canvas (game + menus)!

@@ -83,6 +83,37 @@
     return Promise.resolve({ type: obj2.t, sdp: obj2.s });
   }
 
+  function analyzeSdpCandidates(sdp) {
+    var out = { ip: 0, mdns: 0, srflx: 0, relay: 0, total: 0, samples: [] };
+    if (!sdp) return out;
+    var lines = String(sdp).split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i];
+      if (ln.indexOf('a=candidate:') !== 0) continue;
+      out.total++;
+      var parts = ln.split(' ');
+      var addr = parts[4] || '';
+      var typIdx = parts.indexOf('typ');
+      var typ = (typIdx !== -1 && parts[typIdx + 1]) ? parts[typIdx + 1] : 'host';
+      if (typ === 'srflx') out.srflx++;
+      else if (typ === 'relay') out.relay++;
+      else if (addr.indexOf('.local') !== -1) out.mdns++;
+      else out.ip++;
+      if (out.samples.length < 4) out.samples.push(typ + ':' + addr);
+    }
+    return out;
+  }
+
+  function formatCandSummary(c) {
+    if (!c || c.total === 0) return 'NONE';
+    var parts = [];
+    if (c.ip > 0) parts.push(c.ip + 'IP');
+    if (c.mdns > 0) parts.push(c.mdns + 'MDNS');
+    if (c.srflx > 0) parts.push(c.srflx + 'STUN');
+    if (c.relay > 0) parts.push(c.relay + 'RLY');
+    return parts.join(' ');
+  }
+
   function waitForIceComplete(pc, timeoutMs) {
     return new Promise(function (resolve) {
       if (pc.iceGatheringState === 'complete') { resolve(); return; }
@@ -142,6 +173,17 @@
     this.pendingPc = null;
     this.outgoingCode = '';   // Host's Offer code OR Client's Answer code
 
+    // Live WebRTC ICE / Connection Diagnostics (shown in Lobby & DevTools Console)
+    this.diag = {
+      iceState: 'NEW',
+      pcState: 'NEW',
+      gatherState: 'NEW',
+      localCands: null,
+      remoteCands: null,
+      hint: '',
+      log: []
+    };
+
     // Online signaling WebSocket
     this.ws = null;
     this.wsPeerId = '';
@@ -190,6 +232,72 @@
     if (this.callbacks.onStatus) this.callbacks.onStatus(this.status, this.error);
   };
 
+  NetManager.prototype.logDiag = function (msg) {
+    var line = String(msg || '');
+    this.diag.log.push(line);
+    if (this.diag.log.length > 20) this.diag.log.shift();
+    try { console.info('[MaxiCart Net]', line); } catch (e) {}
+  };
+
+  NetManager.prototype.resetDiag = function () {
+    this.diag.iceState = 'NEW';
+    this.diag.pcState = 'NEW';
+    this.diag.gatherState = 'NEW';
+    this.diag.localCands = null;
+    this.diag.remoteCands = null;
+    this.diag.hint = '';
+  };
+
+  NetManager.prototype.attachPcDiag = function (pc, label) {
+    var self = this;
+    function refreshHint() {
+      var st = (pc.iceConnectionState || 'new').toUpperCase();
+      var pst = (pc.connectionState || 'new').toUpperCase();
+      self.diag.iceState = st;
+      self.diag.pcState = pst;
+      self.diag.gatherState = (pc.iceGatheringState || 'new').toUpperCase();
+      var lc = self.diag.localCands;
+      var rc = self.diag.remoteCands;
+      if (st === 'CONNECTED' || st === 'COMPLETED' || pst === 'CONNECTED') {
+        self.diag.hint = 'P2P DIRECT LINK ESTABLISHED!';
+      } else if (st === 'FAILED' || pst === 'FAILED') {
+        if (rc && rc.total === 0) {
+          self.diag.hint = 'REMOTE CODE HAD 0 CANDIDATES - RETRY INVITE';
+        } else if (lc && rc && lc.ip === 0 && lc.srflx === 0 && rc.ip === 0 && rc.srflx === 0) {
+          self.diag.hint = 'MDNS-ONLY BLOCKED BY FIREWALL/WIFI - ALLOW CHROME OR USE ONLINE';
+        } else {
+          self.diag.hint = 'UDP BLOCKED (WINDOWS FIREWALL / AP ISOLATION / VPN)';
+        }
+        self.setStatus('P2P ICE FAILED', self.diag.hint);
+      } else if (st === 'CHECKING') {
+        self.diag.hint = 'TESTING PEER ROUTES (WAIT UP TO 8S)...';
+      }
+      if (self.callbacks.onStatus) self.callbacks.onStatus(self.status, self.error);
+    }
+
+    pc.addEventListener('icegatheringstatechange', function () {
+      self.logDiag(label + ' iceGathering=' + pc.iceGatheringState);
+      refreshHint();
+    });
+    pc.addEventListener('iceconnectionstatechange', function () {
+      self.logDiag(label + ' iceConnection=' + pc.iceConnectionState);
+      refreshHint();
+    });
+    pc.addEventListener('connectionstatechange', function () {
+      self.logDiag(label + ' connection=' + pc.connectionState);
+      refreshHint();
+    });
+    pc.addEventListener('icecandidateerror', function (ev) {
+      self.logDiag(label + ' iceCandErr ' + (ev.errorCode || '') + ' ' + (ev.url || '') + ' ' + (ev.errorText || ''));
+    });
+  };
+
+  NetManager.prototype.getDiagLine = function () {
+    var lc = formatCandSummary(this.diag.localCands);
+    var rc = formatCandSummary(this.diag.remoteCands);
+    return 'ICE:' + this.diag.iceState + ' PC:' + this.diag.pcState + ' | LOC:' + lc + ' | REM:' + rc;
+  };
+
   NetManager.prototype.isActive = function () {
     return this.role === 'host' || this.role === 'client';
   };
@@ -231,6 +339,7 @@
     this.localSlot = 0;
     this.pingMs = 0;
     this.lobby.players = [];
+    this.resetDiag();
     this.setStatus('IDLE', '');
     if (!silent && this.callbacks.onDisconnect) this.callbacks.onDisconnect();
   };
@@ -451,6 +560,7 @@
     if (link.ctrl) {
       link.ctrl.onopen = onChannelReady;
       link.ctrl.onclose = onDrop;
+      if (link.ctrl.readyState === 'open') onChannelReady();
       link.ctrl.onmessage = function (ev) {
         try {
           var msg = JSON.parse(ev.data);
@@ -573,7 +683,11 @@
       try { this.pendingPc.close(); } catch (e) {}
       this.pendingPc = null;
     }
-    var pc = new RTCPeerConnection({ iceServers: [] });
+    // Include STUN alongside local host/mDNS candidates: stays 100% serverless & works offline,
+    // while giving two PCs on Wi-Fi a routable fallback when Windows Firewall/AP isolation blocks .local mDNS!
+    this.resetDiag();
+    var pc = new RTCPeerConnection({ iceServers: DEFAULT_STUN });
+    this.attachPcDiag(pc, 'HOST-LAN');
     var ctrl = pc.createDataChannel('ctrl', { ordered: true });
     var sim = pc.createDataChannel('sim', { ordered: false, maxRetransmits: 0 });
     var link = { slot: slot, pc: pc, ctrl: ctrl, sim: sim, connected: false, pingMs: 0, lastPingSent: 0 };
@@ -581,13 +695,17 @@
     this.pendingPc = pc;
     this.pendingLink = link;
     this.outgoingCode = '';
-    this.setStatus('GENERATING LAN INVITE FOR P' + (slot + 1) + '...', '');
+    this.setStatus('GATHERING LAN + STUN ROUTES FOR P' + (slot + 1) + '...', '');
 
     var self = this;
     return pc.createOffer()
       .then(function (offer) { return pc.setLocalDescription(offer); })
-      .then(function () { return waitForIceComplete(pc, 1500); })
-      .then(function () { return encodeSignal('offer', pc.localDescription); })
+      .then(function () { return waitForIceComplete(pc, 2600); })
+      .then(function () {
+        self.diag.localCands = analyzeSdpCandidates(pc.localDescription && pc.localDescription.sdp);
+        self.logDiag('HOST offer candidates: ' + JSON.stringify(self.diag.localCands));
+        return encodeSignal('offer', pc.localDescription);
+      })
       .then(function (code) {
         self.outgoingCode = code;
         self.setStatus('STEP 1: COPY INVITE TO P' + (slot + 1) + ', THEN PASTE THEIR REPLY!', '');
@@ -610,6 +728,8 @@
     return decodeSignal(replyCode)
       .then(function (desc) {
         if (desc.type !== 'answer') throw new Error('NEED GUEST REPLY CODE (MC2A)');
+        self.diag.remoteCands = analyzeSdpCandidates(desc.sdp);
+        self.logDiag('HOST got guest answer candidates: ' + JSON.stringify(self.diag.remoteCands));
         self.peers[link.slot] = link;
         self.bindHostPeer(link);
         return link.pc.setRemoteDescription(new RTCSessionDescription(desc));
@@ -625,9 +745,11 @@
     this.disconnect(true);
     this.role = 'client';
     this.transport = 'lan';
+    this.resetDiag();
     this.setStatus('PROCESSING HOST INVITE...', '');
 
-    var pc = new RTCPeerConnection({ iceServers: [] });
+    var pc = new RTCPeerConnection({ iceServers: DEFAULT_STUN });
+    this.attachPcDiag(pc, 'GUEST-LAN');
     var link = { slot: 1, pc: pc, ctrl: null, sim: null, connected: false, pingMs: 0, lastPingSent: 0 };
     this.clientLink = link;
 
@@ -637,19 +759,25 @@
     };
     pc.onconnectionstatechange = function () {
       if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
-        self.setStatus('CONNECTION LOST', 'RETRY LAN INVITE');
+        self.setStatus('CONNECTION LOST', self.diag.hint || 'RETRY LAN INVITE');
       }
     };
 
     return decodeSignal(offerCode)
       .then(function (desc) {
         if (desc.type !== 'offer') throw new Error('NEED HOST INVITE CODE (MC2O)');
+        self.diag.remoteCands = analyzeSdpCandidates(desc.sdp);
+        self.logDiag('GUEST got host offer candidates: ' + JSON.stringify(self.diag.remoteCands));
         return pc.setRemoteDescription(new RTCSessionDescription(desc));
       })
       .then(function () { return pc.createAnswer(); })
       .then(function (ans) { return pc.setLocalDescription(ans); })
-      .then(function () { return waitForIceComplete(pc, 1500); })
-      .then(function () { return encodeSignal('answer', pc.localDescription); })
+      .then(function () { return waitForIceComplete(pc, 2600); })
+      .then(function () {
+        self.diag.localCands = analyzeSdpCandidates(pc.localDescription && pc.localDescription.sdp);
+        self.logDiag('GUEST answer candidates: ' + JSON.stringify(self.diag.localCands));
+        return encodeSignal('answer', pc.localDescription);
+      })
       .then(function (code) {
         self.outgoingCode = code;
         self.setStatus('COPY YOUR REPLY CODE BACK TO THE HOST!', '');
@@ -748,6 +876,7 @@
         var slot = self.findFreeSlot();
         if (slot < 0) return;
         var pc = new RTCPeerConnection({ iceServers: DEFAULT_STUN });
+        self.attachPcDiag(pc, 'HOST-ONLINE');
         var link = { slot: slot, peerId: src, pc: pc, ctrl: null, sim: null, connected: false, pingMs: 0, lastPingSent: 0 };
         peersById[src] = link;
         self.peers[slot] = link;
@@ -795,7 +924,9 @@
     this.setStatus('JOINING ROOM ' + cleanCode + '...', '');
 
     var self = this;
+    this.resetDiag();
     var pc = new RTCPeerConnection({ iceServers: DEFAULT_STUN });
+    this.attachPcDiag(pc, 'GUEST-ONLINE');
     var ctrl = pc.createDataChannel('ctrl', { ordered: true });
     var sim = pc.createDataChannel('sim', { ordered: false, maxRetransmits: 0 });
     var link = { slot: 1, peerId: hostPeerId, pc: pc, ctrl: ctrl, sim: sim, connected: false, pingMs: 0, lastPingSent: 0 };

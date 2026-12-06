@@ -1059,10 +1059,15 @@
       }
     }
 
-    // Bottom Live Status Footer
+    // Bottom Live Status + Live WebRTC ICE Diagnostics Footer
     var stCol = net.error ? '#ff758a' : '#8ce99a';
     var stText = net.error ? ('ERROR: ' + net.error + ' (' + net.status + ')') : ('STATUS: ' + (net.status || 'READY'));
-    txt(ctx, stText, px + 14, py + ph - 20, 1, stCol, 'left', '#090c18');
+    var diagLine = net.getDiagLine ? net.getDiagLine() : '';
+    txt(ctx, stText, px + 14, py + ph - 29, 1, stCol, 'left', '#090c18');
+    if (net.role !== 'none' && diagLine) {
+      var dCol = net.diag && net.diag.iceState === 'FAILED' ? '#ff758a' : (net.diag && net.diag.iceState === 'CONNECTED' ? '#4ade80' : '#7ce8ff');
+      txt(ctx, diagLine + (net.diag && net.diag.hint ? (' - ' + net.diag.hint) : ''), px + 14, py + ph - 17, 1, dCol, 'left', '#090c18');
+    }
   };
 
   // --- SCREEN 2: SPEED CLASS (CC) SELECT ---
