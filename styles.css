@@ -290,3 +290,85 @@ html, body {
   .touch-btn.drift-main { width: 112px; height: 60px; font-size: 15px; }
   .touch-btn.sub { min-width: 50px; height: 36px; font-size: 10px; }
 }
+
+/* Lightweight Pixel-Arcade Copy/Paste Bar for LAN P2P & Online Room Codes */
+#mp-code-overlay {
+  position: absolute;
+  left: 50%;
+  bottom: 13.5%;
+  transform: translateX(-50%);
+  width: min(86vw, calc(100vh * 16 / 9 * 0.86));
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: rgba(11, 17, 38, 0.94);
+  border: 2px solid #38bdf8;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.72);
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.mp-code-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mp-code-lbl {
+  min-width: 56px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #ffd54f;
+  letter-spacing: 0.6px;
+}
+
+.mp-code-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  background: #070b18;
+  color: #e6f4ff;
+  border: 1px solid #4c66ab;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.mp-code-input:focus {
+  border-color: #ffd54f;
+}
+
+.mp-code-btn {
+  height: 28px;
+  padding: 0 10px;
+  background: #27376b;
+  color: #ffffff;
+  border: 2px solid #7c9ce8;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+}
+
+.mp-code-btn.copy {
+  background: #175c82;
+  border-color: #38bdf8;
+}
+
+.mp-code-btn.go {
+  background: #f0a500;
+  color: #111116;
+  border-color: #fff0a8;
+}
+
+.mp-code-btn:hover {
+  filter: brightness(1.15);
+}

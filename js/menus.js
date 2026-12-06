@@ -684,9 +684,9 @@
       scale: 2,
       onClick: function () { actions.action('start-tt'); }
     });
-    this.drawButton(ctx, 'title_2p', bx, py + 238, bw, 26, '2P SPLIT-SCREEN', 'accent', {
+    this.drawButton(ctx, 'title_mp', bx, py + 238, bw, 26, 'MULTIPLAYER', 'accent', {
       scale: 2,
-      onClick: function () { actions.action('start-2p'); }
+      onClick: function () { actions.action('open-mp'); }
     });
 
     this.drawButton(ctx, 'title_controls', bx, py + 272, 128, 24, 'CONTROLS', 'default', {
@@ -718,6 +718,351 @@
         try { window.open('https://antigravity.google', '_blank', 'noopener,noreferrer'); } catch (e) {}
       }
     });
+  };
+
+  // --- SCREEN 1B: MULTIPLAYER MODE SELECT ---
+  CanvasMenus.prototype.renderMultiplayer = function (ctx, app, actions) {
+    this.drawBackdrop(ctx, 0.58);
+    var px = 36, py = 18, pw = 568, ph = 324;
+    this.drawPanel(ctx, px, py, pw, ph, '#5c78c2');
+
+    this.drawButton(ctx, 'mp_back', px + 14, py + 12, 62, 22, 'BACK', 'default', {
+      onClick: function () { actions.action('back'); }
+    });
+    txt(ctx, 'MULTIPLAYER', 320, py + 15, 2, '#ffd54f', 'center', '#090c18');
+
+    var cards = [
+      {
+        id: 'mp_2p',
+        pill: 'READY',
+        pillBg: '#0f3d24',
+        pillBorder: '#4ade80',
+        pillText: '#8ce99a',
+        title: '2P SPLIT',
+        sub: 'SAME SCREEN',
+        desc: 'TWO PLAYERS ON ONE DEVICE WITH KEYBOARD OR GAMEPADS.',
+        border: '#ffd54f',
+        titleCol: '#ffd54f',
+        action: 'start-2p',
+        isDefault: true
+      },
+      {
+        id: 'mp_lan',
+        pill: 'READY',
+        pillBg: '#0f3d24',
+        pillBorder: '#38bdf8',
+        pillText: '#7ce8ff',
+        title: 'LOCAL NET',
+        sub: 'P2P WI-FI / LAN',
+        desc: 'DIRECT PEER-TO-PEER RACING ON THE SAME NETWORK (NO SERVER).',
+        border: '#38bdf8',
+        titleCol: '#56c2ff',
+        action: 'open-mp-lan',
+        isDefault: false
+      },
+      {
+        id: 'mp_online',
+        pill: 'READY',
+        pillBg: '#2b1647',
+        pillBorder: '#c084fc',
+        pillText: '#e9d5ff',
+        title: 'ONLINE',
+        sub: 'ROOM CODES',
+        desc: 'HOST OR JOIN FRIENDS OVER THE INTERNET VIA 5-CHAR CODE.',
+        border: '#c084fc',
+        titleCol: '#d8adff',
+        action: 'open-mp-online',
+        isDefault: false
+      }
+    ];
+
+    var cw = 172, ch = 186, gap = 12, startX = px + 14, cardY = py + 52;
+    for (var i = 0; i < cards.length; i++) {
+      (function (self, c, idx) {
+        var cx = startX + idx * (cw + gap);
+        var hovered = self.hoverId === c.id;
+        var focused = self.focusId === c.id;
+        var dy = hovered ? -2 : 0;
+
+        ctx.fillStyle = '#0e152b';
+        ctx.fillRect(cx, cardY + 3, cw, ch);
+        ctx.fillStyle = hovered ? '#243568' : '#18244a';
+        ctx.fillRect(cx, cardY + dy, cw, ch - 2);
+        ctx.strokeStyle = hovered ? '#ffffff' : c.border;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx + 1, cardY + dy + 1, cw - 2, ch - 4);
+
+        self.drawPill(ctx, cx + 36, cardY + dy + 12, 100, 14, c.pill, c.pillBg, c.pillBorder, c.pillText);
+
+        txt(ctx, c.title, cx + cw * 0.5, cardY + dy + 42, 2, c.titleCol, 'center', '#090c18');
+        txt(ctx, c.sub, cx + cw * 0.5, cardY + dy + 68, 1, '#ffffff', 'center', '#090c18');
+        drawWrapped(ctx, c.desc, cx + cw * 0.5, cardY + dy + 94, cw - 20, 1, 12, '#b9ccff', 'center', '#090c18', 4);
+
+        self.drawFocusOutline(ctx, cx, cardY + dy, cw, ch - 2, focused);
+        self.addHit(c.id, cx, cardY, cw, ch, {
+          isDefault: c.isDefault,
+          onClick: function () { actions.action(c.action); }
+        });
+      })(this, cards[i], i);
+    }
+
+    // Bottom info / status bar
+    var fx = px + 14, fy = py + 252, fw = pw - 28, fh = 56;
+    ctx.fillStyle = '#101833';
+    ctx.fillRect(fx, fy, fw, fh);
+    ctx.strokeStyle = '#3a4e8c';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(fx + 0.5, fy + 0.5, fw - 1, fh - 1);
+
+    var noteTitle = app.mpStatusTitle || 'CHOOSE A MULTIPLAYER MODE';
+    var noteDesc = app.mpStatusDesc || '2P SPLIT-SCREEN, SERVERLESS LAN P2P (UP TO 4P), OR ONLINE ROOM CODES (UP TO 4P).';
+    txt(ctx, noteTitle, fx + 12, fy + 11, 1, '#ffd54f', 'left', '#090c18');
+    drawWrapped(ctx, noteDesc, fx + 12, fy + 26, fw - 24, 1, 11, '#c8d8ff', 'left', '#090c18', 2);
+  };
+
+  // --- SCREEN 1C: LOCAL NET (P2P LAN) & ONLINE ROOM CODE LOBBY ---
+  CanvasMenus.prototype.renderMultiplayerLobby = function (ctx, app, actions) {
+    this.drawBackdrop(ctx, 0.62);
+    var px = 16, py = 8, pw = 608, ph = 344;
+    var net = window.MaxiCart.Net;
+    var isOnline = (app.mpTransport === 'online');
+    var accent = isOnline ? '#c084fc' : '#38bdf8';
+    this.drawPanel(ctx, px, py, pw, ph, accent);
+
+    this.drawButton(ctx, 'mpl_leave', px + 10, py + 8, 66, 20, 'LEAVE', 'danger', {
+      onClick: function () { actions.action('mp-leave'); }
+    });
+    var hdr = isOnline ? 'ONLINE ROOM LOBBY' : 'LOCAL NETWORK P2P LOBBY';
+    txt(ctx, hdr, 320, py + 11, 2, '#ffd54f', 'center', '#090c18');
+
+    var rightPill = isOnline
+      ? (net.roomCode ? ('ROOM ' + net.roomCode) : 'WEBRTC ONLINE')
+      : 'OFFLINE P2P';
+    this.drawPill(ctx, px + pw - 118, py + 8, 108, 20, rightPill, '#17244d', accent, isOnline ? '#e9d5ff' : '#7ce8ff');
+
+    // STATE A: Choose HOST or JOIN
+    if (net.role === 'none') {
+      var cY = py + 48, cW = 280, cH = 170, cGap = 16, cX0 = px + 16;
+      var roleCards = [
+        {
+          id: 'mpl_host',
+          title: isOnline ? 'HOST ONLINE ROOM' : 'HOST LAN GAME',
+          badge: 'PLAYER 1 (HOST)',
+          desc: isOnline
+            ? 'CREATE A 5-CHARACTER ROOM CODE AND PICK TRACK, CC & RULES.'
+            : 'GENERATE AN OFFLINE INVITE CODE FOR FRIENDS ON YOUR WI-FI/LAN.',
+          col: '#ffd54f',
+          act: isOnline ? 'mp-host-online' : 'mp-host-lan',
+          isDef: !app.mpJoinMode
+        },
+        {
+          id: 'mpl_join',
+          title: isOnline ? 'JOIN ROOM CODE' : 'JOIN LAN GAME',
+          badge: 'GUEST (P2 - P4)',
+          desc: isOnline
+            ? 'ENTER A HOST ROOM CODE BELOW TO CONNECT DIRECTLY OVER WEBRTC.'
+            : 'PASTE A HOST INVITE CODE BELOW TO GENERATE YOUR REPLY CODE.',
+          col: accent,
+          act: 'mp-join-prompt',
+          isDef: !!app.mpJoinMode
+        }
+      ];
+      for (var rc = 0; rc < 2; rc++) {
+        (function (self, card, idx) {
+          var cx = cX0 + idx * (cW + cGap);
+          var hov = self.hoverId === card.id;
+          var foc = self.focusId === card.id;
+          var activeJoin = (idx === 1 && app.mpJoinMode);
+          ctx.fillStyle = (hov || activeJoin) ? '#223366' : '#141e40';
+          ctx.fillRect(cx, cY, cW, cH);
+          ctx.strokeStyle = (hov || activeJoin) ? '#ffffff' : card.col;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(cx + 1, cY + 1, cW - 2, cH - 2);
+
+          self.drawPill(ctx, cx + 68, cY + 14, 144, 16, card.badge, '#0d152e', card.col, card.col);
+          txt(ctx, card.title, cx + cW * 0.5, cY + 48, 2, card.col, 'center', '#090c18');
+          drawWrapped(ctx, card.desc, cx + cW * 0.5, cY + 86, cW - 28, 1, 13, '#c8d8ff', 'center', '#090c18', 4);
+
+          self.drawFocusOutline(ctx, cx, cY, cW, cH, foc);
+          self.addHit(card.id, cx, cY, cW, cH, {
+            isDefault: card.isDef,
+            onClick: function () { actions.action(card.act); }
+          });
+        })(this, roleCards[rc], rc);
+      }
+
+      // Bottom bay hint when input bar isn't open
+      if (!app.mpJoinMode) {
+        ctx.fillStyle = '#101833';
+        ctx.fillRect(px + 16, py + 232, pw - 32, 72);
+        ctx.strokeStyle = '#364a85';
+        ctx.strokeRect(px + 16.5, py + 232.5, pw - 33, 71);
+        var tipA = isOnline
+          ? 'TIP: ONLINE MODE USES FREE WEBRTC STUN + SIGNALING RELAY (OR CUSTOM ?SIGNAL=WS://...).'
+          : 'TIP: LOCAL NET WORKS 100% OFFLINE WITH ZERO SERVERS — EVEN OVER FILE:// IN CHROME!';
+        var tipB = 'UP TO 4 HUMAN PLAYERS + AI RIVALS ON FULL-SCREEN 60FPS MODE 7 VIEWPORTS.';
+        drawWrapped(ctx, tipA, px + 26, py + 246, pw - 52, 1, 12, '#9be0ff', 'left', '#090c18', 2);
+        drawWrapped(ctx, tipB, px + 26, py + 276, pw - 52, 1, 12, '#c8d8ff', 'left', '#090c18', 2);
+      }
+    } else {
+      // STATE B: ACTIVE HOST OR CLIENT LOBBY
+      var isHost = (net.role === 'host');
+      var lobby = net.lobby;
+      var sprites = window.MaxiCart.Sprites;
+
+      // Left Column: Connected Racers (1..4) + Local Character Picker
+      var lx = px + 10, ly = py + 36, lw = 278;
+      ctx.fillStyle = '#101834';
+      ctx.fillRect(lx, ly, lw, 148);
+      ctx.strokeStyle = '#3a4e8c';
+      ctx.strokeRect(lx + 0.5, ly + 0.5, lw - 1, 147);
+      txt(ctx, 'RACERS (' + net.getConnectedCount() + '/4)', lx + 8, ly + 6, 1, '#ffd54f', 'left', '#090c18');
+
+      var slotCols = ['#ffd54f', '#56c2ff', '#4ade80', '#ff70c8'];
+      for (var sl = 0; sl < 4; sl++) {
+        var ry = ly + 20 + sl * 31;
+        var pl = null;
+        for (var pi = 0; pi < lobby.players.length; pi++) {
+          if (lobby.players[pi].slot === sl) { pl = lobby.players[pi]; break; }
+        }
+        var isMe = (sl === net.localSlot);
+        ctx.fillStyle = isMe ? '#1f2f63' : '#141e40';
+        ctx.fillRect(lx + 6, ry, lw - 12, 27);
+        ctx.strokeStyle = pl ? slotCols[sl] : '#283663';
+        ctx.strokeRect(lx + 6.5, ry + 0.5, lw - 13, 26);
+
+        if (pl) {
+          var pChar = window.MaxiCart.getCharacter(pl.charId);
+          if (sprites.portraits[pChar.id]) {
+            ctx.drawImage(sprites.portraits[pChar.id], lx + 9, ry + 2, 23, 23);
+          }
+          txt(ctx, 'P' + (sl + 1) + (sl === 0 ? ' HOST' : (isMe ? ' YOU' : '')), lx + 37, ry + 5, 1, slotCols[sl], 'left', '#090c18');
+          txt(ctx, pChar.name, lx + 37, ry + 16, 1, '#ffffff', 'left', '#090c18');
+          var pingS = sl === 0 ? 'HOST' : ((pl.pingMs || (isMe ? net.pingMs : 0)) > 0 ? ((pl.pingMs || net.pingMs) + 'MS') : 'READY');
+          txt(ctx, pingS, lx + lw - 12, ry + 10, 1, '#8ce99a', 'right', '#090c18');
+        } else {
+          txt(ctx, 'P' + (sl + 1) + ' - OPEN SLOT (AI FILL)', lx + 14, ry + 10, 1, '#6c7ea8', 'left', '#090c18');
+        }
+      }
+
+      // Your Character Selector Bar
+      var myCharId = app.p1Char;
+      for (var mc = 0; mc < lobby.players.length; mc++) {
+        if (lobby.players[mc].slot === net.localSlot) { myCharId = lobby.players[mc].charId; break; }
+      }
+      var myChar = window.MaxiCart.getCharacter(myCharId);
+      var cyBar = ly + 154;
+      ctx.fillStyle = '#101834';
+      ctx.fillRect(lx, cyBar, lw, 34);
+      ctx.strokeStyle = myChar.kartColor;
+      ctx.strokeRect(lx + 0.5, cyBar + 0.5, lw - 1, 33);
+      txt(ctx, 'YOUR PET:', lx + 8, cyBar + 13, 1, '#a8c4ff', 'left', '#090c18');
+      this.drawButton(ctx, 'mpl_char_prev', lx + 74, cyBar + 5, 24, 24, '<', 'default', {
+        onClick: function () { actions.mpCycleChar(-1); }
+      });
+      txt(ctx, myChar.name, lx + 174, cyBar + 13, 1, myChar.accentColor, 'center', '#090c18');
+      this.drawButton(ctx, 'mpl_char_next', lx + lw - 30, cyBar + 5, 24, 24, '>', 'default', {
+        onClick: function () { actions.mpCycleChar(1); }
+      });
+
+      // Right Column: Track, Speed Class & Connection / Launch Controls
+      var rx = lx + lw + 10, rw = pw - (rx - px) - 10;
+      var tDef = window.MaxiCart.getTrackDef(lobby.trackId);
+      var mm = this.getTrackMinimap(lobby.trackId);
+
+      // Track & CC Box
+      ctx.fillStyle = '#101834';
+      ctx.fillRect(rx, ly, rw, 94);
+      ctx.strokeStyle = '#3a4e8c';
+      ctx.strokeRect(rx + 0.5, ly + 0.5, rw - 1, 93);
+
+      ctx.fillStyle = '#090d1f';
+      ctx.fillRect(rx + 8, ly + 8, 42, 42);
+      if (mm) ctx.drawImage(mm, rx + 8, ly + 8, 42, 42);
+      txt(ctx, 'TRACK', rx + 56, ly + 8, 1, '#9ab2ed', 'left', '#090c18');
+      drawWrapped(ctx, tDef.name, rx + 56, ly + 20, rw - 122, 1, 10, '#ffd54f', 'left', '#090c18', 2);
+
+      if (isHost) {
+        this.drawButton(ctx, 'mpl_trk_prev', rx + rw - 58, ly + 14, 24, 24, '<', 'default', {
+          onClick: function () { actions.mpCycleTrack(-1); }
+        });
+        this.drawButton(ctx, 'mpl_trk_next', rx + rw - 30, ly + 14, 24, 24, '>', 'default', {
+          onClick: function () { actions.mpCycleTrack(1); }
+        });
+      }
+
+      // Speed Class Row (50CC / 100CC / 150CC)
+      var ccList = [50, 100, 150];
+      txt(ctx, 'SPEED:', rx + 8, ly + 67, 1, '#9ab2ed', 'left', '#090c18');
+      for (var ci = 0; ci < ccList.length; ci++) {
+        (function (self, ccV, idx) {
+          var cbx = rx + 60 + idx * 78;
+          if (isHost) {
+            self.drawButton(ctx, 'mpl_cc_' + ccV, cbx, ly + 59, 72, 24, ccV + 'CC', 'tab', {
+              active: lobby.cc === ccV,
+              onClick: function () { actions.mpSetCC(ccV); }
+            });
+          } else {
+            self.drawPill(ctx, cbx, ly + 62, 72, 18, ccV + 'CC', lobby.cc === ccV ? '#293e7c' : '#121a36', lobby.cc === ccV ? '#ffd54f' : '#2e3e6e', lobby.cc === ccV ? '#ffe84d' : '#7386b5');
+          }
+        })(this, ccList[ci], ci);
+      }
+
+      // Actions / Room Box
+      var ay = ly + 100;
+      ctx.fillStyle = '#101834';
+      ctx.fillRect(rx, ay, rw, 88);
+      ctx.strokeStyle = accent;
+      ctx.strokeRect(rx + 0.5, ay + 0.5, rw - 1, 87);
+
+      if (isHost) {
+        if (isOnline) {
+          txt(ctx, 'SHARE ROOM CODE:', rx + 10, ay + 10, 1, '#c8d8ff', 'left', '#090c18');
+          txt(ctx, net.roomCode || '.....', rx + 126, ay + 7, 2, '#ffd54f', 'left', '#090c18');
+          this.drawButton(ctx, 'mpl_copy_room', rx + rw - 66, ay + 6, 58, 22, 'COPY', 'accent', {
+            onClick: function () { actions.action('mp-copy-room'); }
+          });
+        } else {
+          var nextSlot = net.findFreeSlot();
+          var invLbl = nextSlot > 0 ? ('+ INVITE P' + (nextSlot + 1) + ' (LAN CODE)') : 'LOBBY FULL (4/4)';
+          this.drawButton(ctx, 'mpl_lan_inv', rx + 8, ay + 8, rw - 16, 26, invLbl, 'accent', {
+            onClick: function () { actions.action('mp-lan-invite'); }
+          });
+        }
+        var pCnt = net.getConnectedCount();
+        var startLbl = pCnt > 1 ? ('START ' + pCnt + 'P RACE!') : 'START RACE (SOLO/WAIT)';
+        this.drawButton(ctx, 'mpl_start', rx + 8, ay + 44, rw - 16, 34, startLbl, 'primary', {
+          scale: pCnt > 1 ? 2 : 1, isDefault: true,
+          onClick: function () { actions.action('mp-start-race'); }
+        });
+      } else {
+        var cState = net.clientLink && net.clientLink.connected ? 'CONNECTED!' : 'HANDSHAKING...';
+        txt(ctx, cState, rx + rw * 0.5, ay + 16, 2, net.clientLink && net.clientLink.connected ? '#4ade80' : '#ffd54f', 'center', '#090c18');
+        var waitSub = net.clientLink && net.clientLink.connected
+          ? 'PICK YOUR PET ON THE LEFT. WAITING FOR HOST TO START RACE!'
+          : (isOnline ? 'CONNECTING TO HOST OVER WEBRTC...' : 'COPY YOUR REPLY CODE BELOW BACK TO THE HOST!');
+        drawWrapped(ctx, waitSub, rx + rw * 0.5, ay + 46, rw - 24, 1, 11, '#c8d8ff', 'center', '#090c18', 3);
+      }
+
+      // Bottom Bay (y = py + 232..306): reserved cleanly for #mp-code-overlay when open!
+      if (!app.mpOverlayVisible) {
+        ctx.fillStyle = '#0d152e';
+        ctx.fillRect(px + 10, py + 232, pw - 20, 74);
+        ctx.strokeStyle = '#2d3f75';
+        ctx.strokeRect(px + 10.5, py + 232.5, pw - 21, 73);
+        var bTip = isHost
+          ? (isOnline
+            ? 'FRIENDS ENTER YOUR 5-LETTER ROOM CODE UNDER MULTIPLAYER -> ONLINE -> JOIN.'
+            : 'CLICK + INVITE TO CONNECT ANOTHER PLAYER ON YOUR LAN, OR CLICK START RACE!')
+          : 'CONNECTED DIRECTLY PEER-TO-PEER! USE YOUR NORMAL CONTROLS (WASD / ARROWS / GAMEPAD / TOUCH).';
+        drawWrapped(ctx, bTip, px + 22, py + 252, pw - 44, 1, 12, '#a8c4ff', 'left', '#090c18', 2);
+      }
+    }
+
+    // Bottom Live Status Footer
+    var stCol = net.error ? '#ff758a' : '#8ce99a';
+    var stText = net.error ? ('ERROR: ' + net.error + ' (' + net.status + ')') : ('STATUS: ' + (net.status || 'READY'));
+    txt(ctx, stText, px + 14, py + ph - 20, 1, stCol, 'left', '#090c18');
   };
 
   // --- SCREEN 2: SPEED CLASS (CC) SELECT ---
@@ -1660,6 +2005,10 @@
       this.renderRaceHUDControls(ctx, app, actions);
     } else if (app.screen === 'title') {
       this.renderTitle(ctx, app, actions, dt);
+    } else if (app.screen === 'mp') {
+      this.renderMultiplayer(ctx, app, actions);
+    } else if (app.screen === 'mp_lobby') {
+      this.renderMultiplayerLobby(ctx, app, actions);
     } else if (app.screen === 'cc') {
       this.renderCC(ctx, app, actions);
     } else if (app.screen === 'chars') {

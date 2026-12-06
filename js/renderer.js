@@ -1105,6 +1105,18 @@
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(Math.floor(s.sx - 20), Math.floor(dy0 - 15), 40, 11);
             drawPixelText(ctx, kart.charDef.species === 'cat' ? 'MEOW!' : 'WOOF!', s.sx, dy0 - 13, 1, '#111116', 'center');
+          } else if (opts.race && (opts.race.mode === 'net_host' || opts.race.mode === 'net_client') && kart.isHuman && kart !== opts.hudKart && s.fwd < 540) {
+            // Remote human friend tag (P1..P4) floating over their kart!
+            var pTag = 'P' + ((kart.playerIdx || 0) + 1);
+            var tagCols = ['#ffd54f', '#56c2ff', '#4ade80', '#ff70c8'];
+            var tCol = tagCols[(kart.playerIdx || 0) % tagCols.length];
+            var tagW = pTag.length * 6 + 6;
+            ctx.fillStyle = 'rgba(9,12,24,0.84)';
+            ctx.fillRect(Math.floor(s.sx - tagW * 0.5), Math.floor(dy0 - 13), tagW, 10);
+            ctx.strokeStyle = tCol;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(Math.floor(s.sx - tagW * 0.5) + 0.5, Math.floor(dy0 - 13) + 0.5, tagW - 1, 9);
+            drawPixelText(ctx, pTag, s.sx, dy0 - 11, 1, tCol, 'center', '#000');
           }
 
           // Item-Hit Character Celebration!
@@ -1767,6 +1779,24 @@
     if (kart.scorePopTimer > 0 && kart.scorePopText) {
       var popOff = Math.floor((1.4 - kart.scorePopTimer) * 8);
       drawPixelText(ctx, kart.scorePopText, vw - 13, topR + (compact ? 36 : 48) - popOff, 1, '#8ce99a', 'right', '#000');
+    }
+
+    // Network Multiplayer Status & Live Ping Pill (LAN / ONLINE)
+    if (race && (race.mode === 'net_host' || race.mode === 'net_client') && window.MaxiCart.Net) {
+      var netObj = window.MaxiCart.Net;
+      var netTag = (netObj.transport === 'online' ? 'NET ' : 'LAN ') + 'P' + ((netObj.localSlot || 0) + 1);
+      var pingTxt = (race.mode === 'net_host')
+        ? ('HOST ' + netObj.getConnectedCount() + 'P')
+        : ((netObj.pingMs || 0) + 'MS');
+      var netCol = (race.mode === 'net_client' && netObj.pingMs > 120) ? '#ffd54f' : '#38f2ff';
+      var npY = topR + (compact ? 35 : 46);
+      ctx.fillStyle = 'rgba(10,14,28,0.82)';
+      ctx.fillRect(vw - 128, npY, 120, 14);
+      ctx.strokeStyle = netCol;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(vw - 127.5, npY + 0.5, 119, 13);
+      drawPixelText(ctx, netTag, vw - 123, npY + 4, 1, '#ffffff', 'left', '#000');
+      drawPixelText(ctx, pingTxt, vw - 13, npY + 4, 1, netCol, 'right', '#000');
     }
 
     // Upgraded Corner Minimap (Bottom-Right): Character Portraits + Bouncing Player Arrow + Checkered Finish Line!

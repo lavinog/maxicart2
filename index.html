@@ -16,6 +16,21 @@
     <!-- Optional CRT Scanline / Glass Vignette Overlay -->
     <div id="crt-overlay" class="hidden" aria-hidden="true"></div>
 
+    <!-- Lightweight Copy/Paste Code Overlay (visible ONLY inside LAN/Online Multiplayer Lobby) -->
+    <div id="mp-code-overlay" class="hidden" aria-label="Multiplayer Connection Codes">
+      <div id="mp-out-row" class="mp-code-row hidden">
+        <span id="mp-out-label" class="mp-code-lbl">INVITE</span>
+        <input id="mp-out-code" class="mp-code-input" type="text" readonly autocomplete="off" spellcheck="false" />
+        <button id="mp-copy-btn" type="button" class="mp-code-btn copy">COPY</button>
+      </div>
+      <div id="mp-in-row" class="mp-code-row hidden">
+        <span id="mp-in-label" class="mp-code-lbl">CODE</span>
+        <input id="mp-in-code" class="mp-code-input" type="text" autocomplete="off" spellcheck="false" placeholder="PASTE CODE HERE..." />
+        <button id="mp-paste-btn" type="button" class="mp-code-btn">PASTE</button>
+        <button id="mp-submit-btn" type="button" class="mp-code-btn go">JOIN</button>
+      </div>
+    </div>
+
     <!-- Phone Multi-Touch Controls Overlay (Joystick + Drift/Back/Use during active race) -->
     <div id="touch-controls" class="hidden" aria-label="Touch Controls">
       <div class="touch-joystick-wrap">
@@ -42,6 +57,7 @@
   <script src="js/characters.js"></script>
   <script src="js/tracks.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/net.js"></script>
   <script src="js/renderer.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/crt.js"></script>

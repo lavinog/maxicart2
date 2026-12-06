@@ -13,6 +13,9 @@
     charPickStage: 1,
     selectedCup: 'puppy',
     selectedTrack: 'bark_park',
+    mpTransport: 'lan',
+    mpJoinMode: false,
+    mpOverlayVisible: false,
 
     gpTrackIdx: 0,
     gpTotals: {},
@@ -43,12 +46,66 @@
     }
   }
 
+  function syncMpOverlay() {
+    var box = $('mp-code-overlay');
+    if (!box) return;
+    var net = window.MaxiCart.Net;
+    if (app.screen !== 'mp_lobby' || !net) {
+      box.classList.add('hidden');
+      app.mpOverlayVisible = false;
+      return;
+    }
+
+    var outRow = $('mp-out-row');
+    var inRow = $('mp-in-row');
+    var outLbl = $('mp-out-label');
+    var inLbl = $('mp-in-label');
+    var outInp = $('mp-out-code');
+    var inInp = $('mp-in-code');
+    var submitBtn = $('mp-submit-btn');
+
+    var showOut = false;
+    var showIn = false;
+
+    if (net.role === 'none') {
+      if (app.mpJoinMode) {
+        showIn = true;
+        if (inLbl) inLbl.textContent = app.mpTransport === 'online' ? 'ROOM' : 'INVITE';
+        if (inInp) inInp.placeholder = app.mpTransport === 'online' ? 'ENTER 5-CHAR ROOM CODE...' : 'PASTE HOST INVITE CODE (MC2O...)';
+        if (submitBtn) submitBtn.textContent = app.mpTransport === 'online' ? 'JOIN' : 'REPLY';
+      }
+    } else if (net.role === 'host' && net.transport === 'lan') {
+      if (net.outgoingCode) {
+        showOut = true;
+        showIn = true;
+        if (outLbl) outLbl.textContent = 'INVITE';
+        if (outInp && outInp.value !== net.outgoingCode) outInp.value = net.outgoingCode;
+        if (inLbl) inLbl.textContent = 'REPLY';
+        if (inInp) inInp.placeholder = 'PASTE GUEST REPLY CODE (MC2A...)';
+        if (submitBtn) submitBtn.textContent = 'LINK';
+      }
+    } else if (net.role === 'client' && net.transport === 'lan') {
+      if (net.outgoingCode && !(net.clientLink && net.clientLink.connected)) {
+        showOut = true;
+        if (outLbl) outLbl.textContent = 'REPLY';
+        if (outInp && outInp.value !== net.outgoingCode) outInp.value = net.outgoingCode;
+      }
+    }
+
+    if (outRow) outRow.classList.toggle('hidden', !showOut);
+    if (inRow) inRow.classList.toggle('hidden', !showIn);
+    var vis = showOut || showIn;
+    box.classList.toggle('hidden', !vis);
+    app.mpOverlayVisible = vis;
+  }
+
   function showScreen(name, defaultFocusId) {
     app.screen = name;
     var inRace = (name === 'race');
     window.MaxiCart.inRace = inRace;
     if (app.menus) app.menus.setScreen(name, defaultFocusId || null);
     updateTouchControlsVisibility();
+    syncMpOverlay();
   }
 
   function applySettingsToUI() {
@@ -106,6 +163,69 @@
     window.MaxiCart.Audio.startMusic(built.def.musicTheme, false);
   }
 
+  function startNetHostRace() {
+    var net = window.MaxiCart.Net;
+    if (!net || net.role !== 'host') return;
+    window.MaxiCart.Audio.unlock();
+    var lobby = net.lobby;
+    var st = window.MaxiCart.Storage.getSettings();
+    var built = window.MaxiCart.buildTrack(lobby.trackId);
+    app.mode = 'net_host';
+    app.cc = lobby.cc;
+    app.selectedTrack = lobby.trackId;
+    app.race = new window.MaxiCart.RaceSession({
+      mode: 'net_host',
+      cc: lobby.cc,
+      aiDifficulty: st.aiDifficulty || 'normal',
+      laps: lobby.laps || st.laps || 3,
+      racerCount: lobby.racerCount || st.racerCount || window.MaxiCart.Characters.length,
+      dropItemOnHit: st.dropItemOnHit !== false,
+      finishTimeLimit: (st.finishTimeLimit === undefined || st.finishTimeLimit === null) ? 30 : st.finishTimeLimit,
+      disabledItems: Array.isArray(st.disabledItems) ? st.disabledItems : [],
+      trackId: lobby.trackId,
+      netPlayers: lobby.players,
+      localPlayerIdx: 0,
+      onFinish: handleRaceFinish
+    });
+    net.broadcastRaceStart({
+      trackId: lobby.trackId,
+      cc: lobby.cc,
+      laps: app.race.totalLaps,
+      racerCount: app.race.racerCount,
+      dropItemOnHit: app.race.dropItemOnHit,
+      finishTimeLimit: app.race.finishTimeLimit,
+      disabledItems: Array.isArray(st.disabledItems) ? st.disabledItems : [],
+      roster: app.race.spawnRoster
+    });
+    showScreen('race');
+    window.MaxiCart.Audio.startMusic(built.def.musicTheme, false);
+  }
+
+  function startNetClientRace(cfg) {
+    var net = window.MaxiCart.Net;
+    if (!net || !cfg) return;
+    window.MaxiCart.Audio.unlock();
+    var built = window.MaxiCart.buildTrack(cfg.trackId);
+    app.mode = 'net_client';
+    app.cc = cfg.cc || 100;
+    app.selectedTrack = cfg.trackId;
+    app.race = new window.MaxiCart.RaceSession({
+      mode: 'net_client',
+      cc: cfg.cc || 100,
+      laps: cfg.laps || 3,
+      racerCount: cfg.racerCount || 12,
+      dropItemOnHit: cfg.dropItemOnHit !== false,
+      finishTimeLimit: cfg.finishTimeLimit !== undefined ? cfg.finishTimeLimit : 30,
+      disabledItems: Array.isArray(cfg.disabledItems) ? cfg.disabledItems : [],
+      trackId: cfg.trackId,
+      netRoster: cfg.roster || [],
+      localPlayerIdx: net.localSlot || 1,
+      onFinish: handleRaceFinish
+    });
+    showScreen('race');
+    window.MaxiCart.Audio.startMusic(built.def.musicTheme, false);
+  }
+
   function startGrandPrix() {
     app.gpTrackIdx = 0;
     app.gpTotals = {};
@@ -148,6 +268,14 @@
       showNext = true;
       nextLabel = isLast ? 'VIEW PODIUM!' : 'NEXT TRACK ->';
       showRetry = false;
+    } else if (results.mode === 'net_host' || results.mode === 'net_client') {
+      var mySlot = window.MaxiCart.Net ? (window.MaxiCart.Net.localSlot || 0) : 0;
+      var myRow = results.rows.filter(function (r) { return r.isHuman && r.playerIdx === mySlot; })[0] || p1Row;
+      title = trackDef.name.toUpperCase() + ' - ONLINE FINISH!';
+      subtitle = (results.mode === 'net_host' ? 'HOST' : ('P' + (mySlot + 1))) + ' FINISHED #' + myRow.pos +
+        ' • SCORE ' + (myRow.score || 0) + (myRow.dnf ? ' (DNF)' : (' • ' + window.MaxiCart.formatMs(myRow.timeMs)));
+      showNext = false;
+      showRetry = (results.mode === 'net_host');
     } else {
       title = trackDef.name.toUpperCase() + ' - RESULTS';
       subtitle = results.mode === '2p'
@@ -238,7 +366,13 @@
       return;
     }
     window.MaxiCart.Audio.sfxClick();
-    if (app.screen === 'cc') showScreen('title');
+    if (app.screen === 'mp') showScreen('title', 'title_mp');
+    else if (app.screen === 'mp_lobby') {
+      if (window.MaxiCart.Net) window.MaxiCart.Net.disconnect(true);
+      app.mpJoinMode = false;
+      showScreen('mp', 'mp_2p');
+    }
+    else if (app.screen === 'cc') showScreen(app.mode === '2p' ? 'mp' : 'title', app.mode === '2p' ? 'mp_2p' : 'title_gp');
     else if (app.screen === 'chars') {
       if (app.mode === '2p' && app.charPickStage === 2) {
         app.charPickStage = 1;
@@ -268,6 +402,64 @@
       if (act === 'start-gp') { app.mode = 'gp'; showScreen('cc', 'cc_100'); }
       else if (act === 'start-quick') { app.mode = 'quick'; showScreen('cc', 'cc_100'); }
       else if (act === 'start-tt') { app.mode = 'tt'; app.cc = 100; app.charPickStage = 1; showScreen('chars', 'char_' + app.p1Char); }
+      else if (act === 'open-mp') {
+        app.mpStatusTitle = '';
+        app.mpStatusDesc = '';
+        showScreen('mp', 'mp_2p');
+      }
+      else if (act === 'open-mp-lan') {
+        app.mpTransport = 'lan';
+        app.mpJoinMode = false;
+        if (window.MaxiCart.Net) window.MaxiCart.Net.disconnect(true);
+        showScreen('mp_lobby', 'mpl_host');
+      }
+      else if (act === 'open-mp-online') {
+        app.mpTransport = 'online';
+        app.mpJoinMode = false;
+        if (window.MaxiCart.Net) window.MaxiCart.Net.disconnect(true);
+        showScreen('mp_lobby', 'mpl_host');
+      }
+      else if (act === 'mp-leave') {
+        if (window.MaxiCart.Net) window.MaxiCart.Net.disconnect(true);
+        app.mpJoinMode = false;
+        showScreen('mp', 'mp_2p');
+      }
+      else if (act === 'mp-host-lan') {
+        app.mpJoinMode = false;
+        if ($('mp-in-code')) $('mp-in-code').value = '';
+        window.MaxiCart.Net.hostLanInvite(app.p1Char, app.cc, app.selectedTrack).then(function () {
+          syncMpOverlay();
+        }).catch(function () { syncMpOverlay(); });
+        syncMpOverlay();
+      }
+      else if (act === 'mp-lan-invite') {
+        if ($('mp-in-code')) $('mp-in-code').value = '';
+        window.MaxiCart.Net.hostLanInvite(app.p1Char, app.cc, app.selectedTrack).then(function () {
+          syncMpOverlay();
+        }).catch(function () { syncMpOverlay(); });
+        syncMpOverlay();
+      }
+      else if (act === 'mp-host-online') {
+        app.mpJoinMode = false;
+        window.MaxiCart.Net.hostOnlineRoom(app.p1Char, app.cc, app.selectedTrack);
+        syncMpOverlay();
+      }
+      else if (act === 'mp-join-prompt') {
+        app.mpJoinMode = true;
+        if ($('mp-in-code')) $('mp-in-code').value = '';
+        syncMpOverlay();
+        if ($('mp-in-code')) { try { $('mp-in-code').focus(); } catch (e) {} }
+      }
+      else if (act === 'mp-copy-room') {
+        var rc = window.MaxiCart.Net ? window.MaxiCart.Net.roomCode : '';
+        if (rc && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(rc).catch(function () {});
+        }
+        if (window.MaxiCart.Net && rc) window.MaxiCart.Net.setStatus('COPIED ROOM CODE: ' + rc, '');
+      }
+      else if (act === 'mp-start-race') {
+        startNetHostRace();
+      }
       else if (act === 'start-2p') { app.mode = '2p'; showScreen('cc', 'cc_100'); }
       else if (act === 'open-controls') { app.prevScreen = app.screen; showScreen('controls', 'ctrl_close'); }
       else if (act === 'close-controls') { showScreen(app.prevScreen || 'title'); }
@@ -280,11 +472,56 @@
       else if (act === 'resume') { if (app.race) app.race.paused = false; showScreen('race'); }
       else if (act === 'restart-race') { if (app.race) startRace(app.race.track.id); }
       else if (act === 'quit-menu' || act === 'podium-menu') {
-        app.race = null;
-        window.MaxiCart.Audio.setEngine(false, 0, false, false, 0);
-        window.MaxiCart.Audio.startMusic('title', false);
-        showScreen('title', 'title_gp');
+        if (app.race && (app.race.mode === 'net_host' || app.race.mode === 'net_client')) {
+          if (app.race.mode === 'net_host' && window.MaxiCart.Net) window.MaxiCart.Net.broadcastReturnLobby();
+          app.race = null;
+          window.MaxiCart.Audio.setEngine(false, 0, false, false, 0);
+          window.MaxiCart.Audio.startMusic('title', false);
+          showScreen('mp_lobby');
+        } else {
+          app.race = null;
+          window.MaxiCart.Audio.setEngine(false, 0, false, false, 0);
+          window.MaxiCart.Audio.startMusic('title', false);
+          showScreen('title', 'title_gp');
+        }
       }
+    },
+
+    mpCycleChar: function (dir) {
+      var chars = window.MaxiCart.Characters;
+      var net = window.MaxiCart.Net;
+      var curId = app.p1Char;
+      if (net && net.lobby && net.lobby.players) {
+        for (var i = 0; i < net.lobby.players.length; i++) {
+          if (net.lobby.players[i].slot === net.localSlot) { curId = net.lobby.players[i].charId; break; }
+        }
+      }
+      var idx = 0;
+      for (var j = 0; j < chars.length; j++) if (chars[j].id === curId) { idx = j; break; }
+      var nextC = chars[(idx + dir + chars.length) % chars.length];
+      app.p1Char = nextC.id;
+      window.MaxiCart.Audio.sfxPetVoice(nextC.voice);
+      if (net) net.setLocalChar(nextC.id);
+    },
+
+    mpCycleTrack: function (dir) {
+      var net = window.MaxiCart.Net;
+      if (!net || net.role !== 'host') return;
+      var list = window.MaxiCart.TRACK_DEFS;
+      var idx = 0;
+      for (var i = 0; i < list.length; i++) if (list[i].id === net.lobby.trackId) { idx = i; break; }
+      var nextT = list[(idx + dir + list.length) % list.length];
+      app.selectedTrack = nextT.id;
+      window.MaxiCart.Audio.sfxClick();
+      net.updateHostLobby({ trackId: nextT.id });
+    },
+
+    mpSetCC: function (ccVal) {
+      var net = window.MaxiCart.Net;
+      if (!net || net.role !== 'host') return;
+      app.cc = ccVal;
+      window.MaxiCart.Audio.sfxClick();
+      net.updateHostLobby({ cc: ccVal });
     },
 
     pickCC: function (ccVal) {
@@ -352,11 +589,19 @@
 
     resultsRetry: function () {
       window.MaxiCart.Audio.sfxClick();
-      if (app.race) startRace(app.race.track.id);
+      if (app.race && app.race.mode === 'net_host') startNetHostRace();
+      else if (app.race) startRace(app.race.track.id);
     },
 
     resultsMenu: function () {
       window.MaxiCart.Audio.sfxClick();
+      if (app.race && (app.race.mode === 'net_host' || app.race.mode === 'net_client')) {
+        if (app.race.mode === 'net_host' && window.MaxiCart.Net) window.MaxiCart.Net.broadcastReturnLobby();
+        app.race = null;
+        window.MaxiCart.Audio.startMusic('title', false);
+        showScreen('mp_lobby');
+        return;
+      }
       app.race = null;
       window.MaxiCart.Audio.startMusic('title', false);
       showScreen('title', 'title_gp');
@@ -688,8 +933,77 @@
       raceCv.addEventListener('pointercancel', canvasRelease);
     }
 
+    // Multiplayer Copy/Paste Code Overlay Controls
+    var copyBtn = $('mp-copy-btn');
+    var pasteBtn = $('mp-paste-btn');
+    var submitBtn = $('mp-submit-btn');
+    var outInp = $('mp-out-code');
+    var inInp = $('mp-in-code');
+
+    function submitMpCode() {
+      var net = window.MaxiCart.Net;
+      if (!net || !inInp) return;
+      var val = inInp.value.trim();
+      if (!val) return;
+      window.MaxiCart.Audio.unlock();
+      window.MaxiCart.Audio.sfxClick();
+      if (net.role === 'host' && net.transport === 'lan') {
+        net.hostLanAcceptReply(val).then(function () {
+          inInp.value = '';
+          syncMpOverlay();
+        }).catch(function () { syncMpOverlay(); });
+      } else if (app.mpTransport === 'lan') {
+        net.clientLanJoinOffer(val).then(function () {
+          inInp.value = '';
+          syncMpOverlay();
+        }).catch(function () { syncMpOverlay(); });
+      } else if (app.mpTransport === 'online') {
+        net.joinOnlineRoom(val);
+        syncMpOverlay();
+      }
+    }
+
+    if (copyBtn && outInp) {
+      copyBtn.addEventListener('click', function () {
+        var text = outInp.value;
+        if (!text) return;
+        outInp.select();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(function () {
+            try { document.execCommand('copy'); } catch (e) {}
+          });
+        } else {
+          try { document.execCommand('copy'); } catch (e) {}
+        }
+        copyBtn.textContent = 'COPIED!';
+        setTimeout(function () { copyBtn.textContent = 'COPY'; }, 1200);
+      });
+    }
+    if (pasteBtn && inInp) {
+      pasteBtn.addEventListener('click', function () {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          navigator.clipboard.readText().then(function (txt) {
+            if (txt) inInp.value = txt.trim();
+            inInp.focus();
+          }).catch(function () { inInp.focus(); });
+        } else {
+          inInp.focus();
+        }
+      });
+    }
+    if (submitBtn) submitBtn.addEventListener('click', submitMpCode);
+    if (inInp) {
+      inInp.addEventListener('keydown', function (e) {
+        if (e.code === 'Enter') { e.preventDefault(); submitMpCode(); }
+      });
+    }
+
     // Global Keyboard Navigation Across ALL Canvas Menus + In-Race Pause/Mute/Debug
     window.addEventListener('keydown', function (e) {
+      if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) {
+        if (e.code === 'Escape') document.activeElement.blur();
+        return;
+      }
       if (e.code === 'F3') {
         e.preventDefault();
         var curDbg = !!window.MaxiCart.Storage.getSettings().debugVisuals;
@@ -938,6 +1252,38 @@
     applySettingsToUI();
     initTitleParade();
     bindInputs();
+    if (window.MaxiCart.Net) {
+      window.MaxiCart.Net.setCallbacks({
+        onStatus: function () { syncMpOverlay(); },
+        onLobbyUpdate: function () { syncMpOverlay(); },
+        onRaceStart: function (cfg) { startNetClientRace(cfg); },
+        onSnapshot: function (snap) {
+          if (app.race && app.race.mode === 'net_client') app.race.applyNetSnapshot(snap);
+        },
+        onRaceResults: function (results) {
+          if (app.race && app.race.mode === 'net_client') {
+            window.MaxiCart.Audio.setEngine(false, 0, false, false, 0);
+            window.MaxiCart.Audio.startMusic('victory', false);
+            handleRaceFinish(results);
+          }
+        },
+        onReturnLobby: function () {
+          app.race = null;
+          window.MaxiCart.Audio.setEngine(false, 0, false, false, 0);
+          window.MaxiCart.Audio.startMusic('title', false);
+          showScreen('mp_lobby');
+        },
+        onDisconnect: function () {
+          if (app.screen === 'race' && app.race && app.race.mode === 'net_client') {
+            app.race = null;
+            window.MaxiCart.Audio.setEngine(false, 0, false, false, 0);
+            window.MaxiCart.Audio.startMusic('title', false);
+            showScreen('mp_lobby');
+          }
+          syncMpOverlay();
+        }
+      });
+    }
     showScreen('title', 'title_gp');
     lastTime = null;
     requestAnimationFrame(tick);
