@@ -540,14 +540,14 @@
     this.sendCtrl(this.clientLink, obj);
   };
 
-  NetManager.prototype.sendInput = function (inp) {
+  NetManager.prototype.sendInput = function (inp, seq) {
     if (this.role !== 'client' || !this.clientLink || !this.clientLink.sim) return;
     if (this.clientLink.sim.readyState !== 'open') return;
     var steerQ = (typeof inp.steer === 'number') ? Math.round(inp.steer * 100) : ((inp.right ? 100 : 0) - (inp.left ? 100 : 0));
     var bits = (inp.gas ? 1 : 0) | (inp.brake ? 2 : 0) | (inp.left ? 4 : 0) | (inp.right ? 8 : 0) |
       (inp.drift ? 16 : 0) | (inp.item ? 32 : 0) | (inp.horn ? 64 : 0) | (inp.rear ? 128 : 0);
     try {
-      this.clientLink.sim.send(JSON.stringify([bits, steerQ]));
+      this.clientLink.sim.send(JSON.stringify([bits, steerQ, seq | 0]));
     } catch (e) {}
   };
 
@@ -665,6 +665,9 @@
           var arr = JSON.parse(ev.data);
           var bits = arr[0] | 0;
           var steerQ = (arr[1] || 0) / 100;
+          var seq = (arr[2] || 0) | 0;
+          var prev = self.remoteInputs[link.slot];
+          if (prev && prev.seq && seq > 0 && seq < prev.seq) return;
           self.remoteInputs[link.slot] = {
             gas: !!(bits & 1),
             brake: !!(bits & 2),
@@ -674,7 +677,8 @@
             item: !!(bits & 32),
             horn: !!(bits & 64),
             rear: !!(bits & 128),
-            steer: steerQ
+            steer: steerQ,
+            seq: seq
           };
         } catch (e) {}
       };
