@@ -2034,11 +2034,35 @@
     if (this.track.id === 'lava_caldera' && k.z <= 1.5 && k.lavaHopCooldown <= 0 && k.starTimer <= 0) {
       if (terr === TERRAIN.HAZARD_SLOW || terr === TERRAIN.OFFROAD) {
         k.vz = 118;
-        k.lavaHopCooldown = 0.55;
+        k.lavaHopCooldown = 0.88;
         k.lavaSpinTimer = 0.54;
-        k.speed *= 0.82;
         k.driftDir = 0;
         k.driftCharge = 0;
+
+        // Bounce cleanly back toward solid road so players never get pogo-trapped in lava!
+        var lWps = this.track.waypoints;
+        var lN = lWps.length;
+        var lIdx = k.wpIdx || 0;
+        var lHome = lWps[lIdx];
+        var lAhead = lWps[(lIdx + 2) % lN];
+        var lDistCenter = Math.hypot(lHome.x - k.x, lHome.y - k.y);
+        if (terr === TERRAIN.OFFROAD || lDistCenter > this.track.def.roadWidth * 0.45) {
+          var escX = lHome.x * 0.45 + lAhead.x * 0.55;
+          var escY = lHome.y * 0.45 + lAhead.y * 0.55;
+          var escDist = Math.hypot(escX - k.x, escY - k.y);
+          var escAng = Math.atan2(escY - k.y, escX - k.x);
+          k.velAngle = escAng;
+          k.angle = normAngle(k.angle + normAngle(lHome.angle - k.angle) * 0.45);
+          var escSpd = Math.max(95, Math.min(150, escDist / 0.76));
+          k.speed = Math.max(k.speed * 0.78, escSpd);
+        } else {
+          // On-road lava puddle: vault forward past the puddle with minimum escape speed
+          var lExit = lWps[(lIdx + 3) % lN];
+          var exitAng = Math.atan2(lExit.y - k.y, lExit.x - k.x);
+          k.velAngle = normAngle(k.velAngle + normAngle(exitAng - k.velAngle) * 0.65);
+          k.speed = Math.max(95, k.speed * 0.82);
+        }
+
         var lostLava = this.dropBiscuits(k, 1);
         for (var lp = 0; lp < 7; lp++) {
           var la = (lp / 7) * Math.PI * 2;
