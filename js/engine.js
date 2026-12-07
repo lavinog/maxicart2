@@ -7,23 +7,39 @@
   var RANK_SCORE_RATE = [0, 50, 40, 32, 26, 22, 18, 15, 12, 10, 8, 6, 0]; // pts/sec in 1st..12th (last place = 0)
   var FINISH_SCORE_BONUS = [1000, 750, 550, 420, 320, 240, 180, 140, 100, 70, 50, 30];
   var KART_WALL_RADIUS = 12; // Full kart-width barrier collision radius!
-  // Weighted rank-bracket item pools (Turkey & Squirrel have reduced rarity weights!)
-  var ITEM_POOL_FRONT = [
-    { id: 'yarn', w: 30 },
-    { id: 'biscuit_pack', w: 30 },
+  // Weighted rank-bracket item pools:
+  // - All ranks (including 1st) can roll Squeaky Toy.
+  // - All non-1st ranks (2nd through last) can roll Leash and Catnip Star.
+  var ITEM_POOL_FIRST = [
+    { id: 'yarn', w: 28 },
+    { id: 'biscuit_pack', w: 26 },
     { id: 'tennis', w: 22 },
-    { id: 'treat', w: 18 }
+    { id: 'treat', w: 16 },
+    { id: 'squeaky', w: 8 }
+  ];
+  var ITEM_POOL_CONTENDER = [
+    { id: 'squeaky', w: 18 },
+    { id: 'triple_treat', w: 13 },
+    { id: 'treat', w: 13 },
+    { id: 'leash', w: 12 },
+    { id: 'tennis', w: 10 },
+    { id: 'yarn', w: 10 },
+    { id: 'milk', w: 8 },
+    { id: 'spaghetti', w: 8 },
+    { id: 'star', w: 6 },
+    { id: 'biscuit_pack', w: 5 }
   ];
   var ITEM_POOL_MID = [
-    { id: 'treat', w: 15 },
-    { id: 'tennis', w: 14 },
     { id: 'squeaky', w: 14 },
-    { id: 'yarn', w: 12 },
-    { id: 'biscuit_pack', w: 10 },
-    { id: 'triple_treat', w: 10 },
-    { id: 'leash', w: 10 },
+    { id: 'treat', w: 13 },
+    { id: 'triple_treat', w: 12 },
+    { id: 'tennis', w: 11 },
+    { id: 'leash', w: 11 },
+    { id: 'yarn', w: 10 },
     { id: 'milk', w: 9 },
     { id: 'spaghetti', w: 9 },
+    { id: 'star', w: 7 },
+    { id: 'biscuit_pack', w: 7 },
     { id: 'turkey', w: 3 }
   ];
   var ITEM_POOL_BACK = [
@@ -345,6 +361,9 @@
 
         // Timers & Status
         boostTimer: 0,
+        draftTimer: 0,
+        draftCooldown: 0,
+        draftEmitAccum: 0,
         starTimer: 0,
         giantTimer: 0,
         flattenTimer: 0,
@@ -747,6 +766,7 @@
         tm[key] = val;
       }
       if (k.boostTimer > 0) setTm('bt', Math.round(k.boostTimer * 100) / 100);
+      if (k.draftTimer > 0.12) setTm('dr', Math.round(k.draftTimer * 100) / 100);
       if (k.starTimer > 0) setTm('st', Math.round(k.starTimer * 100) / 100);
       if (k.giantTimer > 0) setTm('gt', Math.round(k.giantTimer * 100) / 100);
       if (k.flattenTimer > 0) setTm('fl', Math.round(k.flattenTimer * 100) / 100);
@@ -957,6 +977,7 @@
         if (isMe && tm && tm.bt > 0) k._predBoostGrace = 0;
         k.boostTimer = syncTimer(k.boostTimer, tm && tm.bt, 0.22);
       }
+      k.draftTimer = (tm && tm.dr > 0) ? tm.dr : 0;
       k.starTimer = syncTimer(k.starTimer, tm && tm.st, 0.25);
       k.giantTimer = syncTimer(k.giantTimer, tm && tm.gt, 0.20);
       k.flattenTimer = syncTimer(k.flattenTimer, tm && tm.fl, 0.20);
@@ -1293,7 +1314,18 @@
         }
       }
 
-      // Local drift smoke & surface spray particles for smooth visual parity on Client!
+      // Local drift smoke & slipstream wind-streak particles for smooth visual parity on Client!
+      if (k.draftTimer > 0.14 && k.z <= 2 && Math.abs(k.speed) > 50) {
+        k.draftEmitAccum = (k.draftEmitAccum || 0) + dt;
+        if (k.draftEmitAccum >= 0.055) {
+          k.draftEmitAccum = 0;
+          var dFwdX = Math.cos(k.angle), dFwdY = Math.sin(k.angle);
+          var dSideX = -dFwdY * 7.5, dSideY = dFwdX * 7.5;
+          var dCol = k.draftTimer > 0.7 ? '#7ce8ff' : '#e0f7ff';
+          this.spawnParticle(k.x + dFwdX * 8 - dSideX, k.y + dFwdY * 8 - dSideY, 5, -dFwdX * 95, -dFwdY * 95, 2, 3.2, dCol, 0.22);
+          this.spawnParticle(k.x + dFwdX * 8 + dSideX, k.y + dFwdY * 8 + dSideY, 5, -dFwdX * 95, -dFwdY * 95, 2, 3.2, dCol, 0.22);
+        }
+      }
       if (k.z <= 1.5 && Math.abs(k.speed) > 45 && k.driftDir !== 0) {
         k.smokeAccum = (k.smokeAccum || 0) + dt;
         if (k.smokeAccum >= 0.075) {
@@ -1847,6 +1879,7 @@
     var audio = window.MaxiCart.Audio;
 
     if (k.boostTimer > 0) k.boostTimer = Math.max(0, k.boostTimer - dt);
+    if (k.draftCooldown > 0) k.draftCooldown = Math.max(0, k.draftCooldown - dt);
     if (k.starTimer > 0) k.starTimer = Math.max(0, k.starTimer - dt);
     if (k.giantTimer > 0) k.giantTimer = Math.max(0, k.giantTimer - dt);
     if (k.flattenTimer > 0) k.flattenTimer = Math.max(0, k.flattenTimer - dt);
@@ -2110,9 +2143,64 @@
       if (this.isLocalHuman(k) && audio.sfxWaterSplash) audio.sfxWaterSplash();
     }
 
+    // Slipstream / Drafting behind a rival ahead (~1.05s in their wake triggers a burst of speed!)
+    var inDraft = false;
+    if (!k.finished && k.z <= 2 && k.speed > k.baseMaxSpeed * 0.62 && k.spinTimer <= 0 &&
+        k.freezeTimer <= 0 && k.boostTimer <= 0 && k.starTimer <= 0 && k.draftCooldown <= 0) {
+      var cosD = Math.cos(k.angle);
+      var sinD = Math.sin(k.angle);
+      for (var di = 0; di < this.karts.length; di++) {
+        var leadK = this.karts[di];
+        if (leadK === k || leadK.finished || leadK.fallTimer > 0) continue;
+        var ddx = leadK.x - k.x;
+        var ddy = leadK.y - k.y;
+        var dd = Math.hypot(ddx, ddy);
+        if (dd < 20 || dd > 125) continue;
+        var fwdAlign = (ddx * cosD + ddy * sinD) / dd;
+        if (fwdAlign < 0.90) continue;
+        if (Math.abs(normAngle(leadK.angle - k.angle)) > 0.65) continue;
+        var latTail = Math.abs(ddx * (-sinD) + ddy * cosD);
+        if (latTail < 24) {
+          inDraft = true;
+          break;
+        }
+      }
+    }
+    if (inDraft) {
+      k.draftTimer += dt;
+      k.draftEmitAccum = (k.draftEmitAccum || 0) + dt;
+      if (k.draftTimer > 0.14 && k.draftEmitAccum >= 0.055) {
+        k.draftEmitAccum = 0;
+        var dfX = Math.cos(k.angle), dfY = Math.sin(k.angle);
+        var dsX = -dfY * 7.5, dsY = dfX * 7.5;
+        var dwCol = k.draftTimer > 0.7 ? '#7ce8ff' : '#e0f7ff';
+        this.spawnParticle(k.x + dfX * 8 - dsX, k.y + dfY * 8 - dsY, 5, -dfX * 95, -dfY * 95, 2, 3.2, dwCol, 0.22);
+        this.spawnParticle(k.x + dfX * 8 + dsX, k.y + dfY * 8 + dsY, 5, -dfX * 95, -dfY * 95, 2, 3.2, dwCol, 0.22);
+      }
+      if (k.draftTimer >= 1.05) {
+        k.boostTimer = Math.max(k.boostTimer, 0.95);
+        k.draftTimer = 0;
+        k.draftCooldown = 2.4;
+        this.addScore(k, 75, 'DRAFT BOOST!');
+        for (var dp = 0; dp < 6; dp++) {
+          var dpa = (dp / 6) * Math.PI * 2;
+          this.spawnParticle(k.x, k.y, 5, Math.cos(dpa) * 44, Math.sin(dpa) * 44, 34, 4.2, (dp % 2 === 0) ? '#7ce8ff' : '#ffffff', 0.36);
+        }
+        if (k.isHuman) {
+          if (this.isLocalHuman(k)) audio.sfxBoost();
+          k.bannerText = 'SLIPSTREAM!';
+          k.bannerColor = '#7ce8ff';
+          k.bannerTimer = 1.1;
+        }
+      }
+    } else if (k.draftTimer > 0) {
+      k.draftTimer = Math.max(0, k.draftTimer - dt * 1.8);
+    }
+
     // Effective Top Speed
     var coinBonus = Math.min(10, k.coins) * 1.5;
     var topSpd = k.baseMaxSpeed + coinBonus;
+    if (inDraft && k.draftTimer > 0.14) topSpd *= 1.05; // subtle aerodynamic suction while drafting!
     if (!k.isHuman) {
       var humanProg = this.humanKarts.length > 0 ? this.humanKarts[0].progress : k.progress;
       var gap = humanProg - k.progress;
@@ -2499,27 +2587,67 @@
 
   RaceSession.prototype.rollItemFor = function (k) {
     if (!this.allowedItems || this.allowedItems.length === 0) return;
-    // Scale Front / Mid / Back rank brackets proportionally to the total number of racers!
+    // Rank brackets:
+    // - 1st place ONLY gets ITEM_POOL_FIRST (defensive + light Squeaky Toy, no Leash/Catnip Star).
+    // - 2nd place (and 3rd in 6+ racer races) gets ITEM_POOL_CONTENDER with full catch-up tools.
     var total = Math.max(2, this.karts.length);
     var rank = Math.max(1, Math.min(total, k.rank || 1));
     var rankPool;
-    if (total === 2) {
-      rankPool = (rank === 1) ? ITEM_POOL_FRONT : ITEM_POOL_BACK;
-    } else if (total === 3) {
-      rankPool = (rank === 1) ? ITEM_POOL_FRONT : (rank === 2 ? ITEM_POOL_MID : ITEM_POOL_BACK);
+    if (rank === 1) {
+      rankPool = ITEM_POOL_FIRST;
+    } else if (total === 2) {
+      rankPool = ITEM_POOL_CONTENDER;
+    } else if (rank === 2 || (total >= 6 && rank === 3)) {
+      rankPool = ITEM_POOL_CONTENDER;
     } else {
       var frac = (rank - 1) / (total - 1);
-      rankPool = frac <= 0.18 ? ITEM_POOL_FRONT : (frac <= 0.58 ? ITEM_POOL_MID : ITEM_POOL_BACK);
+      rankPool = frac <= 0.62 ? ITEM_POOL_MID : ITEM_POOL_BACK;
     }
 
-    // Never give Yarn Ball to the player in last place (unless Yarn is the only enabled item!)
+    // Filter out Yarn Ball in last place AND Biscuit Pack when already at 10/10 biscuits
     var isLast = (total > 1 && rank >= total);
     var allowed = this.allowedItems;
     if (isLast) {
       var noYarn = allowed.filter(function (id) { return id !== 'yarn'; });
       if (noYarn.length > 0) allowed = noYarn;
     }
-    var entries = rankPool.filter(function (e) { return allowed.indexOf(e.id) !== -1; });
+    if ((k.coins || 0) >= 10) {
+      var noBiscuit = allowed.filter(function (id) { return id !== 'biscuit_pack'; });
+      if (noBiscuit.length > 0) allowed = noBiscuit;
+    }
+
+    // Distance-to-1st-Place Catch-Up Scaling (MK8-style):
+    // If 1st place has broken away (> 0.14 laps ahead), shift non-1st rolls toward speed & attack items!
+    var gapBehindFirst = 0;
+    if (rank > 1) {
+      var leaderProg = k.progress;
+      for (var li = 0; li < this.karts.length; li++) {
+        if (this.karts[li].progress > leaderProg) leaderProg = this.karts[li].progress;
+      }
+      gapBehindFirst = Math.max(0, leaderProg - k.progress);
+    }
+
+    var poolEntries = rankPool.slice();
+    if (rank > 1 && gapBehindFirst >= 0.18 && rankPool === ITEM_POOL_CONTENDER) {
+      poolEntries.push({ id: 'turkey', w: 3 });
+    }
+
+    var catchUpBoost = (rank > 1 && gapBehindFirst >= 0.14)
+      ? (1 + Math.min(1.6, (gapBehindFirst - 0.10) * 6.5))
+      : 1.0;
+    var passiveScale = (rank > 1 && gapBehindFirst >= 0.16) ? 0.55 : 1.0;
+    var CATCHUP_IDS = { triple_treat: 1, star: 1, milk: 1, leash: 1, spaghetti: 1, turkey: 1 };
+    var PASSIVE_IDS = { yarn: 1, biscuit_pack: 1, tennis: 1 };
+
+    var entries = [];
+    for (var ei = 0; ei < poolEntries.length; ei++) {
+      var e = poolEntries[ei];
+      if (allowed.indexOf(e.id) === -1) continue;
+      var w = e.w;
+      if (catchUpBoost > 1 && CATCHUP_IDS[e.id]) w *= catchUpBoost;
+      else if (passiveScale < 1 && PASSIVE_IDS[e.id]) w *= passiveScale;
+      entries.push({ id: e.id, w: w });
+    }
     var picked;
     if (entries.length > 0) {
       var totalW = 0;
