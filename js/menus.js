@@ -74,8 +74,12 @@
 
   CanvasMenus.prototype.getTrackMinimap = function (tid) {
     if (!this.minimapCache[tid]) {
-      var built = window.MaxiCart.buildTrack(tid);
-      this.minimapCache[tid] = built ? built.minimap : null;
+      if (window.MaxiCart.buildTrackMinimap) {
+        this.minimapCache[tid] = window.MaxiCart.buildTrackMinimap(tid);
+      } else {
+        var built = window.MaxiCart.buildTrack(tid);
+        this.minimapCache[tid] = built ? built.minimap : null;
+      }
     }
     return this.minimapCache[tid];
   };

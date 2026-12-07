@@ -591,6 +591,91 @@
   }
 
   var trackCache = {};
+  var minimapCache = {};
+
+  function renderMinimapCanvas(def, waypoints) {
+    var W = TEX_SIZE;
+    var H = TEX_SIZE;
+    var startWp = waypoints[0];
+    var miniCanvas = document.createElement('canvas');
+    miniCanvas.width = 96;
+    miniCanvas.height = 96;
+    var mn = miniCanvas.getContext('2d');
+    mn.imageSmoothingEnabled = false;
+    mn.clearRect(0, 0, 96, 96);
+    mn.lineJoin = 'round';
+    mn.lineCap = 'round';
+    mn.beginPath();
+    for (var mi = 0; mi < waypoints.length; mi++) {
+      var mx2 = (waypoints[mi].x / W) * 96;
+      var my2 = (waypoints[mi].y / H) * 96;
+      if (mi === 0) mn.moveTo(mx2, my2);
+      else mn.lineTo(mx2, my2);
+    }
+    mn.closePath();
+    mn.strokeStyle = '#090d1c';
+    mn.lineWidth = 9;
+    mn.stroke();
+    if (def.isRainbow && def.roadPalette && def.roadPalette.length > 0) {
+      var rbCols = def.roadPalette;
+      var rbBands = rbCols.length * 2; // 2 full vibrant rainbow cycles around the loop
+      var wpLen = waypoints.length;
+      mn.lineWidth = 5.5;
+      mn.lineCap = 'butt';
+      for (var rb = 0; rb < rbBands; rb++) {
+        var iStart = Math.floor((rb / rbBands) * wpLen);
+        var iEnd = Math.floor(((rb + 1) / rbBands) * wpLen) + 1;
+        mn.beginPath();
+        for (var wi = iStart; wi <= iEnd; wi++) {
+          var wpt = waypoints[wi % wpLen];
+          var rmx = (wpt.x / W) * 96;
+          var rmy = (wpt.y / H) * 96;
+          if (wi === iStart) mn.moveTo(rmx, rmy);
+          else mn.lineTo(rmx, rmy);
+        }
+        mn.strokeStyle = rbCols[rb % rbCols.length];
+        mn.stroke();
+      }
+      mn.lineCap = 'round';
+    } else {
+      mn.strokeStyle = '#6c82b5';
+      mn.lineWidth = 5.5;
+      mn.stroke();
+    }
+
+    // Crisp Checkered Finish Line across the minimap track!
+    var smx = (startWp.x / W) * 96;
+    var smy = (startWp.y / H) * 96;
+    mn.save();
+    mn.translate(smx, smy);
+    mn.rotate(startWp.angle);
+    var msq = 2;
+    for (var mr = -1; mr <= 0; mr++) {
+      for (var mc = -3; mc <= 2; mc++) {
+        mn.fillStyle = ((mr + mc) & 1) ? '#111116' : '#ffffff';
+        mn.fillRect(mr * msq, mc * msq, msq, msq);
+      }
+    }
+    mn.restore();
+    return miniCanvas;
+  }
+
+  function buildTrackMinimap(trackId) {
+    if (minimapCache[trackId]) return minimapCache[trackId];
+    if (trackCache[trackId] && trackCache[trackId].minimap) {
+      minimapCache[trackId] = trackCache[trackId].minimap;
+      return minimapCache[trackId];
+    }
+    var def = null;
+    for (var i = 0; i < TRACK_DEFS.length; i++) {
+      if (TRACK_DEFS[i].id === trackId) { def = TRACK_DEFS[i]; break; }
+    }
+    if (!def) def = TRACK_DEFS[0];
+    var spline = buildWaypoints(def.points);
+    var mini = renderMinimapCanvas(def, spline.waypoints);
+    minimapCache[def.id] = mini;
+    return mini;
+  }
 
   function buildTrack(trackId) {
     if (trackCache[trackId]) return trackCache[trackId];
@@ -1161,67 +1246,8 @@
       }
     }
 
-    // 14. Build Minimap Canvas
-    var miniCanvas = document.createElement('canvas');
-    miniCanvas.width = 96;
-    miniCanvas.height = 96;
-    var mn = miniCanvas.getContext('2d');
-    mn.imageSmoothingEnabled = false;
-    mn.clearRect(0, 0, 96, 96);
-    mn.lineJoin = 'round';
-    mn.lineCap = 'round';
-    mn.beginPath();
-    for (var mi = 0; mi < waypoints.length; mi++) {
-      var mx2 = (waypoints[mi].x / W) * 96;
-      var my2 = (waypoints[mi].y / H) * 96;
-      if (mi === 0) mn.moveTo(mx2, my2);
-      else mn.lineTo(mx2, my2);
-    }
-    mn.closePath();
-    mn.strokeStyle = '#090d1c';
-    mn.lineWidth = 9;
-    mn.stroke();
-    if (def.isRainbow && def.roadPalette && def.roadPalette.length > 0) {
-      var rbCols = def.roadPalette;
-      var rbBands = rbCols.length * 2; // 2 full vibrant rainbow cycles around the loop
-      var wpLen = waypoints.length;
-      mn.lineWidth = 5.5;
-      mn.lineCap = 'butt';
-      for (var rb = 0; rb < rbBands; rb++) {
-        var iStart = Math.floor((rb / rbBands) * wpLen);
-        var iEnd = Math.floor(((rb + 1) / rbBands) * wpLen) + 1;
-        mn.beginPath();
-        for (var wi = iStart; wi <= iEnd; wi++) {
-          var wpt = waypoints[wi % wpLen];
-          var rmx = (wpt.x / W) * 96;
-          var rmy = (wpt.y / H) * 96;
-          if (wi === iStart) mn.moveTo(rmx, rmy);
-          else mn.lineTo(rmx, rmy);
-        }
-        mn.strokeStyle = rbCols[rb % rbCols.length];
-        mn.stroke();
-      }
-      mn.lineCap = 'round';
-    } else {
-      mn.strokeStyle = '#6c82b5';
-      mn.lineWidth = 5.5;
-      mn.stroke();
-    }
-
-    // Crisp Checkered Finish Line across the minimap track!
-    var smx = (startWp.x / W) * 96;
-    var smy = (startWp.y / H) * 96;
-    mn.save();
-    mn.translate(smx, smy);
-    mn.rotate(startWp.angle);
-    var msq = 2;
-    for (var mr = -1; mr <= 0; mr++) {
-      for (var mc = -3; mc <= 2; mc++) {
-        mn.fillStyle = ((mr + mc) & 1) ? '#111116' : '#ffffff';
-        mn.fillRect(mr * msq, mc * msq, msq, msq);
-      }
-    }
-    mn.restore();
+    // 14. Build (or reuse) Minimap Canvas
+    var miniCanvas = minimapCache[def.id] || (minimapCache[def.id] = renderMinimapCanvas(def, waypoints));
 
     // Persistent Skid Mark Stamper with Fast Undo Map & GPU Dirty-Rect Tracking (zero 16MB cloning!)
     var skidUndoMap = new Map();
@@ -1440,4 +1466,5 @@
     return CUPS[0];
   };
   window.MaxiCart.buildTrack = buildTrack;
+  window.MaxiCart.buildTrackMinimap = buildTrackMinimap;
 })();
