@@ -1223,9 +1223,10 @@
     }
     mn.restore();
 
-    // Persistent Skid Mark Stamper with Fast Undo Map (zero 16MB cloning!)
+    // Persistent Skid Mark Stamper with Fast Undo Map & GPU Dirty-Rect Tracking (zero 16MB cloning!)
     var skidUndoMap = new Map();
     var MAX_SKID_PIXELS = 45000;
+    var texDirty = { full: true, boxes: [] };
 
     function stampSkidMark(wx, wy, radius, alpha) {
       var cx = Math.floor(wx);
@@ -1235,6 +1236,7 @@
       var sr = sc[0], sg = sc[1], sb = sc[2];
       var r = radius || 2;
       var invA = 1 - alpha;
+      var changed = false;
       for (var oy = -r; oy <= r; oy++) {
         for (var ox = -r; ox <= r; ox++) {
           if (ox * ox + oy * oy > r * r + 1) continue;
@@ -1252,15 +1254,33 @@
           var ng = (og * invA + sg * alpha) | 0;
           var nb = (ob * invA + sb * alpha) | 0;
           texPixels[idx] = (255 << 24) | (nb << 16) | (ng << 8) | nr;
+          changed = true;
+        }
+      }
+      if (changed && !texDirty.full) {
+        var bx = Math.max(0, cx - r);
+        var by = Math.max(0, cy - r);
+        var bw = Math.min(W - bx, r * 2 + 1);
+        var bh = Math.min(H - by, r * 2 + 1);
+        if (texDirty.boxes.length >= 48) {
+          texDirty.full = true;
+          texDirty.boxes.length = 0;
+        } else {
+          texDirty.boxes.push({ x: bx, y: by, w: bw, h: bh });
         }
       }
     }
 
     function clearSkidMarks() {
+      var hadSkids = skidUndoMap.size > 0;
       skidUndoMap.forEach(function (origVal, idx) {
         texPixels[idx] = origVal;
       });
       skidUndoMap.clear();
+      if (hadSkids) {
+        texDirty.full = true;
+        texDirty.boxes.length = 0;
+      }
     }
 
     // 15. Precompute Exact Wall-to-Wall Checkpoint Gates (FINISH + Auto-Snapped CP 1, CP 2, CP 3)
@@ -1374,6 +1394,7 @@
       getSectorAtS: getSectorAtS,
       totalLen: spline.totalLen,
       texPixels: texPixels,
+      texDirty: texDirty,
       terrain: terrain,
       itemBoxes: itemBoxes,
       coins: coins,
