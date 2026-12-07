@@ -25,6 +25,7 @@
         dropItemOnHit: true,
         finishTimeLimit: 30,
         disabledItems: [],
+        menuMusic: true,
         muted: false
       },
       trophies: {},

@@ -174,6 +174,13 @@
     app.mode = 'net_host';
     app.cc = lobby.cc;
     app.selectedTrack = lobby.trackId;
+    var dropOnHit = (lobby.dropItemOnHit !== undefined) ? !!lobby.dropItemOnHit : (st.dropItemOnHit !== false);
+    var finLimit = (lobby.finishTimeLimit !== undefined && lobby.finishTimeLimit !== null)
+      ? lobby.finishTimeLimit
+      : ((st.finishTimeLimit === undefined || st.finishTimeLimit === null) ? 30 : st.finishTimeLimit);
+    var disItems = Array.isArray(lobby.disabledItems)
+      ? lobby.disabledItems.slice()
+      : (Array.isArray(st.disabledItems) ? st.disabledItems.slice() : []);
     app.race = new window.MaxiCart.RaceSession({
       mode: 'net_host',
       raceId: raceId,
@@ -181,9 +188,9 @@
       aiDifficulty: st.aiDifficulty || 'normal',
       laps: lobby.laps || st.laps || 3,
       racerCount: lobby.racerCount || st.racerCount || window.MaxiCart.Characters.length,
-      dropItemOnHit: st.dropItemOnHit !== false,
-      finishTimeLimit: (st.finishTimeLimit === undefined || st.finishTimeLimit === null) ? 30 : st.finishTimeLimit,
-      disabledItems: Array.isArray(st.disabledItems) ? st.disabledItems : [],
+      dropItemOnHit: dropOnHit,
+      finishTimeLimit: finLimit,
+      disabledItems: disItems,
       trackId: lobby.trackId,
       netPlayers: lobby.players,
       localPlayerIdx: 0,
@@ -197,7 +204,7 @@
       racerCount: app.race.racerCount,
       dropItemOnHit: app.race.dropItemOnHit,
       finishTimeLimit: app.race.finishTimeLimit,
-      disabledItems: Array.isArray(st.disabledItems) ? st.disabledItems : [],
+      disabledItems: disItems,
       roster: app.race.spawnRoster
     });
     showScreen('race');
@@ -365,6 +372,25 @@
     applySettingsToUI();
   }
 
+  function syncMenuMusic() {
+    var s = window.MaxiCart.Storage.getSettings();
+    var on = s.menuMusic !== false;
+    if (on) {
+      window.MaxiCart.Audio.startMusic('title', false);
+    } else if (window.MaxiCart.Audio.currentTheme === 'title' || !app.race) {
+      window.MaxiCart.Audio.stopMusic();
+    }
+  }
+
+  function toggleMenuMusic() {
+    window.MaxiCart.Audio.unlock();
+    var s = window.MaxiCart.Storage.getSettings();
+    var nextOn = s.menuMusic === false;
+    window.MaxiCart.Storage.updateSettings({ menuMusic: nextOn });
+    window.MaxiCart.Audio.sfxClick();
+    syncMenuMusic();
+  }
+
   function triggerBackAction() {
     if (app.screen === 'race' || app.screen === 'pause') {
       togglePause();
@@ -392,6 +418,9 @@
     } else if (app.screen === 'controls') {
       showScreen(app.prevScreen || 'title');
     } else if (app.screen === 'rules') {
+      if (window.MaxiCart.Net && window.MaxiCart.Net.role === 'host') {
+        window.MaxiCart.Net.syncHostRulesFromStorage();
+      }
       showScreen(app.rulesReturnScreen || 'cc');
     }
   }
@@ -400,6 +429,7 @@
   var menuActions = {
     togglePause: togglePause,
     toggleMute: toggleMute,
+    toggleMenuMusic: toggleMenuMusic,
 
     action: function (act) {
       window.MaxiCart.Audio.unlock();
@@ -472,7 +502,12 @@
       else if (act === 'open-settings-pause') { app.prevScreen = 'pause'; applySettingsToUI(); showScreen('settings'); }
       else if (act === 'close-settings') { showScreen(app.prevScreen || 'title'); }
       else if (act === 'open-rules') { app.rulesReturnScreen = app.screen; showScreen('rules', 'rules_done'); }
-      else if (act === 'close-rules') { showScreen(app.rulesReturnScreen || 'cc'); }
+      else if (act === 'close-rules') {
+        if (window.MaxiCart.Net && window.MaxiCart.Net.role === 'host') {
+          window.MaxiCart.Net.syncHostRulesFromStorage();
+        }
+        showScreen(app.rulesReturnScreen || 'cc');
+      }
       else if (act === 'back') { triggerBackAction(); }
       else if (act === 'resume') { if (app.race) app.race.paused = false; showScreen('race'); }
       else if (act === 'restart-race') { if (app.race) startRace(app.race.track.id); }
@@ -481,12 +516,12 @@
           if (app.race.mode === 'net_host' && window.MaxiCart.Net) window.MaxiCart.Net.broadcastReturnLobby();
           app.race = null;
           window.MaxiCart.Audio.setEngine(false, 0, false, false, 0);
-          window.MaxiCart.Audio.startMusic('title', false);
+          syncMenuMusic();
           showScreen('mp_lobby');
         } else {
           app.race = null;
           window.MaxiCart.Audio.setEngine(false, 0, false, false, 0);
-          window.MaxiCart.Audio.startMusic('title', false);
+          syncMenuMusic();
           showScreen('title', 'title_gp');
         }
       }
@@ -617,12 +652,12 @@
       if (app.race && (app.race.mode === 'net_host' || app.race.mode === 'net_client')) {
         if (app.race.mode === 'net_host' && window.MaxiCart.Net) window.MaxiCart.Net.broadcastReturnLobby();
         app.race = null;
-        window.MaxiCart.Audio.startMusic('title', false);
+        syncMenuMusic();
         showScreen('mp_lobby');
         return;
       }
       app.race = null;
-      window.MaxiCart.Audio.startMusic('title', false);
+      syncMenuMusic();
       showScreen('title', 'title_gp');
     },
 
@@ -680,17 +715,20 @@
 
     setLaps: function (n) {
       window.MaxiCart.Storage.updateSettings({ laps: Math.max(1, Math.min(9, n)) });
+      if (window.MaxiCart.Net && window.MaxiCart.Net.role === 'host') window.MaxiCart.Net.syncHostRulesFromStorage();
       window.MaxiCart.Audio.sfxClick();
     },
 
     setRacers: function (n) {
       var maxC = window.MaxiCart.Characters.length;
       window.MaxiCart.Storage.updateSettings({ racerCount: Math.max(2, Math.min(maxC, n)) });
+      if (window.MaxiCart.Net && window.MaxiCart.Net.role === 'host') window.MaxiCart.Net.syncHostRulesFromStorage();
       window.MaxiCart.Audio.sfxClick();
     },
 
     setDropItem: function (on) {
       window.MaxiCart.Storage.updateSettings({ dropItemOnHit: !!on });
+      if (window.MaxiCart.Net && window.MaxiCart.Net.role === 'host') window.MaxiCart.Net.syncHostRulesFromStorage();
       window.MaxiCart.Audio.sfxClick();
     },
 
@@ -701,6 +739,7 @@
       var idx = order.indexOf(cur);
       var next = order[(idx + 1) % order.length];
       window.MaxiCart.Storage.updateSettings({ finishTimeLimit: next });
+      if (window.MaxiCart.Net && window.MaxiCart.Net.role === 'host') window.MaxiCart.Net.syncHostRulesFromStorage();
       window.MaxiCart.Audio.sfxClick();
     },
 
@@ -711,12 +750,14 @@
       if (idx === -1) curDis.push(itemId);
       else curDis.splice(idx, 1);
       window.MaxiCart.Storage.updateSettings({ disabledItems: curDis });
+      if (window.MaxiCart.Net && window.MaxiCart.Net.role === 'host') window.MaxiCart.Net.syncHostRulesFromStorage();
       window.MaxiCart.Audio.sfxClick();
     },
 
     setAllItems: function (enableAll) {
       var dis = enableAll ? [] : (window.MaxiCart.ALL_ITEMS || []).slice();
       window.MaxiCart.Storage.updateSettings({ disabledItems: dis });
+      if (window.MaxiCart.Net && window.MaxiCart.Net.role === 'host') window.MaxiCart.Net.syncHostRulesFromStorage();
       window.MaxiCart.Audio.sfxClick();
     },
 
@@ -728,6 +769,7 @@
         finishTimeLimit: 30,
         disabledItems: []
       });
+      if (window.MaxiCart.Net && window.MaxiCart.Net.role === 'host') window.MaxiCart.Net.syncHostRulesFromStorage();
       window.MaxiCart.Audio.sfxClick();
     }
   };
@@ -867,13 +909,16 @@
       })(btns[i]);
     }
 
-    // First-gesture audio unlock & title music start
-    document.body.addEventListener('pointerdown', function () {
+    // Unlock Web Audio & start menu music on first user gesture (mouse, touch, or keyboard!)
+    function unlockAndStartMenuAudio() {
       window.MaxiCart.Audio.unlock();
-      if (app.screen === 'title' && !window.MaxiCart.Audio.currentTheme) {
-        window.MaxiCart.Audio.startMusic('title', false);
+      if (!app.race && !window.MaxiCart.Audio.currentTheme) {
+        syncMenuMusic();
       }
-    }, { once: true });
+    }
+    window.addEventListener('pointerdown', unlockAndStartMenuAudio);
+    window.addEventListener('keydown', unlockAndStartMenuAudio);
+    window.addEventListener('touchstart', unlockAndStartMenuAudio, { passive: true });
 
     // Unified Canvas Pointer Handling: Menus, Sliders, Parade Tap, HUD Pause/SFX, Tap-to-Honk & Tap-Item-Box!
     var raceCv = $('race-canvas');
@@ -1290,7 +1335,7 @@
         onReturnLobby: function () {
           app.race = null;
           window.MaxiCart.Audio.setEngine(false, 0, false, false, 0);
-          window.MaxiCart.Audio.startMusic('title', false);
+          syncMenuMusic();
           showScreen('mp_lobby');
         },
         onDisconnect: function () {
@@ -1298,7 +1343,7 @@
           if (app.screen === 'race' && app.race && app.race.mode === 'net_client') {
             app.race = null;
             window.MaxiCart.Audio.setEngine(false, 0, false, false, 0);
-            window.MaxiCart.Audio.startMusic('title', false);
+            syncMenuMusic();
             showScreen('mp_lobby');
           }
           syncMpOverlay();
@@ -1306,6 +1351,10 @@
       });
     }
     showScreen('title', 'title_gp');
+    // Attempt immediate menu music start on load (plays right away if browser permits autoplay,
+    // or begins on the very first click/key/touch/gamepad gesture when AudioContext resumes!)
+    window.MaxiCart.Audio.unlock();
+    syncMenuMusic();
     lastTime = null;
     requestAnimationFrame(tick);
   });

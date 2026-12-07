@@ -723,6 +723,14 @@
         try { window.open('https://antigravity.google', '_blank', 'noopener,noreferrer'); } catch (e) {}
       }
     });
+
+    // Small Main Menu Music Toggle Button (bottom-right of Title Panel)
+    var stTitle = window.MaxiCart.Storage ? window.MaxiCart.Storage.getSettings() : {};
+    var menuBgmOn = stTitle.menuMusic !== false;
+    this.drawButton(ctx, 'title_menu_bgm', px + pw - 86, py + 313, 72, 18, menuBgmOn ? 'MUSIC ON' : 'MUSIC OFF', 'mini', {
+      focusable: false,
+      onClick: function () { actions.toggleMenuMusic(); }
+    });
   };
 
   // --- SCREEN 1B: MULTIPLAYER MODE SELECT ---
@@ -1098,12 +1106,37 @@
         ctx.fillRect(px + 10, py + 232, pw - 20, 74);
         ctx.strokeStyle = '#2d3f75';
         ctx.strokeRect(px + 10.5, py + 232.5, pw - 21, 73);
+
+        // Live Race Rules Summary Bar (with RACE RULES editor button for Host!)
+        var stL = window.MaxiCart.Storage ? window.MaxiCart.Storage.getSettings() : {};
+        var rLaps = Math.max(1, Math.min(9, parseInt(lobby.laps !== undefined ? lobby.laps : stL.laps, 10) || 3));
+        var rMaxC = window.MaxiCart.Characters ? window.MaxiCart.Characters.length : 12;
+        var rRacers = Math.max(2, Math.min(rMaxC, parseInt(lobby.racerCount !== undefined ? lobby.racerCount : stL.racerCount, 10) || rMaxC));
+        var rFin = (lobby.finishTimeLimit !== undefined && lobby.finishTimeLimit !== null)
+          ? Math.max(0, parseInt(lobby.finishTimeLimit, 10) || 0)
+          : ((stL.finishTimeLimit === undefined || stL.finishTimeLimit === null) ? 30 : Math.max(0, parseInt(stL.finishTimeLimit, 10) || 0));
+        var rLimTxt = rFin > 0 ? (rFin + 'S LIMIT') : 'NO LIMIT';
+        var rDis = Array.isArray(lobby.disabledItems) ? lobby.disabledItems : (Array.isArray(stL.disabledItems) ? stL.disabledItems : []);
+        var rMeta = window.MaxiCart.ITEM_META || [];
+        var rEnCnt = rMeta.filter(function (it) { return rDis.indexOf(it.id) === -1; }).length;
+        var rItTxt = rEnCnt === rMeta.length ? 'ALL ITEMS' : (rEnCnt === 0 ? 'NO ITEMS' : (rEnCnt + '/' + rMeta.length + ' ITEMS'));
+        var rSummary = rLaps + (rLaps === 1 ? ' LAP' : ' LAPS') + ' \u2022 ' + rRacers + ' RACERS \u2022 ' + rLimTxt + ' \u2022 ' + rItTxt;
+
+        if (isHost) {
+          this.drawPill(ctx, px + 18, py + 240, 438, 22, 'RULES: ' + rSummary, '#1a2548', '#ffd54f', '#4d64a6');
+          this.drawButton(ctx, 'mpl_rules', px + 464, py + 239, 126, 24, 'RACE RULES', 'accent', {
+            onClick: function () { actions.action('open-rules'); }
+          });
+        } else {
+          this.drawPill(ctx, px + 18, py + 240, pw - 36, 22, 'HOST RULES: ' + rSummary, '#1a2548', '#ffd54f', '#4d64a6');
+        }
+
         var bTip = isHost
           ? (isOnline
             ? 'FRIENDS ENTER YOUR 5-LETTER ROOM CODE UNDER MULTIPLAYER -> ONLINE -> JOIN.'
             : 'CLICK + INVITE TO CONNECT ANOTHER PLAYER ON YOUR LAN, OR CLICK START RACE!')
           : 'CONNECTED DIRECTLY PEER-TO-PEER! USE YOUR NORMAL CONTROLS (WASD / ARROWS / GAMEPAD / TOUCH).';
-        drawWrapped(ctx, bTip, px + 22, py + 252, pw - 44, 1, 12, '#a8c4ff', 'left', '#090c18', 2);
+        drawWrapped(ctx, bTip, px + 22, py + 271, pw - 44, 1, 11, '#a8c4ff', 'left', '#090c18', 2);
       }
     }
 

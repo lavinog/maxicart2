@@ -223,6 +223,9 @@
       trackId: 'bark_park',
       laps: 3,
       racerCount: 12,
+      dropItemOnHit: true,
+      finishTimeLimit: 30,
+      disabledItems: [],
       players: []
     };
 
@@ -464,6 +467,9 @@
       trackId: trackId || 'bark_park',
       laps: st.laps || 3,
       racerCount: st.racerCount || 12,
+      dropItemOnHit: st.dropItemOnHit !== false,
+      finishTimeLimit: (st.finishTimeLimit === undefined || st.finishTimeLimit === null) ? 30 : st.finishTimeLimit,
+      disabledItems: Array.isArray(st.disabledItems) ? st.disabledItems.slice() : [],
       players: [{
         slot: 0,
         name: 'P1 (HOST)',
@@ -490,10 +496,25 @@
     if (patch.trackId !== undefined) this.lobby.trackId = patch.trackId;
     if (patch.laps !== undefined) this.lobby.laps = patch.laps;
     if (patch.racerCount !== undefined) this.lobby.racerCount = patch.racerCount;
+    if (patch.dropItemOnHit !== undefined) this.lobby.dropItemOnHit = !!patch.dropItemOnHit;
+    if (patch.finishTimeLimit !== undefined) this.lobby.finishTimeLimit = patch.finishTimeLimit;
+    if (Array.isArray(patch.disabledItems)) this.lobby.disabledItems = patch.disabledItems.slice();
     if (patch.charId !== undefined && this.lobby.players[0]) {
       this.lobby.players[0].charId = patch.charId;
     }
     this.emitLobbyUpdate();
+  };
+
+  NetManager.prototype.syncHostRulesFromStorage = function () {
+    if (this.role !== 'host' || !window.MaxiCart.Storage) return;
+    var st = window.MaxiCart.Storage.getSettings();
+    this.updateHostLobby({
+      laps: st.laps || 3,
+      racerCount: st.racerCount || 12,
+      dropItemOnHit: st.dropItemOnHit !== false,
+      finishTimeLimit: (st.finishTimeLimit === undefined || st.finishTimeLimit === null) ? 30 : st.finishTimeLimit,
+      disabledItems: Array.isArray(st.disabledItems) ? st.disabledItems.slice() : []
+    });
   };
 
   NetManager.prototype.setLocalChar = function (charId) {
