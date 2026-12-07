@@ -177,6 +177,7 @@
     this.netSnapAccum = 0;
     this.netInputAccum = 0;
     this.lastSentInputSig = '';
+    this._nextHazardId = 0;
     this.onFinish = opts.onFinish || function () {};
 
     this.paused = false;
@@ -485,11 +486,40 @@
     for (var i = 0; i < this.karts.length; i++) {
       var k = this.karts[i];
       var fl = (k.finished ? 1 : 0) | (k.dnf ? 2 : 0) | (k.holdingYarn ? 4 : 0) |
-        (k.boostTimer > 0 ? 8 : 0) | (k.starTimer > 0 ? 16 : 0) | (k.giantTimer > 0 ? 32 : 0) |
-        (k.flattenTimer > 0 ? 64 : 0) | (k.mudTimer > 0 ? 128 : 0) | (k.freezeTimer > 0 ? 256 : 0) |
-        (k.sauceTimer > 0 ? 512 : 0) | (k.spinTimer > 0 ? 1024 : 0) | (k.squirrelTimer > 0 ? 2048 : 0) |
-        (k.fallTimer > 0 ? 4096 : 0) | (k.hornTimer > 0 ? 8192 : 0) | (k.celebrateTimer > 0 ? 16384 : 0) |
-        (k.lavaSpinTimer > 0 ? 32768 : 0) | (k.lexiGlitchTimer > 0 ? 65536 : 0) | (k.wrongWayTimer > 0.7 ? 131072 : 0);
+        (k.wrongWayTimer > 0.7 ? 8 : 0);
+      // Sparse exact timers (only populated when active so idle karts send null!)
+      var tm = null;
+      function setTm(key, val) {
+        if (!tm) tm = {};
+        tm[key] = val;
+      }
+      if (k.boostTimer > 0) setTm('bt', Math.round(k.boostTimer * 100) / 100);
+      if (k.starTimer > 0) setTm('st', Math.round(k.starTimer * 100) / 100);
+      if (k.giantTimer > 0) setTm('gt', Math.round(k.giantTimer * 100) / 100);
+      if (k.flattenTimer > 0) setTm('fl', Math.round(k.flattenTimer * 100) / 100);
+      if (k.mudTimer > 0) setTm('md', Math.round(k.mudTimer * 100) / 100);
+      if (k.freezeTimer > 0) setTm('fz', Math.round(k.freezeTimer * 100) / 100);
+      if (k.sauceTimer > 0) {
+        setTm('sc', Math.round(k.sauceTimer * 100) / 100);
+        setTm('sm', Math.round((k.sauceMax || 8.5) * 10) / 10);
+        setTm('ss', k.sauceSeed || 17);
+      }
+      if (k.spinTimer > 0) setTm('sp', Math.round(k.spinTimer * 100) / 100);
+      if (k.squirrelTimer > 0) setTm('sq', Math.round(k.squirrelTimer * 100) / 100);
+      if (k.fallTimer > 0) setTm('fa', Math.round(k.fallTimer * 100) / 100);
+      if (k.hornTimer > 0) setTm('hr', Math.round(k.hornTimer * 100) / 100);
+      if (k.celebrateTimer > 0) setTm('cb', Math.round(k.celebrateTimer * 100) / 100);
+      if (k.lavaSpinTimer > 0) setTm('ls', Math.round(k.lavaSpinTimer * 100) / 100);
+      if (k.lexiGlitchTimer > 0) {
+        setTm('lg', Math.round(k.lexiGlitchTimer * 100) / 100);
+        setTm('ld', Math.round((k.lexiGlitchDur || 0.95) * 100) / 100);
+        setTm('lx', k.lexiGlitchSeed || 1);
+      }
+      if (k.bannerTimer > 0 && k.bannerText) {
+        setTm('bn', Math.round(k.bannerTimer * 100) / 100);
+        setTm('bc', k.bannerColor || '#ffd54f');
+      }
+
       ks.push([
         Math.round(k.x * 10) / 10,
         Math.round(k.y * 10) / 10,
@@ -506,19 +536,37 @@
         Math.round(k.score || 0),
         k.item || '',
         k.itemCharges || 0,
-        Math.round(k.itemSpinTimer * 10) / 10,
+        Math.round(k.itemSpinTimer * 100) / 100,
         k.wpIdx,
         k.sectorMask,
         fl,
         k.startRevTime > 0 ? Math.round(k.startRevTime * 100) / 100 : 0,
-        k.bannerTimer > 0 ? (k.bannerText || '') : ''
+        k.bannerTimer > 0 ? (k.bannerText || '') : '',
+        tm,
+        Math.round(k.velAngle * 100) / 100,
+        k.itemSpinTimer > 0 ? (k.itemSpinPreview || '') : ''
       ]);
     }
     var hs = [];
     for (var hi = 0; hi < this.hazards.length; hi++) {
       var h = this.hazards[hi];
+      if (!h.netId) h.netId = ++this._nextHazardId;
       var tIdx = h.target ? this.karts.indexOf(h.target) : -1;
-      hs.push([h.type, Math.round(h.x), Math.round(h.y), Math.round(h.z || 0), (h.hoverTimer || 0) > 0 ? 1 : 0, tIdx]);
+      var oIdx = h.owner ? this.karts.indexOf(h.owner) : -1;
+      hs.push([
+        h.netId,
+        h.type,
+        Math.round(h.x * 10) / 10,
+        Math.round(h.y * 10) / 10,
+        Math.round((h.z || 0) * 10) / 10,
+        Math.round(h.vx || 0),
+        Math.round(h.vy || 0),
+        Math.round(h.vz || 0),
+        Math.round((h.hoverTimer || 0) * 100) / 100,
+        tIdx,
+        oIdx,
+        Math.round(h.distToTarget !== undefined ? h.distToTarget : 999)
+      ]);
     }
     var ibDown = [];
     for (var bi = 0; bi < this.itemBoxes.length; bi++) {
@@ -563,6 +611,12 @@
       audio.sfxCountdown(true);
     }
 
+    function syncTimer(cur, target, thresh) {
+      if (!target || target <= 0) return 0;
+      if (cur <= 0) return target;
+      return Math.abs(cur - target) > (thresh || 0.22) ? target : cur;
+    }
+
     var localK = this.getLocalKart();
     var ks = snap.k || [];
     for (var i = 0; i < ks.length && i < this.karts.length; i++) {
@@ -572,19 +626,25 @@
       var prevCoins = k.coins;
       var prevLap = k.lap;
       var prevBoost = k.boostTimer > 0;
+      var prevGiant = k.giantTimer > 0;
+      var prevSauce = k.sauceTimer > 0;
+      var prevMud = k.mudTimer > 0;
       var prevSpin = k.spinTimer > 0;
       var prevFreeze = k.freezeTimer > 0;
+      var prevLava = k.lavaSpinTimer > 0;
       var prevHorn = k.hornTimer > 0;
+      var prevCel = k.celebrateTimer > 0;
       var prevSpinItem = k.itemSpinTimer > 0;
 
       // Store interpolation targets (snap immediately on huge teleport or first packet)
       var jumpDist = Math.hypot(d[0] - k.x, d[1] - k.y);
+      var velAng = (d[22] !== undefined) ? d[22] : d[3];
       if (!k._netInit || jumpDist > 160) {
         k.x = d[0];
         k.y = d[1];
         k.z = d[2];
         k.angle = d[3];
-        k.velAngle = d[3];
+        k.velAngle = velAng;
         k.camAngle = d[4];
         k._netInit = true;
       }
@@ -592,6 +652,7 @@
       k.netY = d[1];
       k.netZ = d[2];
       k.netAngle = d[3];
+      k.netVelAngle = velAng;
       k.netCamAngle = d[4];
       k.speed = d[5];
       k.driftSlip = d[6];
@@ -603,44 +664,58 @@
       k.score = d[12];
       k.item = d[13] || null;
       k.itemCharges = d[14] || 0;
-      k.itemSpinTimer = d[15] || 0;
-      if (k.itemSpinTimer > 0) {
-        var pool = this.allowedItems.length > 0 ? this.allowedItems : ALL_ITEMS;
-        k.itemSpinPreview = pool[Math.floor(this.timeSec * 12 + i) % pool.length];
+
+      var srvSpinT = d[15] || 0;
+      k.itemSpinTimer = syncTimer(k.itemSpinTimer, srvSpinT, 0.25);
+      if (k.itemSpinTimer > 0 && !prevSpinItem) {
+        k.itemTickAccum = 0;
+        if (d[23]) k.itemSpinPreview = d[23];
+        if (isMe) audio.sfxItemTick();
+      } else if (k.itemSpinTimer <= 0 && d[23]) {
+        k.itemSpinPreview = d[23];
       }
+
       k.wpIdx = d[16] || 0;
       k.sectorMask = d[17] || 0;
       var fl = d[18] | 0;
       k.finished = !!(fl & 1);
       k.dnf = !!(fl & 2);
       k.holdingYarn = !!(fl & 4);
-      k.boostTimer = (fl & 8) ? 0.5 : 0;
-      k.starTimer = (fl & 16) ? 1.0 : 0;
-      k.giantTimer = (fl & 32) ? 2.0 : 0;
-      k.flattenTimer = (fl & 64) ? 0.8 : 0;
-      k.mudTimer = (fl & 128) ? 1.5 : 0;
-      k.freezeTimer = (fl & 256) ? 1.2 : 0;
-      k.sauceTimer = (fl & 512) ? Math.max(k.sauceTimer || 4.0, 2.0) : 0;
-      k.spinTimer = (fl & 1024) ? 0.5 : 0;
-      k.squirrelTimer = (fl & 2048) ? 1.0 : 0;
-      k.fallTimer = (fl & 4096) ? 0.5 : 0;
-      k.hornTimer = (fl & 8192) ? 0.5 : 0;
-      k.celebrateTimer = (fl & 16384) ? 0.8 : 0;
-      k.lavaSpinTimer = (fl & 32768) ? 0.4 : 0;
-      if (fl & 65536) {
-        if (k.lexiGlitchTimer <= 0) {
-          k.lexiGlitchTimer = 0.55;
-          k.lexiGlitchDur = 0.55;
-          k.lexiGlitchSeed = Math.floor(this.timeSec * 100) + 1;
-        }
+      k.wrongWayTimer = (fl & 8) ? 1.0 : 0;
+      k.startRevTime = d[19] || 0;
+
+      var tm = d[21] || null;
+      k.boostTimer = syncTimer(k.boostTimer, tm && tm.bt, 0.22);
+      k.starTimer = syncTimer(k.starTimer, tm && tm.st, 0.25);
+      k.giantTimer = syncTimer(k.giantTimer, tm && tm.gt, 0.20);
+      k.flattenTimer = syncTimer(k.flattenTimer, tm && tm.fl, 0.20);
+      k.mudTimer = syncTimer(k.mudTimer, tm && tm.md, 0.25);
+      k.freezeTimer = syncTimer(k.freezeTimer, tm && tm.fz, 0.20);
+      if (tm && tm.sc > 0) {
+        k.sauceMax = tm.sm || 8.5;
+        k.sauceSeed = tm.ss || k.sauceSeed || 17;
+        k.sauceTimer = syncTimer(k.sauceTimer, tm.sc, 0.35);
+      } else {
+        k.sauceTimer = 0;
+      }
+      k.spinTimer = syncTimer(k.spinTimer, tm && tm.sp, 0.18);
+      k.squirrelTimer = syncTimer(k.squirrelTimer, tm && tm.sq, 0.25);
+      k.fallTimer = syncTimer(k.fallTimer, tm && tm.fa, 0.16);
+      k.hornTimer = syncTimer(k.hornTimer, tm && tm.hr, 0.22);
+      k.celebrateTimer = syncTimer(k.celebrateTimer, tm && tm.cb, 0.25);
+      k.lavaSpinTimer = syncTimer(k.lavaSpinTimer, tm && tm.ls, 0.16);
+      if (tm && tm.lg > 0) {
+        k.lexiGlitchDur = tm.ld || 0.95;
+        k.lexiGlitchSeed = tm.lx || k.lexiGlitchSeed || 1;
+        k.lexiGlitchTimer = syncTimer(k.lexiGlitchTimer, tm.lg, 0.20);
       } else {
         k.lexiGlitchTimer = 0;
       }
-      k.wrongWayTimer = (fl & 131072) ? 1.0 : 0;
-      k.startRevTime = d[19] || 0;
+
       if (d[20]) {
         k.bannerText = d[20];
-        k.bannerTimer = 0.5;
+        k.bannerColor = (tm && tm.bc) ? tm.bc : '#ffd54f';
+        k.bannerTimer = syncTimer(k.bannerTimer, (tm && tm.bn) ? tm.bn : 0.6, 0.35);
       } else {
         k.bannerTimer = 0;
       }
@@ -658,29 +733,88 @@
           }
         }
         if (k.boostTimer > 0 && !prevBoost) audio.sfxBoost();
+        if (k.giantTimer > 0 && !prevGiant && audio.sfxGiant) audio.sfxGiant();
+        if (k.sauceTimer > 0 && !prevSauce && audio.sfxSauceSplat) audio.sfxSauceSplat();
+        if (k.mudTimer > 0 && !prevMud && audio.sfxMudSplash) audio.sfxMudSplash();
+        if (k.lavaSpinTimer > 0 && !prevLava) {
+          if (audio.sfxLavaHop) audio.sfxLavaHop();
+          else audio.sfxHop();
+        }
         if (k.spinTimer > 0 && !prevSpin) audio.sfxSpinout();
         if (k.freezeTimer > 0 && !prevFreeze && audio.sfxFreeze) audio.sfxFreeze();
         if (k.hornTimer > 0 && !prevHorn) audio.sfxPetVoice(k.charDef.voice);
+        if (k.celebrateTimer > 0 && !prevCel) {
+          audio.sfxHitSuccess();
+          audio.sfxPetVoice(k.charDef.voice);
+        }
         if (prevSpinItem && k.itemSpinTimer <= 0) audio.sfxItemReady();
       }
     }
 
-    // Reconstruct active hazards for 3D rendering & turkey warnings
+    // Persistent ID-tracked Hazards with Velocity Extrapolation (zero 30Hz jitter!)
     var hs = snap.h || [];
-    this.hazards = [];
+    var prevById = {};
+    for (var pi = 0; pi < this.hazards.length; pi++) {
+      var ph = this.hazards[pi];
+      if (ph.netId) prevById[ph.netId] = ph;
+    }
+    var nextHazards = [];
     for (var hi = 0; hi < hs.length; hi++) {
       var hd = hs[hi];
-      this.hazards.push({
-        type: hd[0],
-        x: hd[1],
-        y: hd[2],
-        z: hd[3],
-        hoverTimer: hd[4] ? 1.0 : 0,
-        hoverDuration: 1.45,
-        target: (hd[5] >= 0 && hd[5] < this.karts.length) ? this.karts[hd[5]] : null,
-        distToTarget: 260
-      });
+      var hId = hd[0];
+      var hType = hd[1];
+      var hx = hd[2], hy = hd[3], hzZ = hd[4];
+      var hvx = hd[5] || 0, hvy = hd[6] || 0, hvz = hd[7] || 0;
+      var hHover = hd[8] || 0;
+      var hTarget = (hd[9] >= 0 && hd[9] < this.karts.length) ? this.karts[hd[9]] : null;
+      var hOwner = (hd[10] >= 0 && hd[10] < this.karts.length) ? this.karts[hd[10]] : null;
+      var hDist = hd[11] !== undefined ? hd[11] : 999;
+
+      var existing = prevById[hId];
+      if (existing) {
+        var hJump = Math.hypot(hx - existing.x, hy - existing.y);
+        if (hJump > 95) {
+          existing.x = hx;
+          existing.y = hy;
+          existing.z = hzZ;
+        }
+        existing.netX = hx;
+        existing.netY = hy;
+        existing.netZ = hzZ;
+        existing.vx = hvx;
+        existing.vy = hvy;
+        existing.vz = hvz;
+        existing.hoverTimer = hHover;
+        existing.target = hTarget;
+        existing.owner = hOwner;
+        existing.distToTarget = hDist;
+        nextHazards.push(existing);
+      } else {
+        var nh = {
+          netId: hId,
+          type: hType,
+          x: hx, y: hy, z: hzZ,
+          netX: hx, netY: hy, netZ: hzZ,
+          vx: hvx, vy: hvy, vz: hvz,
+          hoverTimer: hHover,
+          hoverDuration: 1.45,
+          hoverPhase: 0,
+          target: hTarget,
+          owner: hOwner,
+          distToTarget: hDist
+        };
+        nextHazards.push(nh);
+        // Play local throw/launch SFX when local guest fires a hazard!
+        if (hOwner && hOwner === localK) {
+          if (hType === 'tennis' && audio.sfxTennisThrow) audio.sfxTennisThrow();
+          else if (hType === 'squeaky' && audio.sfxSqueaky) audio.sfxSqueaky();
+          else if (hType === 'turkey' && audio.sfxTurkey) audio.sfxTurkey();
+          else if (hType === 'leash' && audio.sfxLeashShoot) audio.sfxLeashShoot();
+          else if (hType === 'yarn') audio.sfxThrow();
+        }
+      }
     }
+    this.hazards = nextHazards;
 
     // Item box & biscuit cooldown visibility
     var ibSet = {};
@@ -716,20 +850,87 @@
       net.sendInput(localInp);
     }
 
-    // Smoothly interpolate all karts toward Host's latest authoritative positions!
-    var lerpK = Math.min(1, dt * 18);
+    // Smooth 60Hz Kart Extrapolation + Interpolation + Full Animation Timers + Item Roulette!
+    var lerpK = Math.min(1, dt * 20);
+    var previewPool = this.allowedItems.length > 0 ? this.allowedItems : ALL_ITEMS;
     for (var i = 0; i < this.karts.length; i++) {
       var k = this.karts[i];
       if (k._netInit) {
+        // Dead-reckon target smoothly between 30Hz snapshots along true travel heading
+        var moveAng = (k.netVelAngle !== undefined) ? k.netVelAngle : k.netAngle;
+        if (Math.abs(k.speed) > 4 && k.fallTimer <= 0) {
+          k.netX += Math.cos(moveAng) * k.speed * dt * 0.85;
+          k.netY += Math.sin(moveAng) * k.speed * dt * 0.85;
+        }
         k.x += (k.netX - k.x) * lerpK;
         k.y += (k.netY - k.y) * lerpK;
         k.z += (k.netZ - k.z) * lerpK;
         k.angle = normAngle(k.angle + normAngle(k.netAngle - k.angle) * lerpK);
-        k.velAngle = k.angle;
+        k.velAngle = normAngle(k.velAngle + normAngle(moveAng - k.velAngle) * lerpK);
         k.camAngle = normAngle(k.camAngle + normAngle(k.netCamAngle - k.camAngle) * lerpK);
       }
       k.animPhase += dt * (Math.abs(k.speed) * 0.14);
+
+      // 60Hz smooth animation timer decrements (Milk grow/shrink, Spaghetti slide, Spinout, Mud, Freeze, etc.!)
+      if (k.boostTimer > 0) k.boostTimer = Math.max(0, k.boostTimer - dt);
+      if (k.starTimer > 0) k.starTimer = Math.max(0, k.starTimer - dt);
+      if (k.giantTimer > 0) k.giantTimer = Math.max(0, k.giantTimer - dt);
+      if (k.flattenTimer > 0) k.flattenTimer = Math.max(0, k.flattenTimer - dt);
+      if (k.mudTimer > 0) k.mudTimer = Math.max(0, k.mudTimer - dt * ((k.boostTimer > 0 || k.starTimer > 0) ? 2.5 : 1.0));
+      if (k.freezeTimer > 0) k.freezeTimer = Math.max(0, k.freezeTimer - dt * ((k.boostTimer > 0 || k.starTimer > 0) ? 3.0 : 1.0));
+      if (k.sauceTimer > 0) k.sauceTimer = Math.max(0, k.sauceTimer - dt * ((k.boostTimer > 0 || k.starTimer > 0) ? 5.2 : 1.0));
+      if (k.spinTimer > 0) k.spinTimer = Math.max(0, k.spinTimer - dt);
+      if (k.lavaSpinTimer > 0) k.lavaSpinTimer = Math.max(0, k.lavaSpinTimer - dt);
+      if (k.fallTimer > 0) k.fallTimer = Math.max(0, k.fallTimer - dt);
+      if (k.squirrelTimer > 0) k.squirrelTimer = Math.max(0, k.squirrelTimer - dt);
+      if (k.hornTimer > 0) k.hornTimer = Math.max(0, k.hornTimer - dt);
+      if (k.celebrateTimer > 0) k.celebrateTimer = Math.max(0, k.celebrateTimer - dt);
+      if (k.bannerTimer > 0) k.bannerTimer = Math.max(0, k.bannerTimer - dt);
       if (k.lexiGlitchTimer > 0) k.lexiGlitchTimer = Math.max(0, k.lexiGlitchTimer - dt);
+
+      // Smooth 60Hz Item Box Roulette Animation + Tick Sound!
+      if (k.itemSpinTimer > 0) {
+        k.itemSpinTimer = Math.max(0, k.itemSpinTimer - dt);
+        k.itemTickAccum = (k.itemTickAccum || 0) + dt;
+        if (k.itemTickAccum >= 0.09) {
+          k.itemTickAccum = 0;
+          k.itemSpinPreview = previewPool[Math.floor(Math.random() * previewPool.length)];
+          if (k === localK) audio.sfxItemTick();
+        }
+        if (k.itemSpinTimer <= 0 && k === localK) {
+          audio.sfxItemReady();
+        }
+      }
+
+      // Local drift smoke & surface spray particles for smooth visual parity on Client!
+      if (k.z <= 1.5 && Math.abs(k.speed) > 45 && k.driftDir !== 0) {
+        k.smokeAccum = (k.smokeAccum || 0) + dt;
+        if (k.smokeAccum >= 0.075) {
+          k.smokeAccum = 0;
+          var visA = k.angle + k.driftSlip * 0.72;
+          var bx = k.x - Math.cos(visA) * 5.5, by = k.y - Math.sin(visA) * 5.5;
+          var sx = -Math.sin(visA) * 5.2, sy = Math.cos(visA) * 5.2;
+          var puffCol = k.driftCharge >= 2.0 ? '#f3b8ff' : (k.driftCharge >= 1.15 ? '#ffe0a3' : '#e2e8f0');
+          this.spawnParticle(bx - sx, by - sy, 1.5, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, 10, 4.5, puffCol, 0.30);
+          this.spawnParticle(bx + sx, by + sy, 1.5, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, 10, 4.5, puffCol, 0.30);
+        }
+      }
+    }
+
+    // Smooth 60Hz Velocity Extrapolation + Blending for All Thrown Hazards (zero jitter!)
+    var lerpH = Math.min(1, dt * 24);
+    for (var hi = 0; hi < this.hazards.length; hi++) {
+      var hz = this.hazards[hi];
+      hz.netX += (hz.vx || 0) * dt;
+      hz.netY += (hz.vy || 0) * dt;
+      hz.netZ = Math.max(0, (hz.netZ || 0) + (hz.vz || 0) * dt);
+      hz.x += (hz.netX - hz.x) * lerpH;
+      hz.y += (hz.netY - hz.y) * lerpH;
+      hz.z += (hz.netZ - hz.z) * lerpH;
+      if (hz.hoverTimer > 0) {
+        hz.hoverTimer = Math.max(0, hz.hoverTimer - dt);
+        hz.hoverPhase = (hz.hoverPhase || 0) + dt * 6;
+      }
     }
 
     // Spatial Multi-Kart Engine Audio centered on the Guest's own kart!
