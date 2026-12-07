@@ -174,6 +174,7 @@
     this.netPlayers = Array.isArray(opts.netPlayers) ? opts.netPlayers : null;
     this.netRoster = Array.isArray(opts.netRoster) ? opts.netRoster : null;
     this.localPlayerIdx = (opts.localPlayerIdx !== undefined) ? opts.localPlayerIdx : 0;
+    this.raceId = opts.raceId || 0;
     this.netSnapAccum = 0;
     this.netInputAccum = 0;
     this.lastSentInputSig = '';
@@ -838,6 +839,7 @@
       }
     }
     return {
+      rid: this.raceId,
       sq: ++this._hostSnapSeq,
       ak: ackMap,
       t: Math.round(this.timeSec * 1000) / 1000,
@@ -855,7 +857,8 @@
 
   RaceSession.prototype.applyNetSnapshot = function (snap) {
     if (!snap || this.mode !== 'net_client') return;
-    // Drop out-of-order stale UDP snapshots so older packets never pull karts backward!
+    // Drop stale snapshots from an earlier race or out-of-order UDP packets!
+    if (snap.rid && this.raceId && snap.rid !== this.raceId) return;
     if (snap.sq) {
       if (snap.sq <= this._lastClientSnapSeq) return;
       this._lastClientSnapSeq = snap.sq;
@@ -1206,7 +1209,7 @@
     if (net && (sig !== this.lastSentInputSig || this.netInputAccum >= 0.016)) {
       this.netInputAccum = 0;
       this.lastSentInputSig = sig;
-      net.sendInput(localInp, seq);
+      net.sendInput(localInp, seq, this.raceId);
     }
 
     // Immediate 0ms Client-Side Prediction for Local Guest Kart!

@@ -170,11 +170,13 @@
     var lobby = net.lobby;
     var st = window.MaxiCart.Storage.getSettings();
     var built = window.MaxiCart.buildTrack(lobby.trackId);
+    var raceId = net.beginHostRace();
     app.mode = 'net_host';
     app.cc = lobby.cc;
     app.selectedTrack = lobby.trackId;
     app.race = new window.MaxiCart.RaceSession({
       mode: 'net_host',
+      raceId: raceId,
       cc: lobby.cc,
       aiDifficulty: st.aiDifficulty || 'normal',
       laps: lobby.laps || st.laps || 3,
@@ -188,6 +190,7 @@
       onFinish: handleRaceFinish
     });
     net.broadcastRaceStart({
+      raceId: raceId,
       trackId: lobby.trackId,
       cc: lobby.cc,
       laps: app.race.totalLaps,
@@ -206,11 +209,13 @@
     if (!net || !cfg) return;
     window.MaxiCart.Audio.unlock();
     var built = window.MaxiCart.buildTrack(cfg.trackId);
+    net.activeRaceId = cfg.raceId || 0;
     app.mode = 'net_client';
     app.cc = cfg.cc || 100;
     app.selectedTrack = cfg.trackId;
     app.race = new window.MaxiCart.RaceSession({
       mode: 'net_client',
+      raceId: cfg.raceId || 0,
       cc: cfg.cc || 100,
       laps: cfg.laps || 3,
       racerCount: cfg.racerCount || 12,

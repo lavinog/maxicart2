@@ -228,6 +228,7 @@
 
     // Latest remote inputs on Host (slot -> inputObj) & latest snapshot on Client
     this.remoteInputs = {};
+    this.activeRaceId = 0;
     this.latestSnapshot = null;
     this.snapshotSeq = 0;
     this.pingTimer = null;
@@ -399,6 +400,7 @@
     }
     this.peers = {};
     this.remoteInputs = {};
+    this.activeRaceId = 0;
     this.latestSnapshot = null;
     this.outgoingCode = '';
     this.pendingSlot = -1;
@@ -540,15 +542,21 @@
     this.sendCtrl(this.clientLink, obj);
   };
 
-  NetManager.prototype.sendInput = function (inp, seq) {
+  NetManager.prototype.sendInput = function (inp, seq, raceId) {
     if (this.role !== 'client' || !this.clientLink || !this.clientLink.sim) return;
     if (this.clientLink.sim.readyState !== 'open') return;
     var steerQ = (typeof inp.steer === 'number') ? Math.round(inp.steer * 100) : ((inp.right ? 100 : 0) - (inp.left ? 100 : 0));
     var bits = (inp.gas ? 1 : 0) | (inp.brake ? 2 : 0) | (inp.left ? 4 : 0) | (inp.right ? 8 : 0) |
       (inp.drift ? 16 : 0) | (inp.item ? 32 : 0) | (inp.horn ? 64 : 0) | (inp.rear ? 128 : 0);
     try {
-      this.clientLink.sim.send(JSON.stringify([bits, steerQ, seq | 0]));
+      this.clientLink.sim.send(JSON.stringify([bits, steerQ, seq | 0, raceId | 0]));
     } catch (e) {}
+  };
+
+  NetManager.prototype.beginHostRace = function () {
+    this.activeRaceId = (this.activeRaceId || 0) + 1;
+    this.remoteInputs = {};
+    return this.activeRaceId;
   };
 
   NetManager.prototype.sendSnapshot = function (snap) {
@@ -570,11 +578,13 @@
 
   NetManager.prototype.broadcastRaceResults = function (results) {
     if (this.role !== 'host') return;
+    this.remoteInputs = {};
     this.broadcastCtrl({ type: 'race_results', results: results });
   };
 
   NetManager.prototype.broadcastReturnLobby = function () {
     if (this.role !== 'host') return;
+    this.remoteInputs = {};
     this.broadcastCtrl({ type: 'return_lobby' });
   };
 
@@ -666,8 +676,10 @@
           var bits = arr[0] | 0;
           var steerQ = (arr[1] || 0) / 100;
           var seq = (arr[2] || 0) | 0;
+          var rid = (arr[3] || 0) | 0;
+          if (rid > 0 && self.activeRaceId > 0 && rid !== self.activeRaceId) return;
           var prev = self.remoteInputs[link.slot];
-          if (prev && prev.seq && seq > 0 && seq < prev.seq) return;
+          if (prev && prev.rid === rid && prev.seq && seq > 0 && seq < prev.seq) return;
           self.remoteInputs[link.slot] = {
             gas: !!(bits & 1),
             brake: !!(bits & 2),
@@ -678,7 +690,8 @@
             horn: !!(bits & 64),
             rear: !!(bits & 128),
             steer: steerQ,
-            seq: seq
+            seq: seq,
+            rid: rid
           };
         } catch (e) {}
       };
