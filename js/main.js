@@ -529,6 +529,20 @@
       net.updateHostLobby({ cc: ccVal });
     },
 
+    mpKickPlayer: function (slot) {
+      var net = window.MaxiCart.Net;
+      if (!net || net.role !== 'host') return;
+      window.MaxiCart.Audio.sfxClick();
+      net.kickPlayer(slot);
+    },
+
+    mpToggleReady: function () {
+      var net = window.MaxiCart.Net;
+      if (!net || net.role !== 'client') return;
+      window.MaxiCart.Audio.sfxClick();
+      net.toggleClientReady();
+    },
+
     pickCC: function (ccVal) {
       window.MaxiCart.Audio.unlock();
       window.MaxiCart.Audio.sfxClick();
@@ -1280,6 +1294,7 @@
           showScreen('mp_lobby');
         },
         onDisconnect: function () {
+          app.mpJoinMode = false;
           if (app.screen === 'race' && app.race && app.race.mode === 'net_client') {
             app.race = null;
             window.MaxiCart.Audio.setEngine(false, 0, false, false, 0);

@@ -329,6 +329,18 @@
     return this.lobby.players.filter(function (p) { return p.connected; }).length;
   };
 
+  NetManager.prototype.getReadyCount = function () {
+    return this.lobby.players.filter(function (p) { return p.connected && p.ready; }).length;
+  };
+
+  NetManager.prototype.isLocalReady = function () {
+    if (this.role === 'host') return true;
+    for (var i = 0; i < this.lobby.players.length; i++) {
+      if (this.lobby.players[i].slot === this.localSlot) return !!this.lobby.players[i].ready;
+    }
+    return false;
+  };
+
   NetManager.prototype.addOnlineTimer = function (fn, ms) {
     var self = this;
     var id = setTimeout(function () {
@@ -497,7 +509,31 @@
     if (this.role !== 'client') return;
     var me = this.lobby.players.filter(function (p) { return p.slot === this.localSlot; }, this)[0];
     var nextReady = me ? !me.ready : true;
+    if (me) me.ready = nextReady;
     this.sendClientCtrl({ type: 'ready', ready: nextReady });
+    this.setStatus(nextReady ? 'YOU ARE READY! WAITING FOR HOST...' : 'NOT READY — PICK YOUR PET', '');
+    if (this.callbacks.onLobbyUpdate) this.callbacks.onLobbyUpdate(this.lobby);
+  };
+
+  NetManager.prototype.kickPlayer = function (slot) {
+    if (this.role !== 'host' || !slot || slot <= 0) return;
+    var link = this.peers[slot];
+    if (link) {
+      this.sendCtrl(link, { type: 'kicked', reason: 'KICKED BY HOST' });
+      try { if (link.ctrl) link.ctrl.onclose = null; } catch (e) {}
+      try { if (link.pc) link.pc.onconnectionstatechange = null; } catch (e) {}
+      delete this.peers[slot];
+      setTimeout(function () {
+        try { if (link.ctrl) link.ctrl.close(); } catch (e) {}
+        try { if (link.sim) link.sim.close(); } catch (e) {}
+        try { if (link.pc) link.pc.close(); } catch (e) {}
+      }, 90);
+    }
+    delete this.remoteInputs[slot];
+    this.lobby.players = this.lobby.players.filter(function (p) { return p.slot !== slot; });
+    this.logDiag('HOST kicked P' + (slot + 1));
+    this.setStatus('KICKED P' + (slot + 1) + ' FROM ROOM', '');
+    this.emitLobbyUpdate();
   };
 
   // --- PING / LATENCY LOOP ---
@@ -585,7 +621,11 @@
   NetManager.prototype.broadcastReturnLobby = function () {
     if (this.role !== 'host') return;
     this.remoteInputs = {};
+    for (var i = 0; i < this.lobby.players.length; i++) {
+      if (this.lobby.players[i].slot > 0) this.lobby.players[i].ready = false;
+    }
     this.broadcastCtrl({ type: 'return_lobby' });
+    this.emitLobbyUpdate();
   };
 
   // --- HOST PEER CHANNEL BINDING ---
@@ -604,13 +644,14 @@
             slot: link.slot,
             name: 'P' + (link.slot + 1),
             charId: self.pickUnusedChar(),
-            ready: true,
+            ready: false,
             pingMs: 0,
             connected: true
           });
           self.lobby.players.sort(function (a, b) { return a.slot - b.slot; });
         } else {
           existing.connected = true;
+          existing.ready = false;
         }
         self.outgoingCode = '';
         self.pendingPc = null;
@@ -736,6 +777,11 @@
             if (self.callbacks.onRaceResults) self.callbacks.onRaceResults(msg.results);
           } else if (msg.type === 'return_lobby') {
             if (self.callbacks.onReturnLobby) self.callbacks.onReturnLobby();
+          } else if (msg.type === 'kicked') {
+            dc.onclose = null;
+            self.disconnect(true);
+            self.setStatus('REMOVED FROM ROOM', msg.reason || 'KICKED BY HOST');
+            if (self.callbacks.onDisconnect) self.callbacks.onDisconnect();
           }
         } catch (e) {}
       };

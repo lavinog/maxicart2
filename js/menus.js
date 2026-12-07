@@ -321,6 +321,11 @@
       border = '#ff9aa8';
       bottom = '#5c101b';
       fg = '#ffffff';
+    } else if (style === 'success') {
+      bg = hovered ? '#28b85c' : '#1b9447';
+      border = '#9bf6b8';
+      bottom = '#0c4f24';
+      fg = '#ffffff';
     } else if (style === 'mini') {
       bg = hovered ? '#28396e' : 'rgba(13, 19, 40, 0.86)';
       border = hovered ? '#ffe84d' : '#5874ba';
@@ -912,37 +917,64 @@
 
       // Left Column: Connected Racers (1..4) + Local Character Picker
       var lx = px + 10, ly = py + 36, lw = 278;
+      var pCnt = net.getConnectedCount();
+      var rCnt = net.getReadyCount ? net.getReadyCount() : pCnt;
+      var allReady = (pCnt > 1 && rCnt >= pCnt);
       ctx.fillStyle = '#101834';
       ctx.fillRect(lx, ly, lw, 148);
       ctx.strokeStyle = '#3a4e8c';
       ctx.strokeRect(lx + 0.5, ly + 0.5, lw - 1, 147);
-      txt(ctx, 'RACERS (' + net.getConnectedCount() + '/4)', lx + 8, ly + 6, 1, '#ffd54f', 'left', '#090c18');
+      txt(ctx, 'RACERS (' + pCnt + '/4)', lx + 8, ly + 6, 1, '#ffd54f', 'left', '#090c18');
+      if (pCnt > 1) {
+        txt(ctx, 'READY ' + rCnt + '/' + pCnt, lx + lw - 8, ly + 6, 1, allReady ? '#4ade80' : '#ffd54f', 'right', '#090c18');
+      }
 
       var slotCols = ['#ffd54f', '#56c2ff', '#4ade80', '#ff70c8'];
       for (var sl = 0; sl < 4; sl++) {
-        var ry = ly + 20 + sl * 31;
-        var pl = null;
-        for (var pi = 0; pi < lobby.players.length; pi++) {
-          if (lobby.players[pi].slot === sl) { pl = lobby.players[pi]; break; }
-        }
-        var isMe = (sl === net.localSlot);
-        ctx.fillStyle = isMe ? '#1f2f63' : '#141e40';
-        ctx.fillRect(lx + 6, ry, lw - 12, 27);
-        ctx.strokeStyle = pl ? slotCols[sl] : '#283663';
-        ctx.strokeRect(lx + 6.5, ry + 0.5, lw - 13, 26);
-
-        if (pl) {
-          var pChar = window.MaxiCart.getCharacter(pl.charId);
-          if (sprites.portraits[pChar.id]) {
-            ctx.drawImage(sprites.portraits[pChar.id], lx + 9, ry + 2, 23, 23);
+        (function (self, slotIdx) {
+          var ry = ly + 20 + slotIdx * 31;
+          var pl = null;
+          for (var pi = 0; pi < lobby.players.length; pi++) {
+            if (lobby.players[pi].slot === slotIdx) { pl = lobby.players[pi]; break; }
           }
-          txt(ctx, 'P' + (sl + 1) + (sl === 0 ? ' HOST' : (isMe ? ' YOU' : '')), lx + 37, ry + 5, 1, slotCols[sl], 'left', '#090c18');
-          txt(ctx, pChar.name, lx + 37, ry + 16, 1, '#ffffff', 'left', '#090c18');
-          var pingS = sl === 0 ? 'HOST' : ((pl.pingMs || (isMe ? net.pingMs : 0)) > 0 ? ((pl.pingMs || net.pingMs) + 'MS') : 'READY');
-          txt(ctx, pingS, lx + lw - 12, ry + 10, 1, '#8ce99a', 'right', '#090c18');
-        } else {
-          txt(ctx, 'P' + (sl + 1) + ' - OPEN SLOT (AI FILL)', lx + 14, ry + 10, 1, '#6c7ea8', 'left', '#090c18');
-        }
+          var isMe = (slotIdx === net.localSlot);
+          ctx.fillStyle = isMe ? '#1f2f63' : '#141e40';
+          ctx.fillRect(lx + 6, ry, lw - 12, 27);
+          ctx.strokeStyle = pl ? slotCols[slotIdx] : '#283663';
+          ctx.strokeRect(lx + 6.5, ry + 0.5, lw - 13, 26);
+
+          if (pl) {
+            var pChar = window.MaxiCart.getCharacter(pl.charId);
+            if (sprites.portraits[pChar.id]) {
+              ctx.drawImage(sprites.portraits[pChar.id], lx + 9, ry + 2, 23, 23);
+            }
+            txt(ctx, 'P' + (slotIdx + 1) + (slotIdx === 0 ? ' HOST' : (isMe ? ' YOU' : '')), lx + 37, ry + 5, 1, slotCols[slotIdx], 'left', '#090c18');
+            txt(ctx, pChar.name, lx + 37, ry + 16, 1, '#ffffff', 'left', '#090c18');
+
+            if (slotIdx === 0) {
+              self.drawPill(ctx, lx + lw - 48, ry + 6, 40, 15, 'HOST', '#2e2408', '#ffd54f', '#ffd54f');
+            } else {
+              var pingVal = pl.pingMs || (isMe ? net.pingMs : 0);
+              var rdyBg = pl.ready ? '#0f3d24' : '#3b2d00';
+              var rdyFg = pl.ready ? '#4ade80' : '#ffd54f';
+              var rdyBdr = pl.ready ? '#4ade80' : '#f59e0b';
+              var rdyTxt = pl.ready ? 'READY' : 'WAIT';
+              if (isHost) {
+                if (pingVal > 0) txt(ctx, pingVal + 'MS', lx + lw - 97, ry + 10, 1, '#8ce99a', 'right', '#090c18');
+                self.drawPill(ctx, lx + lw - 92, ry + 6, 42, 15, rdyTxt, rdyBg, rdyFg, rdyBdr);
+                self.drawButton(ctx, 'mpl_kick_' + slotIdx, lx + lw - 46, ry + 4, 38, 19, 'KICK', 'danger', {
+                  focusable: true,
+                  onClick: function () { actions.mpKickPlayer(slotIdx); }
+                });
+              } else {
+                if (pingVal > 0) txt(ctx, pingVal + 'MS', lx + lw - 57, ry + 10, 1, '#8ce99a', 'right', '#090c18');
+                self.drawPill(ctx, lx + lw - 52, ry + 6, 44, 15, rdyTxt, rdyBg, rdyFg, rdyBdr);
+              }
+            }
+          } else {
+            txt(ctx, 'P' + (slotIdx + 1) + ' - OPEN SLOT (AI FILL)', lx + 14, ry + 10, 1, '#6c7ea8', 'left', '#090c18');
+          }
+        })(this, sl);
       }
 
       // Your Character Selector Bar
@@ -1029,19 +1061,35 @@
             onClick: function () { actions.action('mp-lan-invite'); }
           });
         }
-        var pCnt = net.getConnectedCount();
-        var startLbl = pCnt > 1 ? ('START ' + pCnt + 'P RACE!') : 'START RACE (SOLO/WAIT)';
+        var startLbl = pCnt <= 1
+          ? 'START RACE (SOLO/WAIT)'
+          : (allReady ? ('START ' + pCnt + 'P RACE!') : ('START (' + rCnt + '/' + pCnt + ' READY)'));
         this.drawButton(ctx, 'mpl_start', rx + 8, ay + 44, rw - 16, 34, startLbl, 'primary', {
-          scale: pCnt > 1 ? 2 : 1, isDefault: true,
+          scale: allReady ? 2 : 1, isDefault: true,
           onClick: function () { actions.action('mp-start-race'); }
         });
       } else {
-        var cState = net.clientLink && net.clientLink.connected ? 'CONNECTED!' : 'HANDSHAKING...';
-        txt(ctx, cState, rx + rw * 0.5, ay + 16, 2, net.clientLink && net.clientLink.connected ? '#4ade80' : '#ffd54f', 'center', '#090c18');
-        var waitSub = net.clientLink && net.clientLink.connected
-          ? 'PICK YOUR PET ON THE LEFT. WAITING FOR HOST TO START RACE!'
-          : (isOnline ? 'CONNECTING TO HOST OVER WEBRTC...' : 'COPY YOUR REPLY CODE BELOW BACK TO THE HOST!');
-        drawWrapped(ctx, waitSub, rx + rw * 0.5, ay + 46, rw - 24, 1, 11, '#c8d8ff', 'center', '#090c18', 3);
+        var isConn = !!(net.clientLink && net.clientLink.connected);
+        if (isConn) {
+          var meReady = net.isLocalReady ? net.isLocalReady() : false;
+          var rdyHint = meReady
+            ? ('WAITING FOR HOST (' + rCnt + '/' + pCnt + ') - TAP TO UNREADY')
+            : ('PICK PET & CLICK READY! (' + rCnt + '/' + pCnt + ')');
+          txt(ctx, rdyHint, rx + rw * 0.5, ay + 12, 1, meReady ? '#4ade80' : '#ffd54f', 'center', '#090c18');
+          this.drawButton(
+            ctx, 'mpl_ready', rx + 10, ay + 34, rw - 20, 42,
+            meReady ? 'READY!' : 'READY UP!',
+            meReady ? 'success' : 'primary',
+            {
+              scale: 2, isDefault: true,
+              onClick: function () { actions.mpToggleReady(); }
+            }
+          );
+        } else {
+          txt(ctx, 'HANDSHAKING...', rx + rw * 0.5, ay + 16, 2, '#ffd54f', 'center', '#090c18');
+          var waitSub = isOnline ? 'CONNECTING TO HOST OVER WEBRTC...' : 'COPY YOUR REPLY CODE BELOW BACK TO THE HOST!';
+          drawWrapped(ctx, waitSub, rx + rw * 0.5, ay + 46, rw - 24, 1, 11, '#c8d8ff', 'center', '#090c18', 3);
+        }
       }
 
       // Bottom Bay (y = py + 232..306): reserved cleanly for #mp-code-overlay when open!
