@@ -11,6 +11,22 @@
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' }
   ];
+  var DEFAULT_SIGNAL_URL = 'https://signalling.neonflume.com';
+
+  function isHttpSignalUrl(url) {
+    return /^https?:\/\//i.test(String(url || '').trim());
+  }
+
+  function mergeIceServers(extra) {
+    var out = [];
+    if (Array.isArray(extra)) {
+      for (var i = 0; i < extra.length; i++) {
+        if (extra[i] && extra[i].urls) out.push(extra[i]);
+      }
+    }
+    for (var j = 0; j < DEFAULT_STUN.length; j++) out.push(DEFAULT_STUN[j]);
+    return out;
+  }
 
   // --- COMPACT SDP CODEC (Deflate-Raw + Base64Url when available, plain Base64 fallback) ---
   function bytesToBase64Url(bytes) {
@@ -156,7 +172,7 @@
       var custom = params.get('signal');
       if (custom) return custom;
     } catch (e) {}
-    return 'wss://0.peerjs.com/peerjs';
+    return DEFAULT_SIGNAL_URL;
   }
 
   function NetManager() {
@@ -184,10 +200,16 @@
       log: []
     };
 
-    // Online signaling WebSocket
+    // Online signaling (NeonFlume SSE+REST default, or custom ?signal=ws://... WebSocket)
     this.ws = null;
     this.wsPeerId = '';
     this.wsToken = '';
+    this.sse = null;
+    this.sseRoom = '';
+    this.sseId = '';
+    this.sseToken = '';
+    this.sseIceServers = null;
+    this.onlineTimers = [];
     this.signalUrl = getDefaultSignalUrl();
     this.onlineHostPeerId = '';
 
@@ -306,8 +328,54 @@
     return this.lobby.players.filter(function (p) { return p.connected; }).length;
   };
 
+  NetManager.prototype.addOnlineTimer = function (fn, ms) {
+    var self = this;
+    var id = setTimeout(function () {
+      var idx = self.onlineTimers.indexOf(id);
+      if (idx !== -1) self.onlineTimers.splice(idx, 1);
+      fn();
+    }, ms);
+    this.onlineTimers.push(id);
+    return id;
+  };
+
+  NetManager.prototype.clearOnlineTimers = function () {
+    for (var i = 0; i < this.onlineTimers.length; i++) {
+      clearTimeout(this.onlineTimers[i]);
+    }
+    this.onlineTimers = [];
+  };
+
+  NetManager.prototype.closeSseSession = function () {
+    if (this.sse) {
+      try { this.sse.close(); } catch (e) {}
+      this.sse = null;
+    }
+    if (this.sseId && this.sseToken && this.sseRoom) {
+      var base = String(this.signalUrl || DEFAULT_SIGNAL_URL).replace(/\/+$/, '');
+      var leaveUrl = base + '/api/leave?room=' + encodeURIComponent(this.sseRoom);
+      var payload = JSON.stringify({ sender: this.sseId, token: this.sseToken });
+      try {
+        if (typeof fetch === 'function') {
+          fetch(leaveUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+            keepalive: true
+          }).catch(function () {});
+        }
+      } catch (e) {}
+    }
+    this.sseRoom = '';
+    this.sseId = '';
+    this.sseToken = '';
+    this.sseIceServers = null;
+  };
+
   NetManager.prototype.disconnect = function (silent) {
     if (this.pingTimer) { clearInterval(this.pingTimer); this.pingTimer = null; }
+    this.clearOnlineTimers();
+    this.closeSseSession();
     if (this.ws) {
       try { this.ws.onclose = null; this.ws.onerror = null; this.ws.close(); } catch (e) {}
       this.ws = null;
@@ -791,36 +859,167 @@
   };
 
   // =========================================================================
-  // MODE B: ONLINE MULTIPLAYER (5-Char Room Codes via WebSocket Signal Relay)
-  // Compatible with PeerJS Cloud (wss://0.peerjs.com/peerjs) & custom signal-server.js!
+  // MODE B: ONLINE MULTIPLAYER (5-Char Room Codes)
+  // Default: NeonFlume Cloudflare Durable Object SSE+REST Hub (https://signalling.neonflume.com)
+  // Fallback/Self-Hosted: WebSocket Relay via ?signal=ws://... (signal-server.ps1/.py/.js)
   // =========================================================================
+  NetManager.prototype.openNeonFlumeRoom = function (roomCode, onJoined, onRoster, onSignal) {
+    var self = this;
+    this.closeSseSession();
+    var base = String(this.signalUrl || DEFAULT_SIGNAL_URL).replace(/\/+$/, '');
+    var room = 'MC2-' + String(roomCode || '').trim().toUpperCase();
+    this.sseRoom = room;
+    var url = base + '/api/connect?room=' + encodeURIComponent(room);
+    this.logDiag('SSE connecting: ' + url);
+
+    if (typeof EventSource !== 'function') {
+      this.setStatus('BROWSER MISSING EVENTSOURCE', 'USE LOCAL NET OR MODERN CHROME');
+      return;
+    }
+
+    var es;
+    try {
+      es = new EventSource(url);
+    } catch (e) {
+      this.logDiag('SSE constructor error: ' + (e && e.message ? e.message : e));
+      this.setStatus('SIGNAL RELAY UNAVAILABLE', 'USE LOCAL NET OR ?signal= URL');
+      return;
+    }
+    this.sse = es;
+    var joined = false;
+
+    var openTimer = this.addOnlineTimer(function () {
+      if (!joined && self.sse === es) {
+        self.logDiag('SSE joined timeout after 10000ms (readyState=' + es.readyState + ')');
+        self.closeSseSession();
+        self.setStatus('RELAY TIMEOUT - OFFLINE?', 'TRY LOCAL NET OR CUSTOM ?signal=');
+      }
+    }, 10000);
+
+    es.addEventListener('joined', function (ev) {
+      if (self.sse !== es) return;
+      try {
+        var info = JSON.parse(ev.data);
+        joined = true;
+        clearTimeout(openTimer);
+        self.sseId = info.id || '';
+        self.sseToken = info.token || '';
+        self.sseIceServers = Array.isArray(info.iceServers) ? info.iceServers : null;
+        self.logDiag('SSE joined room=' + room + ' id=' + self.sseId + (self.sseIceServers ? (' ice=' + self.sseIceServers.length) : ''));
+        if (onJoined) onJoined(info);
+      } catch (e) {
+        self.logDiag('SSE joined parse error: ' + (e && e.message ? e.message : e));
+      }
+    });
+
+    es.addEventListener('roster', function (ev) {
+      if (self.sse !== es) return;
+      try {
+        var list = JSON.parse(ev.data);
+        if (Array.isArray(list)) {
+          self.logDiag('SSE roster (' + list.length + '): ' + list.join(','));
+          if (onRoster) onRoster(list);
+        }
+      } catch (e) {
+        self.logDiag('SSE roster parse error: ' + (e && e.message ? e.message : e));
+      }
+    });
+
+    es.addEventListener('signal', function (ev) {
+      if (self.sse !== es) return;
+      try {
+        var wrap = JSON.parse(ev.data);
+        var sender = wrap && wrap.sender;
+        var sig = wrap && wrap.signal;
+        if (!sender || !sig) return;
+        self.logDiag('SSE RX type=' + (sig.type || '?') + ' from=' + sender.slice(0, 8));
+        if (onSignal) onSignal(sender, sig);
+      } catch (e) {
+        self.logDiag('SSE signal parse error: ' + (e && e.message ? e.message : e));
+      }
+    });
+
+    es.onerror = function () {
+      if (self.sse !== es) return;
+      self.logDiag('SSE error (readyState=' + es.readyState + ', joined=' + joined + ')');
+      if (!joined && es.readyState === EventSource.CLOSED) {
+        clearTimeout(openTimer);
+        self.setStatus('SIGNAL RELAY UNREACHABLE', 'CHECK INTERNET OR USE LOCAL NET');
+      }
+    };
+  };
+
+  NetManager.prototype.postNeonFlumeSignal = function (toPeerId, signalObj) {
+    if (!this.sseId || !this.sseToken || !this.sseRoom || !toPeerId) {
+      this.logDiag('SSE TX skipped (not joined): ' + (signalObj && signalObj.type));
+      return;
+    }
+    var self = this;
+    var base = String(this.signalUrl || DEFAULT_SIGNAL_URL).replace(/\/+$/, '');
+    var url = base + '/api/signal?room=' + encodeURIComponent(this.sseRoom);
+    var body = JSON.stringify({
+      sender: this.sseId,
+      to: toPeerId,
+      token: this.sseToken,
+      signal: signalObj
+    });
+    this.logDiag('SSE TX type=' + (signalObj && signalObj.type ? signalObj.type : '?') + ' to=' + toPeerId.slice(0, 8));
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: body
+    }).then(function (res) {
+      if (!res.ok) {
+        self.logDiag('SSE TX HTTP ' + res.status + ' for ' + (signalObj && signalObj.type));
+      }
+    }).catch(function (err) {
+      self.logDiag('SSE TX fetch err: ' + (err && err.message ? err.message : err));
+    });
+  };
+
   NetManager.prototype.openSignalSocket = function (peerId, onReady, onSignalMsg) {
     var self = this;
     this.wsPeerId = peerId;
     this.wsToken = makeToken();
     var base = this.signalUrl || getDefaultSignalUrl();
     var sep = base.indexOf('?') === -1 ? '?' : '&';
-    var url = base + sep + 'key=peerjs&id=' + encodeURIComponent(peerId) + '&token=' + encodeURIComponent(this.wsToken);
+    var url = base + sep + 'key=peerjs&id=' + encodeURIComponent(peerId) + '&token=' + encodeURIComponent(this.wsToken) + '&version=1.5.4';
+    this.logDiag('WS connecting: ' + url);
 
     var ws;
     try {
       ws = new WebSocket(url);
     } catch (e) {
+      this.logDiag('WS constructor error: ' + (e && e.message ? e.message : e));
       this.setStatus('SIGNAL RELAY UNAVAILABLE', 'USE LOCAL NET OR ?signal= URL');
       return;
     }
     this.ws = ws;
     var opened = false;
+    var hbTimer = null;
     var openTimer = setTimeout(function () {
       if (!opened && self.ws === ws) {
+        self.logDiag('WS OPEN timeout after 8000ms (readyState=' + ws.readyState + ')');
         try { ws.close(); } catch (e) {}
         self.setStatus('RELAY TIMEOUT - OFFLINE?', 'TRY LOCAL NET OR CUSTOM ?signal=');
       }
-    }, 6000);
+    }, 8000);
+
+    ws.onopen = function () {
+      self.logDiag('WS socket open, waiting for server OPEN...');
+      hbTimer = setInterval(function () {
+        if (ws.readyState === WebSocket.OPEN) {
+          try { ws.send(JSON.stringify({ type: 'HEARTBEAT' })); } catch (e) {}
+        }
+      }, 5000);
+    };
 
     ws.onmessage = function (ev) {
       try {
         var msg = JSON.parse(ev.data);
+        if (msg.type !== 'HEARTBEAT') {
+          self.logDiag('WS RX type=' + msg.type + (msg.src ? (' src=' + msg.src) : '') + (msg.payload && msg.payload.msg ? (' msg=' + msg.payload.msg) : ''));
+        }
         if (msg.type === 'OPEN') {
           opened = true;
           clearTimeout(openTimer);
@@ -836,36 +1035,158 @@
         } else if (onSignalMsg) {
           onSignalMsg(msg);
         }
-      } catch (e) {}
+      } catch (e) {
+        self.logDiag('WS RX parse error: ' + (e && e.message ? e.message : e));
+      }
     };
 
-    ws.onerror = function () {
+    ws.onerror = function (ev) {
       clearTimeout(openTimer);
+      self.logDiag('WS error (readyState=' + ws.readyState + ')');
       self.setStatus('SIGNAL RELAY UNREACHABLE', 'CHECK INTERNET OR USE LOCAL NET');
     };
 
-    ws.onclose = function () {
+    ws.onclose = function (ev) {
       clearTimeout(openTimer);
+      if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
+      self.logDiag('WS closed code=' + (ev ? ev.code : '?') + ' reason=' + (ev && ev.reason ? ev.reason : 'none'));
       if (self.ws === ws) self.ws = null;
     };
   };
 
   NetManager.prototype.wsSend = function (obj) {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      try { this.ws.send(JSON.stringify(obj)); } catch (e) {}
+      if (!obj.src && this.wsPeerId) obj.src = this.wsPeerId;
+      if (obj.type !== 'HEARTBEAT') {
+        this.logDiag('WS TX type=' + obj.type + (obj.dst ? (' dst=' + obj.dst) : ''));
+      }
+      try { this.ws.send(JSON.stringify(obj)); } catch (e) {
+        this.logDiag('WS TX error: ' + (e && e.message ? e.message : e));
+      }
+    } else {
+      this.logDiag('WS TX skipped (socket not open): ' + obj.type);
     }
   };
+
+  function pushOrQueueCandidate(link, candObj, logFn) {
+    if (!link || !link.pc || !candObj) return;
+    if (!link.remoteReady) {
+      if (!link.pendingCands) link.pendingCands = [];
+      link.pendingCands.push(candObj);
+      return;
+    }
+    link.pc.addIceCandidate(new RTCIceCandidate(candObj)).catch(function (err) {
+      if (logFn) logFn('addIceCandidate err: ' + (err && err.message ? err.message : err));
+    });
+  }
+
+  function flushQueuedCandidates(link, logFn) {
+    if (!link || !link.pc) return;
+    link.remoteReady = true;
+    var q = link.pendingCands || [];
+    link.pendingCands = [];
+    for (var i = 0; i < q.length; i++) {
+      link.pc.addIceCandidate(new RTCIceCandidate(q[i])).catch(function (err) {
+        if (logFn) logFn('flush addIceCandidate err: ' + (err && err.message ? err.message : err));
+      });
+    }
+  }
 
   NetManager.prototype.hostOnlineRoom = function (hostCharId, cc, trackId) {
     this.initHostLobby('online', hostCharId, cc, trackId);
     var code = makeRoomCode();
     this.roomCode = code;
-    var hostPeerId = 'mc2room-' + code.toLowerCase();
     this.setStatus('CREATING ONLINE ROOM ' + code + '...', '');
 
     var self = this;
     var peersById = {};
 
+    function handleIncomingOffer(src, sdp, connId, iceServers, sendFn) {
+      var prev = peersById[src];
+      if (prev && prev.pc && prev.pc.connectionState !== 'failed' && prev.pc.connectionState !== 'closed') {
+        self.logDiag('HOST-ONLINE ignoring duplicate offer from ' + src.slice(0, 8));
+        return;
+      }
+      var slot = self.findFreeSlot();
+      if (slot < 0) {
+        self.logDiag('HOST-ONLINE lobby full, rejecting ' + src.slice(0, 8));
+        return;
+      }
+      var pc = new RTCPeerConnection({ iceServers: iceServers });
+      self.attachPcDiag(pc, 'HOST-ONLINE');
+      var link = {
+        slot: slot, peerId: src, connId: connId, pc: pc,
+        ctrl: null, sim: null, connected: false, pingMs: 0, lastPingSent: 0,
+        remoteReady: false, pendingCands: []
+      };
+      peersById[src] = link;
+      self.peers[slot] = link;
+
+      pc.onicecandidate = function (ev) {
+        if (ev.candidate) {
+          sendFn('CANDIDATE', src, { candidate: ev.candidate, connectionId: connId });
+        } else {
+          self.diag.localCands = analyzeSdpCandidates(pc.localDescription && pc.localDescription.sdp);
+        }
+      };
+      pc.ondatachannel = function (ev) {
+        self.logDiag('HOST-ONLINE got datachannel: ' + ev.channel.label);
+        if (ev.channel.label === 'ctrl') link.ctrl = ev.channel;
+        else if (ev.channel.label === 'sim') link.sim = ev.channel;
+        if (link.ctrl && link.sim) self.bindHostPeer(link);
+      };
+
+      self.diag.remoteCands = analyzeSdpCandidates(sdp && sdp.sdp);
+      pc.setRemoteDescription(new RTCSessionDescription(sdp))
+        .then(function () {
+          flushQueuedCandidates(link, function (m) { self.logDiag(m); });
+          return pc.createAnswer();
+        })
+        .then(function (ans) { return pc.setLocalDescription(ans); })
+        .then(function () {
+          sendFn('ANSWER', src, { sdp: pc.localDescription, connectionId: connId });
+        })
+        .catch(function (err) {
+          self.logDiag('HOST-ONLINE offer/answer err: ' + (err && err.message ? err.message : err));
+        });
+    }
+
+    if (isHttpSignalUrl(this.signalUrl)) {
+      var announced = {};
+      this.openNeonFlumeRoom(code, function () {
+        self.setStatus('ROOM ' + code + ' READY! SHARE CODE WITH FRIENDS!', '');
+        self.emitLobbyUpdate();
+      }, function (roster) {
+        for (var i = 0; i < roster.length; i++) {
+          var pid = roster[i];
+          if (pid && pid !== self.sseId && !announced[pid]) {
+            announced[pid] = true;
+            self.postNeonFlumeSignal(pid, { type: 'HOST_HERE' });
+          }
+        }
+      }, function (sender, sig) {
+        if (sig.type === 'FIND_HOST') {
+          announced[sender] = true;
+          self.postNeonFlumeSignal(sender, { type: 'HOST_HERE' });
+        } else if (sig.type === 'OFFER' && sig.sdp) {
+          var cid = sig.connectionId || ('dc_' + makeToken());
+          handleIncomingOffer(sender, sig.sdp, cid, mergeIceServers(self.sseIceServers), function (kind, dst, data) {
+            if (kind === 'ANSWER') {
+              self.postNeonFlumeSignal(dst, { type: 'ANSWER', sdp: data.sdp, connectionId: data.connectionId });
+            } else if (kind === 'CANDIDATE') {
+              self.postNeonFlumeSignal(dst, { type: 'CANDIDATE', candidate: data.candidate, connectionId: data.connectionId });
+            }
+          });
+        } else if (sig.type === 'CANDIDATE' && sig.candidate) {
+          var lk = peersById[sender];
+          if (lk) pushOrQueueCandidate(lk, sig.candidate, function (m) { self.logDiag(m); });
+        }
+      });
+      return;
+    }
+
+    // WebSocket fallback (?signal=ws://... or wss://...)
+    var hostPeerId = 'mc2room-' + code.toLowerCase();
     this.openSignalSocket(hostPeerId, function () {
       self.setStatus('ROOM ' + code + ' READY! SHARE CODE WITH FRIENDS!', '');
       self.emitLobbyUpdate();
@@ -873,37 +1194,17 @@
       var src = msg.src;
       if (!src) return;
       if (msg.type === 'OFFER' && msg.payload && msg.payload.sdp) {
-        var slot = self.findFreeSlot();
-        if (slot < 0) return;
-        var pc = new RTCPeerConnection({ iceServers: DEFAULT_STUN });
-        self.attachPcDiag(pc, 'HOST-ONLINE');
-        var link = { slot: slot, peerId: src, pc: pc, ctrl: null, sim: null, connected: false, pingMs: 0, lastPingSent: 0 };
-        peersById[src] = link;
-        self.peers[slot] = link;
-
-        pc.onicecandidate = function (ev) {
-          if (ev.candidate) {
-            self.wsSend({ type: 'CANDIDATE', dst: src, payload: { candidate: ev.candidate } });
+        var connId = (msg.payload && msg.payload.connectionId) || ('dc_' + makeToken());
+        handleIncomingOffer(src, msg.payload.sdp, connId, DEFAULT_STUN, function (kind, dst, data) {
+          if (kind === 'ANSWER') {
+            self.wsSend({ type: 'ANSWER', dst: dst, payload: { sdp: data.sdp, type: 'data', connectionId: data.connectionId } });
+          } else if (kind === 'CANDIDATE') {
+            self.wsSend({ type: 'CANDIDATE', dst: dst, payload: { candidate: data.candidate, type: 'data', connectionId: data.connectionId } });
           }
-        };
-        pc.ondatachannel = function (ev) {
-          if (ev.channel.label === 'ctrl') link.ctrl = ev.channel;
-          else if (ev.channel.label === 'sim') link.sim = ev.channel;
-          if (link.ctrl && link.sim) self.bindHostPeer(link);
-        };
-
-        pc.setRemoteDescription(new RTCSessionDescription(msg.payload.sdp))
-          .then(function () { return pc.createAnswer(); })
-          .then(function (ans) { return pc.setLocalDescription(ans); })
-          .then(function () {
-            self.wsSend({ type: 'ANSWER', dst: src, payload: { sdp: pc.localDescription } });
-          })
-          .catch(function () {});
+        });
       } else if (msg.type === 'CANDIDATE' && msg.payload && msg.payload.candidate) {
         var lk = peersById[src];
-        if (lk && lk.pc) {
-          lk.pc.addIceCandidate(new RTCIceCandidate(msg.payload.candidate)).catch(function () {});
-        }
+        if (lk) pushOrQueueCandidate(lk, msg.payload.candidate, function (m) { self.logDiag(m); });
       }
     });
   };
@@ -918,43 +1219,171 @@
     this.role = 'client';
     this.transport = 'online';
     this.roomCode = cleanCode;
-    var hostPeerId = 'mc2room-' + cleanCode.toLowerCase();
-    var myPeerId = 'mc2guest-' + makeToken();
-    this.onlineHostPeerId = hostPeerId;
     this.setStatus('JOINING ROOM ' + cleanCode + '...', '');
 
     var self = this;
     this.resetDiag();
-    var pc = new RTCPeerConnection({ iceServers: DEFAULT_STUN });
-    this.attachPcDiag(pc, 'GUEST-ONLINE');
-    var ctrl = pc.createDataChannel('ctrl', { ordered: true });
-    var sim = pc.createDataChannel('sim', { ordered: false, maxRetransmits: 0 });
-    var link = { slot: 1, peerId: hostPeerId, pc: pc, ctrl: ctrl, sim: sim, connected: false, pingMs: 0, lastPingSent: 0 };
-    this.clientLink = link;
-    this.bindClientChannel(link, ctrl);
-    this.bindClientChannel(link, sim);
 
-    pc.onicecandidate = function (ev) {
+    if (isHttpSignalUrl(this.signalUrl)) {
+      var connId = 'dc_' + makeToken();
+      var probed = {};
+      var offerStarted = false;
+      var hostPeerId = '';
+      var link = null;
+      var findHostTimer = null;
+      var answerTimer = null;
+
+      function startOfferToHost(targetHostId) {
+        if (offerStarted || self.role !== 'client') return;
+        offerStarted = true;
+        hostPeerId = targetHostId;
+        self.onlineHostPeerId = targetHostId;
+        if (findHostTimer) { clearTimeout(findHostTimer); findHostTimer = null; }
+        self.setStatus('HANDSHAKING WITH HOST ' + cleanCode + '...', '');
+
+        var pc = new RTCPeerConnection({ iceServers: mergeIceServers(self.sseIceServers) });
+        self.attachPcDiag(pc, 'GUEST-ONLINE');
+        var ctrl = pc.createDataChannel('ctrl', { ordered: true });
+        var sim = pc.createDataChannel('sim', { ordered: false, maxRetransmits: 0 });
+        link = {
+          slot: 1, peerId: hostPeerId, connId: connId, pc: pc,
+          ctrl: ctrl, sim: sim, connected: false, pingMs: 0, lastPingSent: 0,
+          remoteReady: false, pendingCands: []
+        };
+        self.clientLink = link;
+        self.bindClientChannel(link, ctrl);
+        self.bindClientChannel(link, sim);
+
+        pc.onicecandidate = function (ev) {
+          if (ev.candidate) {
+            self.postNeonFlumeSignal(hostPeerId, {
+              type: 'CANDIDATE', candidate: ev.candidate, connectionId: connId
+            });
+          } else {
+            self.diag.localCands = analyzeSdpCandidates(pc.localDescription && pc.localDescription.sdp);
+          }
+        };
+
+        pc.createOffer()
+          .then(function (offer) { return pc.setLocalDescription(offer); })
+          .then(function () {
+            self.postNeonFlumeSignal(hostPeerId, {
+              type: 'OFFER', sdp: pc.localDescription, connectionId: connId
+            });
+            answerTimer = self.addOnlineTimer(function () {
+              if (self.role === 'client' && link && !link.remoteReady) {
+                self.logDiag('No ANSWER received from host after 7s');
+                self.setStatus('NO ANSWER FROM ROOM ' + cleanCode, 'HOST BUSY OR LOBBY FULL');
+              }
+            }, 7000);
+          })
+          .catch(function (err) {
+            self.logDiag('GUEST-ONLINE createOffer err: ' + (err && err.message ? err.message : err));
+            self.setStatus('JOIN FAILED', err.message || 'OFFER ERROR');
+          });
+      }
+
+      this.openNeonFlumeRoom(cleanCode, function () {
+        self.setStatus('FINDING HOST FOR ROOM ' + cleanCode + '...', '');
+        findHostTimer = self.addOnlineTimer(function () {
+          if (self.role === 'client' && !offerStarted) {
+            self.logDiag('No host responded in room ' + cleanCode + ' after 7s');
+            self.setStatus('ROOM ' + cleanCode + ' NOT FOUND', 'CHECK ROOM CODE OR HOST NOT READY');
+          }
+        }, 7000);
+      }, function (roster) {
+        if (offerStarted) return;
+        for (var i = 0; i < roster.length; i++) {
+          var pid = roster[i];
+          if (pid && pid !== self.sseId && !probed[pid]) {
+            probed[pid] = true;
+            self.postNeonFlumeSignal(pid, { type: 'FIND_HOST' });
+          }
+        }
+      }, function (sender, sig) {
+        if (sig.type === 'HOST_HERE' && !offerStarted) {
+          startOfferToHost(sender);
+        } else if (sig.type === 'ANSWER' && sig.sdp && link && sender === hostPeerId) {
+          if (answerTimer) { clearTimeout(answerTimer); answerTimer = null; }
+          self.diag.remoteCands = analyzeSdpCandidates(sig.sdp.sdp);
+          link.pc.setRemoteDescription(new RTCSessionDescription(sig.sdp))
+            .then(function () {
+              flushQueuedCandidates(link, function (m) { self.logDiag(m); });
+            })
+            .catch(function (err) {
+              self.logDiag('GUEST-ONLINE setRemoteDescription err: ' + (err && err.message ? err.message : err));
+            });
+        } else if (sig.type === 'CANDIDATE' && sig.candidate && link && sender === hostPeerId) {
+          pushOrQueueCandidate(link, sig.candidate, function (m) { self.logDiag(m); });
+        }
+      });
+      return;
+    }
+
+    // WebSocket fallback (?signal=ws://... or wss://...)
+    var wsHostPeerId = 'mc2room-' + cleanCode.toLowerCase();
+    var myPeerId = 'mc2guest-' + makeToken();
+    var wsConnId = 'dc_' + makeToken();
+    this.onlineHostPeerId = wsHostPeerId;
+
+    var wsPc = new RTCPeerConnection({ iceServers: DEFAULT_STUN });
+    this.attachPcDiag(wsPc, 'GUEST-ONLINE');
+    var wsCtrl = wsPc.createDataChannel('ctrl', { ordered: true });
+    var wsSim = wsPc.createDataChannel('sim', { ordered: false, maxRetransmits: 0 });
+    var wsLink = {
+      slot: 1, peerId: wsHostPeerId, connId: wsConnId, pc: wsPc,
+      ctrl: wsCtrl, sim: wsSim, connected: false, pingMs: 0, lastPingSent: 0,
+      remoteReady: false, pendingCands: []
+    };
+    this.clientLink = wsLink;
+    this.bindClientChannel(wsLink, wsCtrl);
+    this.bindClientChannel(wsLink, wsSim);
+
+    wsPc.onicecandidate = function (ev) {
       if (ev.candidate) {
-        self.wsSend({ type: 'CANDIDATE', dst: hostPeerId, payload: { candidate: ev.candidate } });
+        self.wsSend({
+          type: 'CANDIDATE', dst: wsHostPeerId,
+          payload: { candidate: ev.candidate, type: 'data', connectionId: wsConnId }
+        });
+      } else {
+        self.diag.localCands = analyzeSdpCandidates(wsPc.localDescription && wsPc.localDescription.sdp);
       }
     };
 
+    var offerTimeout = null;
     this.openSignalSocket(myPeerId, function () {
       self.setStatus('HANDSHAKING WITH HOST ' + cleanCode + '...', '');
-      pc.createOffer()
-        .then(function (offer) { return pc.setLocalDescription(offer); })
+      wsPc.createOffer()
+        .then(function (offer) { return wsPc.setLocalDescription(offer); })
         .then(function () {
-          self.wsSend({ type: 'OFFER', dst: hostPeerId, payload: { sdp: pc.localDescription } });
+          self.wsSend({
+            type: 'OFFER', dst: wsHostPeerId,
+            payload: { sdp: wsPc.localDescription, type: 'data', connectionId: wsConnId, label: 'mc2', reliable: true, serialization: 'json' }
+          });
+          offerTimeout = self.addOnlineTimer(function () {
+            if (self.role === 'client' && !wsLink.remoteReady) {
+              self.logDiag('No ANSWER received after 6s (host missing or relay dropped OFFER)');
+              self.setStatus('NO ANSWER FROM ROOM ' + cleanCode, 'CHECK CODE OR ?signal= RELAY');
+            }
+          }, 6000);
         })
         .catch(function (err) {
+          self.logDiag('GUEST-ONLINE createOffer err: ' + (err && err.message ? err.message : err));
           self.setStatus('JOIN FAILED', err.message || 'OFFER ERROR');
         });
     }, function (msg) {
       if (msg.type === 'ANSWER' && msg.payload && msg.payload.sdp) {
-        pc.setRemoteDescription(new RTCSessionDescription(msg.payload.sdp)).catch(function () {});
+        if (offerTimeout) { clearTimeout(offerTimeout); offerTimeout = null; }
+        self.diag.remoteCands = analyzeSdpCandidates(msg.payload.sdp.sdp);
+        wsPc.setRemoteDescription(new RTCSessionDescription(msg.payload.sdp))
+          .then(function () {
+            flushQueuedCandidates(wsLink, function (m) { self.logDiag(m); });
+          })
+          .catch(function (err) {
+            self.logDiag('GUEST-ONLINE setRemoteDescription err: ' + (err && err.message ? err.message : err));
+          });
       } else if (msg.type === 'CANDIDATE' && msg.payload && msg.payload.candidate) {
-        pc.addIceCandidate(new RTCIceCandidate(msg.payload.candidate)).catch(function () {});
+        pushOrQueueCandidate(wsLink, msg.payload.candidate, function (m) { self.logDiag(m); });
       } else if (msg.type === 'LEAVE' || msg.type === 'EXPIRE') {
         self.setStatus('ROOM ' + cleanCode + ' NOT FOUND', 'CHECK ROOM CODE');
       }
@@ -962,4 +1391,9 @@
   };
 
   window.MaxiCart.Net = new NetManager();
+  try {
+    window.addEventListener('beforeunload', function () {
+      if (window.MaxiCart.Net) window.MaxiCart.Net.closeSseSession();
+    });
+  } catch (e) {}
 })();
