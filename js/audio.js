@@ -320,6 +320,23 @@
         53, 57, 60, 57, 50, 57, 53, 57, 55, 59, 62, 59, 48, 55, 48, 0
       ],
       drums: 'K.B.S.B.K.K.S.B.K.B.S.B.K.S.K.S.'
+    },
+    catnip: {
+      bpm: 192,
+      leadWave: 'square', harmWave: 'square', bassWave: 'triangle',
+      lead: [
+        84, 84, 0, 84, 0, 81, 84, 0, 84, 0, 84, 88, 86, 84, 81, 0,
+        83, 83, 0, 83, 0, 79, 83, 0, 83, 0, 83, 86, 84, 83, 79, 0
+      ],
+      harm: [
+        76, 76, 0, 76, 0, 72, 76, 0, 76, 0, 76, 79, 77, 76, 72, 0,
+        74, 74, 0, 74, 0, 71, 74, 0, 74, 0, 74, 77, 76, 74, 71, 0
+      ],
+      bass: [
+        48, 60, 48, 60, 53, 65, 53, 65, 48, 60, 52, 64, 53, 65, 55, 67,
+        47, 59, 47, 59, 50, 62, 50, 62, 47, 59, 50, 62, 55, 67, 50, 62
+      ],
+      drums: 'K.H.S.H.K.K.S.H.K.H.S.H.K.S.K.S.'
     }
   };
 
@@ -337,7 +354,8 @@
     lone_star_ranch: { lead: 'banjo',        harm: 'acoustic',    bass: 'warm_bass' },
     metro_barkway:   { lead: 'synth_brass',  harm: 'epiano',      bass: 'slap_bass' },
     lava_caldera:    { lead: 'rock_guitar',  harm: 'synth_brass', bass: 'sub_bass' },
-    victory:         { lead: 'synth_brass',  harm: 'crystal_bell', bass: 'slap_bass' }
+    victory:         { lead: 'synth_brass',  harm: 'crystal_bell', bass: 'slap_bass' },
+    catnip:          { lead: 'crystal_bell', harm: 'synth_brass', bass: 'slap_bass' }
   };
 
   function makeDriveCurve(amount) {
@@ -373,6 +391,8 @@
 
     this.currentTheme = null;
     this.finalLap = false;
+    this.baseTheme = null;
+    this.baseFinalLap = false;
     this.stepIdx = 0;
     this.timerId = null;
     this.unlocked = false;
@@ -938,6 +958,15 @@
 
   AudioEngine.prototype.startMusic = function (themeName, finalLap) {
     var wantFinal = !!finalLap;
+    if (themeName !== 'catnip') {
+      this.baseTheme = themeName;
+      this.baseFinalLap = wantFinal;
+      // If Catnip Star music is actively playing during a race and final-lap triggers,
+      // remember the new base theme/tempo and resume it smoothly when Star expires!
+      if (this.currentTheme === 'catnip' && themeName !== 'title' && themeName !== 'victory') {
+        return;
+      }
+    }
     if (this.currentTheme === themeName && this.finalLap === wantFinal && this.timerId) return;
     this.stopMusic();
     this.currentTheme = themeName;
@@ -985,6 +1014,20 @@
       if (drumCh && drumCh !== '.') self.playDrum(drumCh);
       self.stepIdx++;
     }, stepMs);
+  };
+
+  AudioEngine.prototype.setStarMusic = function (active) {
+    if (active) {
+      if (this.currentTheme === 'title' || this.currentTheme === 'victory') return;
+      if (this.currentTheme !== 'catnip') {
+        this.startMusic('catnip', false);
+      }
+    } else if (this.currentTheme === 'catnip') {
+      var resumeTheme = this.baseTheme || 'bark_park';
+      var resumeFinal = !!this.baseFinalLap;
+      this.currentTheme = null;
+      this.startMusic(resumeTheme, resumeFinal);
+    }
   };
 
   AudioEngine.prototype.stopMusic = function () {

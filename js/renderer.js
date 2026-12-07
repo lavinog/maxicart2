@@ -147,9 +147,42 @@
     this.ctx.imageSmoothingEnabled = false;
     this.groundBuffers = {};
     this.fogGradCache = {};
+    this.tintCanvas = null;
+    this.tintCtx = null;
     this.tapZones = { player: null, itemBox: null };
     this.m7gl = this.initMode7GL();
   }
+
+  // Draws a sprite with a crisp silhouette-clipped color flash (no background square!)
+  Renderer.prototype.drawFlashedSprite = function (ctx, img, dx, dy, dw, dh, flashColor, flashAlpha) {
+    if (!img || !img.width || !img.height) return;
+    if (!this.tintCanvas) {
+      this.tintCanvas = document.createElement('canvas');
+      this.tintCanvas.width = 64;
+      this.tintCanvas.height = 64;
+      this.tintCtx = this.tintCanvas.getContext('2d');
+      this.tintCtx.imageSmoothingEnabled = false;
+    }
+    var sw = img.width;
+    var sh = img.height;
+    if (this.tintCanvas.width < sw || this.tintCanvas.height < sh) {
+      this.tintCanvas.width = Math.max(this.tintCanvas.width, sw);
+      this.tintCanvas.height = Math.max(this.tintCanvas.height, sh);
+      this.tintCtx.imageSmoothingEnabled = false;
+    }
+    var tctx = this.tintCtx;
+    tctx.globalCompositeOperation = 'source-over';
+    tctx.globalAlpha = 1;
+    tctx.clearRect(0, 0, sw, sh);
+    tctx.drawImage(img, 0, 0, sw, sh);
+    tctx.globalCompositeOperation = 'source-atop';
+    tctx.fillStyle = flashColor;
+    tctx.globalAlpha = flashAlpha;
+    tctx.fillRect(0, 0, sw, sh);
+    tctx.globalCompositeOperation = 'source-over';
+    tctx.globalAlpha = 1;
+    ctx.drawImage(this.tintCanvas, 0, 0, sw, sh, dx, dy, dw, dh);
+  };
 
   // --- WEBGL GPU MODE 7 GROUND ACCELERATOR (0.1–0.4ms GPU shader, automatic CPU fallback!) ---
   Renderer.prototype.initMode7GL = function () {
@@ -1028,15 +1061,17 @@
     for (var mi = 0; mi < movers.length; mi++) {
       var mv = movers[mi];
       if (mv.type === 'car') {
-        var relC = (mv.angle || 0) - camAngle;
+        // Use true camera-to-car viewing angle & 3/4 side threshold (~38 deg) so cars crossing intersections show side profile!
+        var viewAng = Math.atan2(mv.y - camY, mv.x - camX);
+        var relC = (mv.angle || 0) - viewAng;
         var cosR = Math.cos(relC);
         var sinR = Math.sin(relC);
-        var cView = cosR > 0.55 ? 'back' : (cosR < -0.55 ? 'front' : 'side');
+        var cView = cosR > 0.78 ? 'back' : (cosR < -0.78 ? 'front' : 'side');
         var cKey = 'car_' + (mv.variant || 'taxi') + '_' + cView;
         var cImg = sprites.props[cKey] || sprites.props.car_taxi_front;
         if (!cImg) continue;
         (function (img, flipX, isSide) {
-          projectPush(mv.x, mv.y, 0, isSide ? 32 : 28, 30, 920, function (s) {
+          projectPush(mv.x, mv.y, 0, isSide ? 36 : 28, 30, 920, function (s) {
             var shW = Math.max(5, s.dw * 0.46);
             var shH = Math.max(2, s.dh * 0.14);
             ctx.fillStyle = 'rgba(0,0,0,0.44)';
@@ -1200,7 +1235,18 @@
         projectPush(part.x, part.y, part.z, part.size, part.size, 520, function (s) {
           ctx.save();
           ctx.globalAlpha = Math.max(0, Math.min(1, part.life / part.maxLife));
-          if (part.sprite && sprites.items[part.sprite]) {
+          if (part.sprite === 'sparkle') {
+            var cxP = Math.floor(s.sx);
+            var cyP = Math.floor(s.sy - s.dh * 0.5);
+            var arm = Math.max(2, Math.round(s.dw * 0.55));
+            var thick = Math.max(1, Math.round(arm * 0.34));
+            var halfT = Math.floor(thick * 0.5);
+            ctx.fillStyle = part.color;
+            ctx.fillRect(cxP - arm, cyP - halfT, arm * 2 + 1, thick);
+            ctx.fillRect(cxP - halfT, cyP - arm, thick, arm * 2 + 1);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(cxP - halfT, cyP - halfT, Math.max(1, thick), Math.max(1, thick));
+          } else if (part.sprite && sprites.items[part.sprite]) {
             ctx.drawImage(sprites.items[part.sprite], Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
           } else {
             ctx.fillStyle = part.color;
@@ -1296,20 +1342,20 @@
           }
 
           if (fallAlpha < 0.99) ctx.globalAlpha = fallAlpha;
-          if (kart.starTimer > 0) {
-            var starCols = ['#ff4d6d', '#ffd54f', '#4ade80', '#38bdf8', '#c084fc'];
-            ctx.fillStyle = starCols[Math.floor(timeSec * 16) % starCols.length];
-            ctx.globalAlpha = 0.44 * fallAlpha;
-            ctx.fillRect(dx0 - 2, dy0 - 2, dw + 4, dh + 4);
-            ctx.globalAlpha = fallAlpha;
-          } else if (kart.giantTimer > 0) {
+          if (kart.giantTimer > 0 && kart.starTimer <= 0) {
             ctx.fillStyle = (Math.floor(timeSec * 10) % 2 === 0) ? '#ffffff' : '#38bdf8';
             ctx.globalAlpha = 0.28 * fallAlpha;
             ctx.fillRect(dx0 - 3, dy0 - 3, dw + 6, dh + 6);
             ctx.globalAlpha = fallAlpha;
           }
 
-          if (kart.charId === 'lexi' && kart.lexiGlitchTimer > 0) {
+          if (kart.starTimer > 0) {
+            var starCols = ['#ff4d6d', '#ff9e00', '#ffe84d', '#4ade80', '#38f2ff', '#c084fc', '#ffffff'];
+            var flashHz = kart.starTimer < 1.15 ? 10 : 18;
+            var starCol = starCols[Math.floor(timeSec * flashHz) % starCols.length];
+            var starAlpha = (starCol === '#ffffff') ? 0.62 : 0.54;
+            selfRenderer.drawFlashedSprite(ctx, kImg, dx0, dy0, dw, dh, starCol, starAlpha);
+          } else if (kart.charId === 'lexi' && kart.lexiGlitchTimer > 0) {
             var gFrac = Math.min(1, kart.lexiGlitchTimer / Math.max(0.25, kart.lexiGlitchDur || 0.95));
             selfRenderer.drawJpegGlitchSprite(ctx, kImg, dx0, dy0, dw, dh, timeSec, kart.lexiGlitchSeed || 1, gFrac);
           } else {
@@ -1967,7 +2013,11 @@
       ctx.fillStyle = '#ffd700';
       ctx.fillRect(10, vy + 10, pSize + 4, pSize + 4);
     }
-    if (kart.charId === 'lexi' && kart.lexiGlitchTimer > 0) {
+    if (kart.starTimer > 0) {
+      var pStarCols = ['#ff4d6d', '#ff9e00', '#ffe84d', '#4ade80', '#38f2ff', '#c084fc', '#ffffff'];
+      var pStarCol = pStarCols[Math.floor((opts.timeSec || 0) * (kart.starTimer < 1.15 ? 10 : 18)) % pStarCols.length];
+      this.drawFlashedSprite(ctx, sprites.portraits[kart.charId], 12, vy + 13, pSize, pSize, pStarCol, 0.45);
+    } else if (kart.charId === 'lexi' && kart.lexiGlitchTimer > 0) {
       var pFrac = Math.min(1, kart.lexiGlitchTimer / Math.max(0.25, kart.lexiGlitchDur || 0.95));
       this.drawJpegGlitchSprite(ctx, sprites.portraits[kart.charId], 12, vy + 13, pSize, pSize, opts.timeSec || 0, (kart.lexiGlitchSeed || 1) + 7, pFrac);
     } else {

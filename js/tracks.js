@@ -273,7 +273,10 @@
       ],
       icePatches: [],
       movers: [
-        { type: 'roomba', s: 0.54, amp: 30, speed: 2.0, phase: 1.2 }
+        { type: 'car', variant: 'taxi',  s: 0.22, lane:  0.26, dir:  1, speed: 0.022 },
+        { type: 'car', variant: 'sedan', s: 0.46, lane: -0.26, dir: -1, speed: 0.021 },
+        { type: 'car', variant: 'van',   s: 0.70, lane:  0.26, dir:  1, speed: 0.023 },
+        { type: 'car', variant: 'taxi',  s: 0.88, lane: -0.26, dir: -1, speed: 0.020 }
       ],
       points: [
         [0.16, 0.82], [0.15, 0.48], [0.28, 0.38], [0.18, 0.16],
@@ -587,7 +590,29 @@
 
   function sampleAtS(waypoints, s) {
     s = ((s % 1) + 1) % 1;
-    return waypoints[Math.floor(s * waypoints.length) % waypoints.length];
+    var n = waypoints.length;
+    var f = s * n;
+    var i0 = Math.floor(f) % n;
+    var i1 = (i0 + 1) % n;
+    var frac = f - Math.floor(f);
+    var a = waypoints[i0];
+    var b = waypoints[i1];
+    var dAng = b.angle - a.angle;
+    while (dAng > Math.PI) dAng -= Math.PI * 2;
+    while (dAng < -Math.PI) dAng += Math.PI * 2;
+    var ang = a.angle + dAng * frac;
+    var tx = Math.cos(ang);
+    var ty = Math.sin(ang);
+    return {
+      x: a.x + (b.x - a.x) * frac,
+      y: a.y + (b.y - a.y) * frac,
+      tx: tx,
+      ty: ty,
+      nx: -ty,
+      ny: tx,
+      angle: ang,
+      s: s
+    };
   }
 
   var trackCache = {};

@@ -1314,7 +1314,21 @@
         }
       }
 
-      // Local drift smoke & slipstream wind-streak particles for smooth visual parity on Client!
+      // Local drift smoke, Catnip Star sparkles & slipstream wind-streak particles for smooth visual parity on Client!
+      if (k.starTimer > 0 && k.fallTimer <= 0) {
+        k.starSparkleAccum = (k.starSparkleAccum || 0) + dt;
+        if (k.starSparkleAccum >= 0.045) {
+          k.starSparkleAccum = 0;
+          var spColsC = ['#ffe84d', '#38f2ff', '#ff70c8', '#4ade80', '#ffffff', '#ff9e00'];
+          var spA = Math.random() * Math.PI * 2;
+          var spR = 4 + Math.random() * 8;
+          this.spawnParticle(
+            k.x + Math.cos(spA) * spR, k.y + Math.sin(spA) * spR, (k.z || 0) + 4 + Math.random() * 9,
+            (Math.random() - 0.5) * 34, (Math.random() - 0.5) * 34, 24 + Math.random() * 28,
+            6.5, spColsC[Math.floor(Math.random() * spColsC.length)], 0.44, 'sparkle', 70
+          );
+        }
+      }
       if (k.draftTimer > 0.14 && k.z <= 2 && Math.abs(k.speed) > 50) {
         k.draftEmitAccum = (k.draftEmitAccum || 0) + dt;
         if (k.draftEmitAccum >= 0.055) {
@@ -1404,6 +1418,9 @@
       }
     }
     audio.setEngineVoices(voices);
+    if (audio.setStarMusic) {
+      audio.setStarMusic(!!(localK && !localK.finished && localK.starTimer > 0));
+    }
   };
 
   RaceSession.prototype.update = function (dt) {
@@ -1661,6 +1678,13 @@
       }
     }
     audio.setEngineVoices(voices);
+    if (audio.setStarMusic) {
+      var anyLocalStar = false;
+      for (var lsIdx = 0; lsIdx < activeHumans.length; lsIdx++) {
+        if (activeHumans[lsIdx].starTimer > 0) { anyLocalStar = true; break; }
+      }
+      audio.setStarMusic(anyLocalStar && !this.finishedAllHumans);
+    }
     if (prof) perf.add('aud', performance.now() - tAud0);
 
     // Majority Finish Time Limit (prevents stuck racers from blocking race completion!)
@@ -1880,7 +1904,23 @@
 
     if (k.boostTimer > 0) k.boostTimer = Math.max(0, k.boostTimer - dt);
     if (k.draftCooldown > 0) k.draftCooldown = Math.max(0, k.draftCooldown - dt);
-    if (k.starTimer > 0) k.starTimer = Math.max(0, k.starTimer - dt);
+    if (k.starTimer > 0) {
+      k.starTimer = Math.max(0, k.starTimer - dt);
+      if (k.fallTimer <= 0) {
+        k.starSparkleAccum = (k.starSparkleAccum || 0) + dt;
+        if (k.starSparkleAccum >= 0.045) {
+          k.starSparkleAccum = 0;
+          var spCols = ['#ffe84d', '#38f2ff', '#ff70c8', '#4ade80', '#ffffff', '#ff9e00'];
+          var spAng = Math.random() * Math.PI * 2;
+          var spRad = 4 + Math.random() * 8;
+          this.spawnParticle(
+            k.x + Math.cos(spAng) * spRad, k.y + Math.sin(spAng) * spRad, (k.z || 0) + 4 + Math.random() * 9,
+            (Math.random() - 0.5) * 34, (Math.random() - 0.5) * 34, 24 + Math.random() * 28,
+            6.5, spCols[Math.floor(Math.random() * spCols.length)], 0.44, 'sparkle', 70
+          );
+        }
+      }
+    }
     if (k.giantTimer > 0) k.giantTimer = Math.max(0, k.giantTimer - dt);
     if (k.flattenTimer > 0) k.flattenTimer = Math.max(0, k.flattenTimer - dt);
     if (k.lavaHopCooldown > 0) k.lavaHopCooldown = Math.max(0, k.lavaHopCooldown - dt);
@@ -2706,6 +2746,11 @@
     } else if (item === 'star') {
       k.starTimer = 5.5;
       k.boostTimer = Math.max(k.boostTimer, 1.0);
+      var burstCols = ['#ffe84d', '#38f2ff', '#ff70c8', '#4ade80', '#ffffff', '#ff9e00'];
+      for (var sb = 0; sb < 8; sb++) {
+        var sba = (sb / 8) * Math.PI * 2;
+        this.spawnParticle(k.x, k.y, (k.z || 0) + 8, Math.cos(sba) * 52, Math.sin(sba) * 52, 58, 8, burstCols[sb % burstCols.length], 0.55, 'sparkle', 120);
+      }
       if (this.isLocalHuman(k)) audio.sfxBoost();
       k.item = null;
       k.itemCharges = 0;
