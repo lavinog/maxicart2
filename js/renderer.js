@@ -1280,22 +1280,95 @@
           });
         })(sprites.items.egg || sprites.items.yarn);
       } else if (hz.type === 'leash') {
-        // Project 3D segmented retractable leash cord from owner kart to extending brass clasp!
+        // Project a continuous perspective-tapered 3D retractable leash cord from owner kart to brass clasp!
         if (hz.owner) {
-          var ox = hz.owner.x, oy = hz.owner.y, oz = (hz.owner.z || 0) + 5;
-          var segCount = 12;
-          for (var ls = 1; ls < segCount; ls++) {
-            var frac = ls / segCount;
-            var lx = ox + (hz.x - ox) * frac;
-            var ly = oy + (hz.y - oy) * frac;
-            var lz = oz + ((hz.z || 5) - oz) * frac + Math.sin(frac * Math.PI) * 1.6;
-            projectPush(lx, ly, lz, 4.5, 4.5, 900, function (s) {
-              var sz = Math.max(2, Math.ceil(s.dw));
-              ctx.fillStyle = '#0f2e2b';
-              ctx.fillRect(Math.floor(s.sx - sz * 0.5) - 1, Math.floor(s.sy - sz * 0.5) - 1, sz + 2, sz + 2);
-              ctx.fillStyle = '#ffd54f';
-              ctx.fillRect(Math.floor(s.sx - sz * 0.5), Math.floor(s.sy - sz * 0.5), sz, sz);
-            });
+          var ox = hz.owner.x, oy = hz.owner.y, oz = (hz.owner.z || 0) + 7;
+          var cz = (hz.z || 5) + 5.5;
+          var segCount = 14;
+          var NEAR_L = 6;
+          var lSegs = [];
+          var minFwd = Infinity;
+          var maxFwd = 0;
+          for (var ls = 0; ls < segCount; ls++) {
+            var f0 = ls / segCount;
+            var f1 = (ls + 1) / segCount;
+            var wx0 = ox + (hz.x - ox) * f0;
+            var wy0 = oy + (hz.y - oy) * f0;
+            var wz0 = oz + (cz - oz) * f0 + Math.sin(f0 * Math.PI) * 1.4;
+            var wx1 = ox + (hz.x - ox) * f1;
+            var wy1 = oy + (hz.y - oy) * f1;
+            var wz1 = oz + (cz - oz) * f1 + Math.sin(f1 * Math.PI) * 1.4;
+
+            var d0x = wx0 - camX, d0y = wy0 - camY;
+            var d1x = wx1 - camX, d1y = wy1 - camY;
+            var lf0 = d0x * fx + d0y * fy;
+            var lf1 = d1x * fx + d1y * fy;
+            if ((lf0 < NEAR_L && lf1 < NEAR_L) || (lf0 > 960 && lf1 > 960)) continue;
+            var ls0 = d0x * rx + d0y * ry;
+            var ls1 = d1x * rx + d1y * ry;
+
+            if (lf0 < NEAR_L) {
+              var tc0 = (NEAR_L - lf0) / (lf1 - lf0);
+              lf0 = NEAR_L;
+              ls0 = ls0 + (ls1 - ls0) * tc0;
+              wz0 = wz0 + (wz1 - wz0) * tc0;
+            } else if (lf1 < NEAR_L) {
+              var tc1 = (NEAR_L - lf1) / (lf0 - lf1);
+              lf1 = NEAR_L;
+              ls1 = ls1 + (ls0 - ls1) * tc1;
+              wz1 = wz1 + (wz0 - wz1) * tc1;
+            }
+
+            var lx0 = halfW + (ls0 / lf0) * focal;
+            var ly0 = vy + horizonY + ((camZ - wz0) / lf0) * focal;
+            var lx1 = halfW + (ls1 / lf1) * focal;
+            var ly1 = vy + horizonY + ((camZ - wz1) / lf1) * focal;
+            var avgF = (lf0 + lf1) * 0.5;
+            var lw = Math.max(1.8, Math.min(7.5, (2.9 * focal) / avgF));
+            lSegs.push({ x0: lx0, y0: ly0, x1: lx1, y1: ly1, lw: lw });
+            if (avgF < minFwd) minFwd = avgF;
+            if (avgF > maxFwd) maxFwd = avgF;
+          }
+          if (lSegs.length > 0) {
+            var cordFwd = minFwd + Math.min(18, (maxFwd - minFwd) * 0.35) + 1.5;
+            (function (segs) {
+              drawList.push({
+                fwd: cordFwd,
+                drawFn: function () {
+                  ctx.save();
+                  ctx.lineCap = 'round';
+                  ctx.lineJoin = 'round';
+                  ctx.strokeStyle = '#0f2e2b';
+                  for (var a = 0; a < segs.length; a++) {
+                    var sg = segs[a];
+                    ctx.lineWidth = sg.lw + 2.2;
+                    ctx.beginPath();
+                    ctx.moveTo(sg.x0, sg.y0);
+                    ctx.lineTo(sg.x1, sg.y1);
+                    ctx.stroke();
+                  }
+                  ctx.strokeStyle = '#ffd54f';
+                  for (var b = 0; b < segs.length; b++) {
+                    var sg2 = segs[b];
+                    ctx.lineWidth = sg2.lw;
+                    ctx.beginPath();
+                    ctx.moveTo(sg2.x0, sg2.y0);
+                    ctx.lineTo(sg2.x1, sg2.y1);
+                    ctx.stroke();
+                  }
+                  ctx.strokeStyle = '#fff6b8';
+                  for (var c = 0; c < segs.length; c++) {
+                    var sg3 = segs[c];
+                    ctx.lineWidth = Math.max(1, sg3.lw * 0.32);
+                    ctx.beginPath();
+                    ctx.moveTo(sg3.x0, sg3.y0);
+                    ctx.lineTo(sg3.x1, sg3.y1);
+                    ctx.stroke();
+                  }
+                  ctx.restore();
+                }
+              });
+            })(lSegs);
           }
         }
         (function (img) {
@@ -1969,34 +2042,39 @@
         ctx.fill();
       }
 
-      // Irregular 18-point jagged radial marinara splash shape (no neat circles!)
-      var pts = 18;
-      ctx.fillStyle = '#7a0d0d';
-      ctx.beginPath();
+      // Smooth rounded organic marinara splash lobes (closed quadratic curves — no sharp spikes!)
+      var pts = 16;
+      var outX = [], outY = [];
+      var inX = [], inY = [];
       for (var v = 0; v < pts; v++) {
         var ang = (v / pts) * Math.PI * 2;
-        var spike = (v % 2 === 0)
-          ? (0.96 + h01(i * 41 + v) * 0.48)
-          : (0.58 + h01(i * 41 + v) * 0.24);
-        var vx = cx + Math.cos(ang) * (r * spike + 2);
-        var vy2 = cy + Math.sin(ang) * (r * spike * 0.88 + 2);
-        if (v === 0) ctx.moveTo(vx, vy2);
-        else ctx.lineTo(vx, vy2);
+        var ca2 = Math.cos(ang);
+        var sa2 = Math.sin(ang);
+        var lobe = (v % 2 === 0)
+          ? (0.94 + h01(i * 41 + v) * 0.36)
+          : (0.68 + h01(i * 41 + v) * 0.20);
+        outX.push(cx + ca2 * (r * lobe + 2));
+        outY.push(cy + sa2 * (r * lobe * 0.88 + 2));
+        inX.push(cx + ca2 * (r * (lobe - 0.03)));
+        inY.push(cy + sa2 * (r * (lobe - 0.03) * 0.86));
+      }
+
+      ctx.fillStyle = '#7a0d0d';
+      ctx.beginPath();
+      ctx.moveTo((outX[pts - 1] + outX[0]) * 0.5, (outY[pts - 1] + outY[0]) * 0.5);
+      for (var vo = 0; vo < pts; vo++) {
+        var vn = (vo + 1) % pts;
+        ctx.quadraticCurveTo(outX[vo], outY[vo], (outX[vo] + outX[vn]) * 0.5, (outY[vo] + outY[vn]) * 0.5);
       }
       ctx.closePath();
       ctx.fill();
 
       ctx.fillStyle = '#d42222';
       ctx.beginPath();
-      for (var v2 = 0; v2 < pts; v2++) {
-        var ang2 = (v2 / pts) * Math.PI * 2;
-        var spike2 = (v2 % 2 === 0)
-          ? (0.92 + h01(i * 41 + v2) * 0.46)
-          : (0.55 + h01(i * 41 + v2) * 0.24);
-        var vx2 = cx + Math.cos(ang2) * (r * spike2);
-        var vy3 = cy + Math.sin(ang2) * (r * spike2 * 0.86);
-        if (v2 === 0) ctx.moveTo(vx2, vy3);
-        else ctx.lineTo(vx2, vy3);
+      ctx.moveTo((inX[pts - 1] + inX[0]) * 0.5, (inY[pts - 1] + inY[0]) * 0.5);
+      for (var vi = 0; vi < pts; vi++) {
+        var vn2 = (vi + 1) % pts;
+        ctx.quadraticCurveTo(inX[vi], inY[vi], (inX[vi] + inX[vn2]) * 0.5, (inY[vi] + inY[vn2]) * 0.5);
       }
       ctx.closePath();
       ctx.fill();

@@ -794,7 +794,8 @@
     var sh = def.shoulderWidth || 0;
     var corridorW = rw + sh * 2;
 
-    // Carve generous drivable off-road shoulder corridor on non-rainbow tracks
+    // Carve generous drivable off-road shoulder corridor on non-rainbow tracks,
+    // OR paint solid TERRAIN.WALL strips behind Rainbow Collar Road's start/finish guard rails!
     if (!def.isRainbow) {
       traceSpline(mctx);
       mctx.strokeStyle = 'rgb(0,0,0)';
@@ -817,6 +818,34 @@
           ctx.fillStyle = def.offroadPalette[1 + (sw % Math.max(1, def.offroadPalette.length - 1))];
           ctx.fillRect(swp.x + swp.nx * sside * offS - 5, swp.y + swp.ny * sside * offS - 5, 10, 10);
         }
+      }
+    } else {
+      // Paint thick solid TERRAIN.WALL behind the start/finish guard rails so karts & projectiles bounce off instead of falling through!
+      var nWpr = waypoints.length;
+      var firstTail = -1;
+      var lastHead = -1;
+      for (var rwi = 0; rwi < nWpr; rwi++) {
+        if (waypoints[rwi].s > 0.945 && firstTail === -1) firstTail = rwi;
+        if (waypoints[rwi].s < 0.045) lastHead = rwi;
+      }
+      if (firstTail !== -1 && lastHead !== -1) {
+        var startTail = Math.max(0, firstTail - 1);
+        var endHead = Math.min(nWpr - 1, lastHead + 3);
+        mctx.save();
+        mctx.lineCap = 'butt';
+        mctx.lineJoin = 'round';
+        mctx.strokeStyle = 'rgb(255,0,0)';
+        mctx.lineWidth = rw + 64; // Extends 21px outside the rw+22 curb so karts can never clip through the rails!
+        mctx.beginPath();
+        mctx.moveTo(waypoints[startTail].x, waypoints[startTail].y);
+        for (var r1 = startTail + 1; r1 < nWpr; r1++) {
+          mctx.lineTo(waypoints[r1].x, waypoints[r1].y);
+        }
+        for (var r2 = 0; r2 <= endHead; r2++) {
+          mctx.lineTo(waypoints[r2].x, waypoints[r2].y);
+        }
+        mctx.stroke();
+        mctx.restore();
       }
     }
 
@@ -1221,29 +1250,58 @@
     // Rainbow Collar Road only gets short starter rails near the start/finish line — the rest is open space!
     var wallSegments = [];
     var wallDist = def.isRainbow ? (rw * 0.5 + 12) : (rw * 0.5 + sh + 1);
+    var checkDist = wallDist + 5; // Sample 5px inside wall so 1px Canvas AA & curve chord sagitta never drop panels!
     var wallStep = 2;
     var nWp = waypoints.length;
+    function sampleMaskWall(wx, wy) {
+      var ix = Math.max(0, Math.min(W - 1, Math.floor(wx)));
+      var iy = Math.max(0, Math.min(H - 1, Math.floor(wy)));
+      return terrain[iy * W + ix];
+    }
+    function isDrivableRoad(t) {
+      return t === TERRAIN.ROAD || t === TERRAIN.CURB || t === TERRAIN.BOOST || t === TERRAIN.JUMP || t === TERRAIN.ICE || t === TERRAIN.HAZARD_SLOW;
+    }
     for (var bi = 0; bi < nWp; bi += wallStep) {
       var w1 = waypoints[bi];
+      var wm = waypoints[(bi + 1) % nWp];
       var w2 = waypoints[(bi + wallStep) % nWp];
       if (def.isRainbow && !(w1.s < 0.045 || w1.s > 0.945)) continue;
       for (var bside = -1; bside <= 1; bside += 2) {
-        var x1 = w1.x + w1.nx * bside * wallDist;
-        var y1 = w1.y + w1.ny * bside * wallDist;
-        var x2 = w2.x + w2.nx * bside * wallDist;
-        var y2 = w2.y + w2.ny * bside * wallDist;
-        if (x1 < 16 || x1 > W - 16 || y1 < 16 || y1 > H - 16) continue;
-        if (x2 < 16 || x2 > W - 16 || y2 < 16 || y2 > H - 16) continue;
+        var x1 = Math.max(3, Math.min(W - 4, w1.x + w1.nx * bside * wallDist));
+        var y1 = Math.max(3, Math.min(H - 4, w1.y + w1.ny * bside * wallDist));
+        var xm = Math.max(3, Math.min(W - 4, wm.x + wm.nx * bside * wallDist));
+        var ym = Math.max(3, Math.min(H - 4, wm.y + wm.ny * bside * wallDist));
+        var x2 = Math.max(3, Math.min(W - 4, w2.x + w2.nx * bside * wallDist));
+        var y2 = Math.max(3, Math.min(H - 4, w2.y + w2.ny * bside * wallDist));
+
         var segLen = Math.hypot(x2 - x1, y2 - y1);
-        if (segLen < 8 || segLen > 125) continue;
-        var mx = (x1 + x2) * 0.5;
-        var my = (y1 + y2) * 0.5;
-        var midT = terrain[(Math.floor(my) * W) + Math.floor(mx)];
-        var end1T = terrain[(Math.floor(y1) * W) + Math.floor(x1)];
-        var end2T = terrain[(Math.floor(y2) * W) + Math.floor(x2)];
-        var okTerrain = def.isRainbow ? TERRAIN.FALL_VOID : TERRAIN.WALL;
-        if (midT === okTerrain && end1T === okTerrain && end2T === okTerrain) {
-          wallSegments.push({ x1: x1, y1: y1, x2: x2, y2: y2, panelIdx: Math.floor(bi / wallStep), side: bside });
+        if (segLen < 1.5 || segLen > 240) continue;
+
+        // Ensure wall panels never cross a drivable road/curb while keeping every solid TERRAIN.WALL edge visible
+        var road1 = isDrivableRoad(sampleMaskWall(x1, y1));
+        var roadM = isDrivableRoad(sampleMaskWall(xm, ym));
+        var road2 = isDrivableRoad(sampleMaskWall(x2, y2));
+        var c1T = sampleMaskWall(w1.x + w1.nx * bside * checkDist, w1.y + w1.ny * bside * checkDist);
+        var cmT = sampleMaskWall(wm.x + wm.nx * bside * checkDist, wm.y + wm.ny * bside * checkDist);
+        var c2T = sampleMaskWall(w2.x + w2.nx * bside * checkDist, w2.y + w2.ny * bside * checkDist);
+        var pIdx = Math.floor(bi / wallStep);
+
+        if (c1T === TERRAIN.WALL && cmT === TERRAIN.WALL && c2T === TERRAIN.WALL && !road1 && !road2) {
+          if (segLen > 70 && !roadM) {
+            // Subdivide wide outer-curve segments through wm so walls hug tight curves seamlessly!
+            wallSegments.push({ x1: x1, y1: y1, x2: xm, y2: ym, panelIdx: pIdx * 2, side: bside });
+            wallSegments.push({ x1: xm, y1: ym, x2: x2, y2: y2, panelIdx: pIdx * 2 + 1, side: bside });
+          } else {
+            wallSegments.push({ x1: x1, y1: y1, x2: x2, y2: y2, panelIdx: pIdx, side: bside });
+          }
+        } else if (c1T === TERRAIN.WALL && cmT === TERRAIN.WALL && !road1 && !roadM) {
+          if (Math.hypot(xm - x1, ym - y1) >= 1.5) {
+            wallSegments.push({ x1: x1, y1: y1, x2: xm, y2: ym, panelIdx: pIdx, side: bside });
+          }
+        } else if (cmT === TERRAIN.WALL && c2T === TERRAIN.WALL && !roadM && !road2) {
+          if (Math.hypot(x2 - xm, y2 - ym) >= 1.5) {
+            wallSegments.push({ x1: xm, y1: ym, x2: x2, y2: y2, panelIdx: pIdx, side: bside });
+          }
         }
       }
     }

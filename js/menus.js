@@ -13,7 +13,7 @@
     { id: 'treat', name: 'ZOOMIES TREAT', desc: 'INSTANT TURBO SPEED BURST' },
     { id: 'triple_treat', name: 'TRIPLE TREATS', desc: '3X TURBO BOOST CHARGES' },
     { id: 'tennis', name: 'TENNIS BALL', desc: '5-BOUNCE SHOT (BACK+USE=REAR)' },
-    { id: 'squeaky', name: 'SQUEAKY TOY', desc: 'LOCKS ON & CHASES RIVAL AHEAD' },
+    { id: 'squeaky', name: 'SQUEAKY TOY', desc: 'CHASES RIVAL AHEAD (BACK+USE=REAR)' },
     { id: 'yarn', name: 'YARN BALL', desc: 'HOLD TO BLOCK; RELEASE=TRAP' },
     { id: 'star', name: 'CATNIP STAR', desc: 'INVINCIBLE RAINBOW SPEED!' },
     { id: 'squirrel', name: 'SQUIRREL!', desc: 'DISTRACTS LEADERS + BISCUITS' },

@@ -616,6 +616,7 @@
     var boosting = !!cfg.boosting;
     var drifting = !!cfg.drifting;
     var driftCharge = cfg.driftCharge || 0;
+    var giant = !!cfg.giant;
     var charDef = cfg.charDef || null;
 
     if (v.panner && typeof cfg.pan === 'number') {
@@ -627,18 +628,21 @@
     var isCat = !!(charDef && charDef.species === 'cat');
     var wClass = (charDef && charDef.weightClass) || 'Balanced';
     var pitchScale = wClass === 'Heavy' ? 0.74 : (wClass === 'Light' ? 1.28 : 1.0);
+    if (giant) pitchScale *= 0.56; // Noticeably deeper monster-kart rumble while Giant from Milk!
 
     if (this.isRetro()) {
       v.growlGain.gain.setTargetAtTime(0, now, 0.04);
       v.whineGain.gain.setTargetAtTime(0, now, 0.04);
-      var pitch = 62 + spd * 96 + (boosting ? 36 : 0) + (drifting ? 14 : 0);
+      var pitch = (62 + spd * 96 + (boosting ? 36 : 0) + (drifting ? 14 : 0)) * (giant ? 0.56 : 1.0);
       v.retroOsc.frequency.setTargetAtTime(pitch, now, 0.04);
-      v.retroGain.gain.setTargetAtTime((0.08 + spd * 0.06) * scale, now, 0.05);
+      v.retroGain.gain.setTargetAtTime((0.08 + spd * 0.06) * scale * (giant ? 1.25 : 1.0), now, 0.05);
     } else {
       v.retroGain.gain.setTargetAtTime(0, now, 0.04);
       var boostPush = boosting ? 0.34 : 0;
       var driftPush = drifting ? 0.12 : 0;
       var perf = Math.min(1.5, spd + boostPush + driftPush);
+      var giantGrowlBoost = giant ? 1.30 : 1.0;
+      var giantLfoMult = giant ? 0.70 : 1.0;
 
       var wantWave = isCat ? 'triangle' : 'sawtooth';
       if (v.growlOsc.type !== wantWave) v.growlOsc.type = wantWave;
@@ -647,28 +651,28 @@
         var purrHz = (46 + perf * 64) * pitchScale;
         v.growlOsc.frequency.setTargetAtTime(purrHz, now, 0.045);
         v.growlSub.frequency.setTargetAtTime(purrHz * 0.5, now, 0.045);
-        v.lfo.frequency.setTargetAtTime(24 + perf * 14, now, 0.05);
-        v.lfoDepth.gain.setTargetAtTime(0.34, now, 0.05);
+        v.lfo.frequency.setTargetAtTime((24 + perf * 14) * giantLfoMult, now, 0.05);
+        v.lfoDepth.gain.setTargetAtTime(giant ? 0.42 : 0.34, now, 0.05);
         v.formant.Q.setTargetAtTime(2.0, now, 0.05);
         v.formant.frequency.setTargetAtTime((240 + perf * 320) * pitchScale, now, 0.05);
         v.lowpass.frequency.setTargetAtTime((300 + perf * 520) * pitchScale + (boosting ? 220 : 0), now, 0.05);
-        v.growlGain.gain.setTargetAtTime((0.085 + Math.min(0.10, perf * 0.075)) * scale, now, 0.05);
+        v.growlGain.gain.setTargetAtTime((0.085 + Math.min(0.10, perf * 0.075)) * scale * giantGrowlBoost, now, 0.05);
       } else {
         var growlHz = (50 + perf * 78) * pitchScale;
         v.growlOsc.frequency.setTargetAtTime(growlHz, now, 0.045);
         v.growlSub.frequency.setTargetAtTime(growlHz * 0.5, now, 0.045);
-        v.lfo.frequency.setTargetAtTime((18 + perf * 24) * (wClass === 'Heavy' ? 0.85 : (wClass === 'Light' ? 1.15 : 1.0)), now, 0.05);
-        v.lfoDepth.gain.setTargetAtTime(0.24 + Math.min(0.14, perf * 0.10), now, 0.05);
+        v.lfo.frequency.setTargetAtTime((18 + perf * 24) * (wClass === 'Heavy' ? 0.85 : (wClass === 'Light' ? 1.15 : 1.0)) * giantLfoMult, now, 0.05);
+        v.lfoDepth.gain.setTargetAtTime((0.24 + Math.min(0.14, perf * 0.10)) * (giant ? 1.25 : 1.0), now, 0.05);
         v.formant.Q.setTargetAtTime(3.2, now, 0.05);
         v.formant.frequency.setTargetAtTime((280 + perf * 420) * pitchScale, now, 0.05);
         v.lowpass.frequency.setTargetAtTime((360 + perf * 680) * pitchScale + (boosting ? 260 : 0), now, 0.05);
-        v.growlGain.gain.setTargetAtTime(((wClass === 'Heavy' ? 0.078 : 0.065) + Math.min(0.095, perf * 0.072)) * scale, now, 0.05);
+        v.growlGain.gain.setTargetAtTime(((wClass === 'Heavy' ? 0.078 : 0.065) + Math.min(0.095, perf * 0.072)) * scale * giantGrowlBoost, now, 0.05);
       }
 
       var whineHz = (185 + perf * 490) * pitchScale + Math.min(2.2, driftCharge) * 48;
       v.whineOsc.frequency.setTargetAtTime(whineHz, now, 0.04);
       v.whineHarm.frequency.setTargetAtTime(whineHz * 1.5, now, 0.04);
-      v.whineGain.gain.setTargetAtTime((0.012 + Math.min(0.068, perf * 0.048) + (boosting ? 0.025 : 0)) * scale, now, 0.05);
+      v.whineGain.gain.setTargetAtTime((0.012 + Math.min(0.068, perf * 0.048) + (boosting ? 0.025 : 0)) * scale * (giant ? 0.50 : 1.0), now, 0.05);
     }
   };
 

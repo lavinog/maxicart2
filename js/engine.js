@@ -7,6 +7,14 @@
   var RANK_SCORE_RATE = [0, 50, 40, 32, 26, 22, 18, 15, 12, 10, 8, 6, 0]; // pts/sec in 1st..12th (last place = 0)
   var FINISH_SCORE_BONUS = [1000, 750, 550, 420, 320, 240, 180, 140, 100, 70, 50, 30];
   var KART_WALL_RADIUS = 12; // Full kart-width barrier collision radius!
+  // Precomputed 16-point perimeter unit vectors for silky-smooth wall normal estimation & exact depenetration
+  var WALL_DIRS_X = [];
+  var WALL_DIRS_Y = [];
+  for (var wdi = 0; wdi < 16; wdi++) {
+    var wdA = (wdi / 16) * Math.PI * 2;
+    WALL_DIRS_X.push(Math.cos(wdA));
+    WALL_DIRS_Y.push(Math.sin(wdA));
+  }
   // Weighted rank-bracket item pools:
   // - All ranks (including 1st) can roll Squeaky Toy.
   // - All non-1st ranks (2nd through last) can roll Leash and Catnip Star.
@@ -527,6 +535,135 @@
     return readInput(k.playerIdx, this.mode === '2p');
   };
 
+  RaceSession.prototype.hasKartWallOverlap = function (x, y) {
+    var TERRAIN = window.MaxiCart.TERRAIN;
+    if (this.track.getTerrain(x, y) === TERRAIN.WALL) return true;
+    for (var ca = 0; ca < 16; ca++) {
+      if (this.track.getTerrain(x + WALL_DIRS_X[ca] * KART_WALL_RADIUS, y + WALL_DIRS_Y[ca] * KART_WALL_RADIUS) === TERRAIN.WALL) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // Smooth tangent wall-sliding with minimal exact depenetration (zero wall jitter & zero clipping!)
+  RaceSession.prototype.resolveKartWallCollision = function (k, nx, ny, dt, isFrozen, allowParticles, allowAudio) {
+    var TERRAIN = window.MaxiCart.TERRAIN;
+    var wallHits = 0;
+    var pushX = 0;
+    var pushY = 0;
+    if (this.track.getTerrain(nx, ny) === TERRAIN.WALL) wallHits++;
+    for (var ca = 0; ca < 16; ca++) {
+      if (this.track.getTerrain(nx + WALL_DIRS_X[ca] * KART_WALL_RADIUS, ny + WALL_DIRS_Y[ca] * KART_WALL_RADIUS) === TERRAIN.WALL) {
+        wallHits++;
+        pushX -= WALL_DIRS_X[ca];
+        pushY -= WALL_DIRS_Y[ca];
+      }
+    }
+
+    if (wallHits === 0) {
+      k.x = nx;
+      k.y = ny;
+      return;
+    }
+
+    var wpHome = this.track.waypoints[k.wpIdx || 0];
+    var pLen = Math.hypot(pushX, pushY);
+    if (pLen > 0.1) {
+      pushX /= pLen;
+      pushY /= pLen;
+    } else {
+      var toCX = wpHome.x - k.x;
+      var toCY = wpHome.y - k.y;
+      var toCL = Math.hypot(toCX, toCY) || 1;
+      pushX = toCX / toCL;
+      pushY = toCY / toCL;
+    }
+
+    if (isFrozen) {
+      // Frozen ice block ricochets cleanly off walls!
+      var fvx = Math.cos(k.velAngle) * k.speed;
+      var fvy = Math.sin(k.velAngle) * k.speed;
+      var fDot = fvx * pushX + fvy * pushY;
+      if (fDot < 0) {
+        fvx -= 2 * fDot * pushX;
+        fvy -= 2 * fDot * pushY;
+      } else {
+        fvx = pushX * Math.max(52, Math.abs(k.speed));
+        fvy = pushY * Math.max(52, Math.abs(k.speed));
+      }
+      k.velAngle = Math.atan2(fvy, fvx);
+      k.angle = k.velAngle;
+      k.speed = Math.max(50, Math.hypot(fvx, fvy) * 0.88);
+      var fx = k.x;
+      var fy = k.y;
+      for (var fdep = 0; fdep < 16; fdep++) {
+        fx += pushX * 0.6;
+        fy += pushY * 0.6;
+        if (!this.hasKartWallOverlap(fx, fy)) break;
+      }
+      k.x = fx;
+      k.y = fy;
+      if (allowParticles) {
+        for (var ic = 0; ic < 5; ic++) {
+          var ica = (ic / 5) * Math.PI * 2;
+          this.spawnParticle(k.x, k.y, 4, Math.cos(ica) * 38, Math.sin(ica) * 38, 44, 4, '#bae6fd', 0.38, null, 180);
+        }
+      }
+      if (allowAudio && k.wallBumpCooldown <= 0) {
+        window.MaxiCart.Audio.sfxBounce();
+        k.wallBumpCooldown = 0.24;
+      }
+      return;
+    }
+
+    // Project velocity cleanly onto the wall tangent (removes inward penetration without bouncing/jittering!)
+    var vx = Math.cos(k.velAngle) * k.speed;
+    var vy = Math.sin(k.velAngle) * k.speed;
+    var vDotN = vx * pushX + vy * pushY;
+    var svx = vx;
+    var svy = vy;
+    var impactSpd = 0;
+    if (vDotN < 0) {
+      impactSpd = -vDotN;
+      svx -= vDotN * pushX;
+      svy -= vDotN * pushY;
+    }
+
+    var sx = k.x + svx * dt;
+    var sy = k.y + svy * dt;
+    if (this.hasKartWallOverlap(sx, sy)) {
+      for (var dep = 0; dep < 20; dep++) {
+        sx += pushX * 0.5;
+        sy += pushY * 0.5;
+        if (!this.hasKartWallOverlap(sx, sy)) break;
+      }
+    }
+    k.x = sx;
+    k.y = sy;
+
+    // Smooth dt-scaled wall friction & tangent heading alignment (zero frame-to-frame speed/angle jolts!)
+    var impactFrac = Math.min(1, impactSpd / Math.max(70, Math.abs(k.speed)));
+    var drag = Math.min(0.45, dt * (1.2 + impactFrac * 5.2));
+    if (k.speed >= 0) {
+      k.speed = Math.max(22, k.speed * (1 - drag));
+    } else {
+      k.speed = Math.min(-15, k.speed * (1 - drag));
+    }
+    var slideMag = Math.hypot(svx, svy);
+    if (slideMag > 10) {
+      var slideAng = Math.atan2(svy, svx);
+      if (k.speed < 0) slideAng = normAngle(slideAng + Math.PI);
+      k.velAngle = normAngle(k.velAngle + normAngle(slideAng - k.velAngle) * Math.min(1, dt * 10));
+    }
+
+    // Play bump sound only on genuine impacts into the wall (not continuous gentle scraping!)
+    if (allowAudio && impactSpd > 34 && k.wallBumpCooldown <= 0) {
+      window.MaxiCart.Audio.sfxBump();
+      k.wallBumpCooldown = 0.32;
+    }
+  };
+
   // Pure Client-Side Prediction / Replay Kart Physics (matches Host updateKart motion 1:1 for 0ms steering & drift lag!)
   RaceSession.prototype.stepLocalKartMotion = function (k, inp, dt, opts) {
     var isReplay = !!(opts && opts.isReplay);
@@ -678,60 +815,7 @@
 
     var nx = k.x + Math.cos(k.velAngle) * k.speed * dt;
     var ny = k.y + Math.sin(k.velAngle) * k.speed * dt;
-
-    // 8-point barrier collision (exact match with Host!)
-    var wallHits = 0;
-    var pushX = 0;
-    var pushY = 0;
-    if (this.track.getTerrain(nx, ny) === TERRAIN.WALL) wallHits++;
-    for (var ca = 0; ca < 8; ca++) {
-      var cRad = (ca / 8) * Math.PI * 2;
-      if (this.track.getTerrain(nx + Math.cos(cRad) * KART_WALL_RADIUS, ny + Math.sin(cRad) * KART_WALL_RADIUS) === TERRAIN.WALL) {
-        wallHits++;
-        pushX -= Math.cos(cRad);
-        pushY -= Math.sin(cRad);
-      }
-    }
-
-    if (wallHits > 0) {
-      var wps = this.track.waypoints;
-      var wpHome = wps[k.wpIdx || 0];
-      var pLen = Math.hypot(pushX, pushY);
-      if (pLen > 0.1) { pushX /= pLen; pushY /= pLen; }
-      else {
-        var toCX = wpHome.x - k.x, toCY = wpHome.y - k.y, toCL = Math.hypot(toCX, toCY) || 1;
-        pushX = toCX / toCL; pushY = toCY / toCL;
-      }
-      if (isFrozen) {
-        var fvx = Math.cos(k.velAngle) * k.speed;
-        var fvy = Math.sin(k.velAngle) * k.speed;
-        var fDot = fvx * pushX + fvy * pushY;
-        if (fDot < 0) { fvx -= 2 * fDot * pushX; fvy -= 2 * fDot * pushY; }
-        else { fvx = pushX * Math.max(52, Math.abs(k.speed)); fvy = pushY * Math.max(52, Math.abs(k.speed)); }
-        k.velAngle = Math.atan2(fvy, fvx);
-        k.angle = k.velAngle;
-        k.speed = Math.max(50, Math.hypot(fvx, fvy) * 0.88);
-        var fPush = Math.min(9.5, 4.5 + wallHits * 1.1);
-        k.x += pushX * fPush;
-        k.y += pushY * fPush;
-        if (!isReplay && k.wallBumpCooldown <= 0) { audio.sfxBounce(); k.wallBumpCooldown = 0.24; }
-      } else {
-        var dotT = Math.cos(k.velAngle) * wpHome.tx + Math.sin(k.velAngle) * wpHome.ty;
-        var slideSpd = k.speed * Math.max(0.45, Math.abs(dotT));
-        var slideSign = dotT >= 0 ? 1 : -1;
-        var sx = k.x + wpHome.tx * slideSign * slideSpd * dt * 0.85;
-        var sy = k.y + wpHome.ty * slideSign * slideSpd * dt * 0.85;
-        var pushAmt = Math.min(7.5, 2.8 + wallHits * 0.9);
-        k.x = sx + pushX * pushAmt;
-        k.y = sy + pushY * pushAmt;
-        k.speed = Math.max(35, k.speed * 0.85);
-        k.velAngle = normAngle(k.velAngle + normAngle(wpHome.angle - k.velAngle) * 0.28);
-        if (!isReplay && k.wallBumpCooldown <= 0) { audio.sfxBump(); k.wallBumpCooldown = 0.28; }
-      }
-    } else {
-      k.x = nx;
-      k.y = ny;
-    }
+    this.resolveKartWallCollision(k, nx, ny, dt, isFrozen, false, !isReplay);
 
     // Keep wpIdx locally fresh for accurate wall-slide tangents during prediction
     var wpsAll = this.track.waypoints;
@@ -758,7 +842,7 @@
     for (var i = 0; i < this.karts.length; i++) {
       var k = this.karts[i];
       var fl = (k.finished ? 1 : 0) | (k.dnf ? 2 : 0) | (k.holdingYarn ? 4 : 0) |
-        (k.wrongWayTimer > 0.7 ? 8 : 0);
+        (k.wrongWayTimer > 0.7 ? 8 : 0) | (k.swapLock ? 16 : 0);
       // Sparse exact timers (only populated when active so idle karts send null!)
       var tm = null;
       function setTm(key, val) {
@@ -967,6 +1051,7 @@
       k.dnf = !!(fl & 2);
       k.holdingYarn = !!(fl & 4);
       k.wrongWayTimer = (fl & 8) ? 1.0 : 0;
+      k.swapLock = !!(fl & 16);
       if (!isMe || this.countdownTimer <= 0) {
         k.startRevTime = d[19] || 0;
       }
@@ -1012,7 +1097,7 @@
         k.bannerTimer = 0;
       }
 
-      if (isMe && k._netInit && this.countdownTimer <= 0 && !k.finished && k.fallTimer <= 0) {
+      if (isMe && k._netInit && this.countdownTimer <= 0 && !k.finished && k.fallTimer <= 0 && !k.swapLock) {
         // Authoritative Host Reconciliation + Unacked Input Replay for ZERO steering lag!
         var sim = {
           x: d[0], y: d[1], z: d[2], vz: srvVz,
@@ -1244,7 +1329,7 @@
         }
         this.pendingInputs.length = 0;
         this._ackedPrevDrift = !!localInp.drift;
-      } else if (!localK.finished && localK.fallTimer <= 0) {
+      } else if (!localK.finished && localK.fallTimer <= 0 && !localK.swapLock) {
         this.pendingInputs.push({
           seq: seq,
           dt: dt,
@@ -1265,11 +1350,11 @@
     var previewPool = this.allowedItems.length > 0 ? this.allowedItems : ALL_ITEMS;
     for (var i = 0; i < this.karts.length; i++) {
       var k = this.karts[i];
-      var isPredictedLocal = (k === localK && k._netInit && this.countdownTimer <= 0 && !k.finished && k.fallTimer <= 0);
+      var isPredictedLocal = (k === localK && k._netInit && this.countdownTimer <= 0 && !k.finished && k.fallTimer <= 0 && !k.swapLock);
       if (k._netInit && !isPredictedLocal) {
         // Dead-reckon remote karts smoothly between 50Hz snapshots along true travel heading
         var moveAng = (k.netVelAngle !== undefined) ? k.netVelAngle : k.netAngle;
-        if (Math.abs(k.speed) > 4 && k.fallTimer <= 0) {
+        if (Math.abs(k.speed) > 4 && k.fallTimer <= 0 && !k.swapLock) {
           k.netX += Math.cos(moveAng) * k.speed * dt * 0.85;
           k.netY += Math.sin(moveAng) * k.speed * dt * 0.85;
         }
@@ -1387,6 +1472,7 @@
           boosting: localK.boostTimer > 0,
           drifting: localK.driftDir !== 0 && localK.z <= 1,
           driftCharge: localK.driftCharge,
+          giant: localK.giantTimer > 0,
           charDef: localK.charDef,
           gainScale: 1.0,
           pan: 0
@@ -1410,6 +1496,7 @@
                 boosting: rk.boostTimer > 0,
                 drifting: rk.driftDir !== 0 && rk.z <= 1,
                 driftCharge: rk.driftCharge,
+                giant: rk.giantTimer > 0,
                 charDef: rk.charDef,
                 gainScale: Math.pow(Math.max(0, 1 - dist / RANGE), 1.75) * 0.68,
                 pan: Math.max(-0.85, Math.min(0.85, lateral / 115))
@@ -1634,6 +1721,7 @@
         boosting: hkAud.boostTimer > 0,
         drifting: hkAud.driftDir !== 0 && hkAud.z <= 1,
         driftCharge: hkAud.driftCharge,
+        giant: hkAud.giantTimer > 0,
         charDef: hkAud.charDef,
         gainScale: isSplitAudio ? 0.72 : 1.0,
         pan: isSplitAudio ? (hkAud.playerIdx === 0 ? -0.25 : 0.25) : 0
@@ -1669,6 +1757,7 @@
               boosting: rkAud.boostTimer > 0,
               drifting: rkAud.driftDir !== 0 && rkAud.z <= 1,
               driftCharge: rkAud.driftCharge,
+              giant: rkAud.giantTimer > 0,
               charDef: rkAud.charDef,
               gainScale: atten,
               pan: Math.max(-0.85, Math.min(0.85, lateral / 115))
@@ -2046,6 +2135,9 @@
       return;
     }
 
+    // Animated Leash Swap holds both karts smoothly along the swap arc!
+    if (k.swapLock) return;
+
     var inp = (k.isHuman && !k.finished)
       ? this.readKartInput(k)
       : this.computeAIInput(k, dt);
@@ -2410,88 +2502,10 @@
       if (k.z <= 0) { k.z = 0; k.vz = 0; }
     }
 
-    // Move along actual sliding velocity vector!
+    // Move along actual sliding velocity vector & resolve smooth jitter-free wall sliding!
     var nx = k.x + Math.cos(k.velAngle) * k.speed * dt;
     var ny = k.y + Math.sin(k.velAngle) * k.speed * dt;
-
-    // --- FULL KART-WIDTH BARRIER COLLISION (PREVENTS WALL CLIPPING & Z-FIGHTING!) ---
-    var wallHits = 0;
-    var pushX = 0;
-    var pushY = 0;
-    if (this.track.getTerrain(nx, ny) === TERRAIN.WALL) wallHits++;
-    for (var ca = 0; ca < 8; ca++) {
-      var cRad = (ca / 8) * Math.PI * 2;
-      var cxp = nx + Math.cos(cRad) * KART_WALL_RADIUS;
-      var cyp = ny + Math.sin(cRad) * KART_WALL_RADIUS;
-      if (this.track.getTerrain(cxp, cyp) === TERRAIN.WALL) {
-        wallHits++;
-        pushX -= Math.cos(cRad);
-        pushY -= Math.sin(cRad);
-      }
-    }
-
-    if (wallHits > 0) {
-      var wpHome = this.track.waypoints[k.wpIdx];
-      // Push kart cleanly inward away from colliding barrier perimeter so full kart width stays clear!
-      var pLen = Math.hypot(pushX, pushY);
-      if (pLen > 0.1) {
-        pushX /= pLen;
-        pushY /= pLen;
-      } else {
-        var toCX = wpHome.x - k.x;
-        var toCY = wpHome.y - k.y;
-        var toCL = Math.hypot(toCX, toCY) || 1;
-        pushX = toCX / toCL;
-        pushY = toCY / toCL;
-      }
-
-      if (isFrozen) {
-        // Frozen ice block ricochets cleanly off walls!
-        var fvx = Math.cos(k.velAngle) * k.speed;
-        var fvy = Math.sin(k.velAngle) * k.speed;
-        var fDot = fvx * pushX + fvy * pushY;
-        if (fDot < 0) {
-          fvx -= 2 * fDot * pushX;
-          fvy -= 2 * fDot * pushY;
-        } else {
-          fvx = pushX * Math.max(52, Math.abs(k.speed));
-          fvy = pushY * Math.max(52, Math.abs(k.speed));
-        }
-        k.velAngle = Math.atan2(fvy, fvx);
-        k.angle = k.velAngle;
-        k.speed = Math.max(50, Math.hypot(fvx, fvy) * 0.88);
-        var fPush = Math.min(9.5, 4.5 + wallHits * 1.1);
-        k.x += pushX * fPush;
-        k.y += pushY * fPush;
-        for (var ic = 0; ic < 5; ic++) {
-          var ica = (ic / 5) * Math.PI * 2;
-          this.spawnParticle(k.x, k.y, 4, Math.cos(ica) * 38, Math.sin(ica) * 38, 44, 4, '#bae6fd', 0.38, null, 180);
-        }
-        if (this.isLocalHuman(k) && k.wallBumpCooldown <= 0) {
-          audio.sfxBounce();
-          k.wallBumpCooldown = 0.24;
-        }
-      } else {
-        var dotT = Math.cos(k.velAngle) * wpHome.tx + Math.sin(k.velAngle) * wpHome.ty;
-        var slideSpd = k.speed * Math.max(0.45, Math.abs(dotT));
-        var slideSign = dotT >= 0 ? 1 : -1;
-        var sx = k.x + wpHome.tx * slideSign * slideSpd * dt * 0.85;
-        var sy = k.y + wpHome.ty * slideSign * slideSpd * dt * 0.85;
-        var pushAmt = Math.min(7.5, 2.8 + wallHits * 0.9);
-        k.x = sx + pushX * pushAmt;
-        k.y = sy + pushY * pushAmt;
-        k.speed = Math.max(35, k.speed * 0.85);
-        k.velAngle = normAngle(k.velAngle + normAngle(wpHome.angle - k.velAngle) * 0.28);
-
-        if (this.isLocalHuman(k) && k.wallBumpCooldown <= 0) {
-          audio.sfxBump();
-          k.wallBumpCooldown = 0.28;
-        }
-      }
-    } else {
-      k.x = nx;
-      k.y = ny;
-    }
+    this.resolveKartWallCollision(k, nx, ny, dt, isFrozen, true, this.isLocalHuman(k));
 
     // --- STAMP PERSISTENT TWIN REAR-TIRE SKID MARKS ON SOLID ROAD (NEVER on water, lava, mud, or ice!) ---
     var isSkidding = (k.driftDir !== 0 && k.z <= 1 && k.speed > 55) || (k.spinTimer > 0 && k.z <= 1 && k.speed > 28);
@@ -2786,17 +2800,20 @@
       k.item = null;
       k.itemCharges = 0;
     } else if (item === 'squeaky') {
-      var sSpd = Math.max(365, k.speed + 135);
-      var sx = k.x + Math.cos(k.angle) * 18;
-      var sy = k.y + Math.sin(k.angle) * 18;
-      // Lock onto closest rival currently in the player's forward view cone!
-      var initTarget = this.findTargetInView(k, sx, sy, k.angle, 580, 0.72);
+      // Fire BACKWARD if holding brake/back, D-Pad Down, OR looking behind (rearview)!
+      var sFireBack = !!(inp && (inp.brake || inp.rear || inp.throwBack));
+      var sAng = sFireBack ? (k.angle + Math.PI) : k.angle;
+      var sSpd = sFireBack ? Math.max(365, 310 + Math.abs(k.speed) * 0.45) : Math.max(365, k.speed + 135);
+      var sx = k.x + Math.cos(sAng) * 18;
+      var sy = k.y + Math.sin(sAng) * 18;
+      // Forward shots lock onto closest rival in view; rear shots fire straight behind!
+      var initTarget = sFireBack ? null : this.findTargetInView(k, sx, sy, sAng, 580, 0.72);
       this.hazards.push({
         type: 'squeaky', owner: k,
         x: sx, y: sy,
-        vx: Math.cos(k.angle) * sSpd, vy: Math.sin(k.angle) * sSpd,
+        vx: Math.cos(sAng) * sSpd, vy: Math.sin(sAng) * sSpd,
         z: 4, vz: 58, falling: false, life: 8.0, chaseTimer: 5.0, bouncesLeft: 1,
-        homing: true, lockedTarget: initTarget, speed: sSpd, wpIdx: k.wpIdx
+        homing: !sFireBack, lockedTarget: initTarget, speed: sSpd, wpIdx: k.wpIdx
       });
       if (this.isLocalHuman(k)) {
         if (audio.sfxSqueaky) audio.sfxSqueaky();
@@ -2847,13 +2864,14 @@
       k.item = null;
       k.itemCharges = 0;
     } else if (item === 'leash') {
-      // Retractable Leash! Extends forward up to 2s; snags first rival to SWAP PLACES! Cancels on wall or timeout.
+      // Retractable Leash! Extends forward, snags rival for an animated swap, and snaps back on wall/miss/completion!
       var lsSpd = Math.max(440, k.speed + 245);
       this.hazards.push({
         type: 'leash', owner: k,
+        state: 'extend', extendTimer: 1.65, retractSpeed: Math.max(820, lsSpd * 1.9),
         x: k.x + Math.cos(k.angle) * 14, y: k.y + Math.sin(k.angle) * 14,
         vx: Math.cos(k.angle) * lsSpd, vy: Math.sin(k.angle) * lsSpd,
-        z: 5, life: 2.0, homing: false, speed: lsSpd, wpIdx: k.wpIdx
+        z: 5, life: 4.5, homing: false, speed: lsSpd, wpIdx: k.wpIdx
       });
       if (this.isLocalHuman(k) && audio.sfxLeashShoot) audio.sfxLeashShoot();
       k.item = null;
@@ -3055,6 +3073,7 @@
       for (var j = i + 1; j < karts.length; j++) {
         var a = karts[i];
         var b = karts[j];
+        if (a.swapLock || b.swapLock) continue;
         var dx = b.x - a.x;
         var dy = b.y - a.y;
         var d = Math.hypot(dx, dy);
@@ -3066,10 +3085,12 @@
           var wA = a.giantTimer > 0 ? a.weight * 3.0 : a.weight;
           var wB = b.giantTimer > 0 ? b.weight * 3.0 : b.weight;
           var totalW = wA + wB;
-          a.x -= nx * overlap * (wB / totalW) * 2;
-          a.y -= ny * overlap * (wB / totalW) * 2;
-          b.x += nx * overlap * (wA / totalW) * 2;
-          b.y += ny * overlap * (wA / totalW) * 2;
+          var ax = a.x - nx * overlap * (wB / totalW) * 2;
+          var ay = a.y - ny * overlap * (wB / totalW) * 2;
+          var bx = b.x + nx * overlap * (wA / totalW) * 2;
+          var by = b.y + ny * overlap * (wA / totalW) * 2;
+          if (!this.hasKartWallOverlap(ax, ay)) { a.x = ax; a.y = ay; }
+          if (!this.hasKartWallOverlap(bx, by)) { b.x = bx; b.y = by; }
           if (a.starTimer > 0 && b.starTimer <= 0) this.triggerSpinout(b, a);
           if (b.starTimer > 0 && a.starTimer <= 0) this.triggerSpinout(a, b);
           if (a.giantTimer > 0 && b.giantTimer <= 0 && b.starTimer <= 0) this.triggerFlatten(b, a);
@@ -3237,38 +3258,40 @@
     k.progress = (k.lap - 1) + adjS;
   };
 
-  RaceSession.prototype.swapKartPlaces = function (a, b) {
-    var wps = this.track.waypoints;
-    var oldSA = wps[a.wpIdx].s;
-    var oldSB = wps[b.wpIdx].s;
+  RaceSession.prototype.beginLeashSwap = function (hz, a, b) {
+    hz.state = 'swapping';
+    hz.target = b;
+    hz.swapT = 0;
+    hz.swapDur = 0.44;
+    hz.sparkAccum = 0;
+    hz.aStart = { x: a.x, y: a.y, z: a.z || 0, angle: a.angle, velAngle: a.velAngle, camAngle: a.camAngle, wpIdx: a.wpIdx };
+    hz.bStart = { x: b.x, y: b.y, z: b.z || 0, angle: b.angle, velAngle: b.velAngle, camAngle: b.camAngle, wpIdx: b.wpIdx };
+    var sdx = b.x - a.x;
+    var sdy = b.y - a.y;
+    var sDist = Math.hypot(sdx, sdy) || 1;
+    var arcMag = Math.min(20, Math.max(10, sDist * 0.14));
+    hz.arcX = (-sdy / sDist) * arcMag;
+    hz.arcY = (sdx / sDist) * arcMag;
+    hz.x = b.x;
+    hz.y = b.y;
+    hz.z = (b.z || 0) + 5;
+    hz.vx = 0;
+    hz.vy = 0;
+    hz.life = 2.8;
 
-    // Swap ONLY physical world position & orientation — NEVER swap lap count or sectorMask!
-    var physFields = ['x', 'y', 'z', 'angle', 'velAngle', 'camAngle', 'wpIdx'];
-    for (var f = 0; f < physFields.length; f++) {
-      var key = physFields[f];
-      var tmp = a[key];
-      a[key] = b[key];
-      b[key] = tmp;
-    }
-
-    var newSA = wps[a.wpIdx].s;
-    var newSB = wps[b.wpIdx].s;
-    this.applySwapTrackProgress(a, oldSA, newSA);
-    this.applySwapTrackProgress(b, oldSB, newSB);
-
+    a.swapLock = true;
+    b.swapLock = true;
     a.driftDir = 0; a.driftSlip = 0; a.driftCharge = 0;
     b.driftDir = 0; b.driftSlip = 0; b.driftCharge = 0;
-    a.speed = Math.max(a.speed, a.baseMaxSpeed * 0.55);
-    b.speed = Math.max(b.speed, b.baseMaxSpeed * 0.45);
 
-    // Teleport-swap sparkle bursts at BOTH swapped karts!
+    // Initial snag sparkle bursts at both karts!
     var cols = ['#38f2ff', '#ffd54f', '#ffffff', '#2dd4bf'];
     var pair = [a, b];
     for (var p = 0; p < 2; p++) {
       var pk = pair[p];
-      for (var s = 0; s < 8; s++) {
-        var ang = (s / 8) * Math.PI * 2;
-        this.spawnParticle(pk.x, pk.y, pk.z + 8, Math.cos(ang) * 52, Math.sin(ang) * 52, 55, 5, cols[s % cols.length], 0.55, null, 150);
+      for (var s = 0; s < 6; s++) {
+        var ang = (s / 6) * Math.PI * 2;
+        this.spawnParticle(pk.x, pk.y, pk.z + 8, Math.cos(ang) * 44, Math.sin(ang) * 44, 48, 4.5, cols[s % cols.length], 0.45, null, 150);
       }
     }
     this.addScore(a, 150, 'LEASH SWAP!');
@@ -3288,6 +3311,42 @@
     }
   };
 
+  RaceSession.prototype.finishLeashSwap = function (a, b, aStart, bStart) {
+    var wps = this.track.waypoints;
+    var oldSA = wps[aStart.wpIdx].s;
+    var oldSB = wps[bStart.wpIdx].s;
+
+    // Land BOTH karts cleanly on their exact swapped positions & orientations (preserving lap/sector integrity!)
+    a.x = bStart.x; a.y = bStart.y; a.z = bStart.z;
+    a.angle = bStart.angle; a.velAngle = bStart.velAngle; a.camAngle = bStart.camAngle; a.wpIdx = bStart.wpIdx;
+
+    b.x = aStart.x; b.y = aStart.y; b.z = aStart.z;
+    b.angle = aStart.angle; b.velAngle = aStart.velAngle; b.camAngle = aStart.camAngle; b.wpIdx = aStart.wpIdx;
+
+    var newSA = wps[a.wpIdx].s;
+    var newSB = wps[b.wpIdx].s;
+    this.applySwapTrackProgress(a, oldSA, newSA);
+    this.applySwapTrackProgress(b, oldSB, newSB);
+
+    a.swapLock = false;
+    b.swapLock = false;
+    a.driftDir = 0; a.driftSlip = 0; a.driftCharge = 0;
+    b.driftDir = 0; b.driftSlip = 0; b.driftCharge = 0;
+    a.speed = Math.max(a.speed, a.baseMaxSpeed * 0.55);
+    b.speed = Math.max(b.speed, b.baseMaxSpeed * 0.45);
+
+    // Arrival sparkle bursts at both swapped karts!
+    var cols = ['#38f2ff', '#ffd54f', '#ffffff', '#2dd4bf'];
+    var pair = [a, b];
+    for (var p = 0; p < 2; p++) {
+      var pk = pair[p];
+      for (var s = 0; s < 8; s++) {
+        var ang = (s / 8) * Math.PI * 2;
+        this.spawnParticle(pk.x, pk.y, pk.z + 8, Math.cos(ang) * 52, Math.sin(ang) * 52, 55, 5, cols[s % cols.length], 0.50, null, 150);
+      }
+    }
+  };
+
   RaceSession.prototype.updateHazards = function (dt) {
     var TERRAIN = window.MaxiCart.TERRAIN;
     var wps = this.track.waypoints;
@@ -3296,7 +3355,14 @@
     for (var i = this.hazards.length - 1; i >= 0; i--) {
       var hz = this.hazards[i];
       hz.life -= dt;
-      if (hz.life <= 0) { this.hazards.splice(i, 1); continue; }
+      if (hz.life <= 0) {
+        if (hz.type === 'leash' && hz.state === 'swapping') {
+          if (hz.owner) hz.owner.swapLock = false;
+          if (hz.target) hz.target.swapLock = false;
+        }
+        this.hazards.splice(i, 1);
+        continue;
+      }
 
       // --- FALLING TURKEY EGG: DROPS ONTO LEADER & KNOCKS OUT NEARBY PLAYERS! ---
       if (hz.type === 'egg') {
@@ -3458,25 +3524,119 @@
         continue;
       }
 
-      // --- RETRACTABLE LEASH: EXTENDS FORWARD, SNAGS FIRST RIVAL TO SWAP PLACES! ---
+      // --- RETRACTABLE LEASH: EXTENDS -> ANIMATED SWAP WITH ATTACHED LEASH -> SNAPS BACK TO PLAYER! ---
       if (hz.type === 'leash') {
+        var lState = hz.state || 'extend';
+
+        // PHASE 3: Snap / zip rapidly back to the owner kart (after wall hit, miss, or completed swap!)
+        if (lState === 'retract') {
+          if (!hz.owner || hz.owner.finished || hz.owner.fallTimer > 0) {
+            this.hazards.splice(i, 1);
+            continue;
+          }
+          var rdx = hz.owner.x - hz.x;
+          var rdy = hz.owner.y - hz.y;
+          var rDist = Math.hypot(rdx, rdy);
+          var rSpd = hz.retractSpeed || 860;
+          var rStep = rSpd * dt;
+          if (rDist <= Math.max(16, rStep)) {
+            this.hazards.splice(i, 1);
+            continue;
+          }
+          hz.vx = (rdx / rDist) * rSpd;
+          hz.vy = (rdy / rDist) * rSpd;
+          hz.x += hz.vx * dt;
+          hz.y += hz.vy * dt;
+          hz.z += (((hz.owner.z || 0) + 5) - (hz.z || 5)) * Math.min(1, dt * 14);
+          continue;
+        }
+
+        // PHASE 2: Animate BOTH karts smoothly swapping places while the golden leash stays attached!
+        if (lState === 'swapping') {
+          var sa = hz.owner;
+          var sb = hz.target;
+          if (!sa || !sb || sa.finished || sb.finished) {
+            if (sa) sa.swapLock = false;
+            if (sb) sb.swapLock = false;
+            this.hazards.splice(i, 1);
+            continue;
+          }
+          hz.swapT = Math.min(1, (hz.swapT || 0) + dt / (hz.swapDur || 0.44));
+          var st = hz.swapT;
+          var u = st < 0.5 ? (2 * st * st) : (1 - Math.pow(-2 * st + 2, 2) * 0.5);
+          var arch = Math.sin(u * Math.PI);
+          var aS = hz.aStart;
+          var bS = hz.bStart;
+
+          var axBase = aS.x + (bS.x - aS.x) * u;
+          var ayBase = aS.y + (bS.y - aS.y) * u;
+          var axArc = axBase + hz.arcX * arch;
+          var ayArc = ayBase + hz.arcY * arch;
+          if (this.hasKartWallOverlap(axArc, ayArc)) { sa.x = axBase; sa.y = ayBase; }
+          else { sa.x = axArc; sa.y = ayArc; }
+          sa.z = aS.z + (bS.z - aS.z) * u + arch * 9;
+          sa.angle = normAngle(aS.angle + normAngle(bS.angle - aS.angle) * u);
+          sa.velAngle = normAngle(aS.velAngle + normAngle(bS.velAngle - aS.velAngle) * u);
+          sa.camAngle = normAngle(aS.camAngle + normAngle(bS.camAngle - aS.camAngle) * u);
+
+          var bxBase = bS.x + (aS.x - bS.x) * u;
+          var byBase = bS.y + (aS.y - bS.y) * u;
+          var bxArc = bxBase - hz.arcX * arch;
+          var byArc = byBase - hz.arcY * arch;
+          if (this.hasKartWallOverlap(bxArc, byArc)) { sb.x = bxBase; sb.y = byBase; }
+          else { sb.x = bxArc; sb.y = byArc; }
+          sb.z = bS.z + (aS.z - bS.z) * u + arch * 9;
+          sb.angle = normAngle(bS.angle + normAngle(aS.angle - bS.angle) * u);
+          sb.velAngle = normAngle(bS.velAngle + normAngle(aS.velAngle - bS.velAngle) * u);
+          sb.camAngle = normAngle(bS.camAngle + normAngle(aS.camAngle - bS.camAngle) * u);
+
+          // Keep clasp attached cleanly to the snagged kart throughout the swap!
+          hz.x = sb.x;
+          hz.y = sb.y;
+          hz.z = (sb.z || 0) + 5;
+          hz.vx = 0;
+          hz.vy = 0;
+
+          hz.sparkAccum = (hz.sparkAccum || 0) + dt;
+          if (hz.sparkAccum >= 0.055) {
+            hz.sparkAccum = 0;
+            this.spawnParticle(sa.x, sa.y, sa.z + 6, (Math.random() - 0.5) * 24, (Math.random() - 0.5) * 24, 24, 3.8, '#38f2ff', 0.28, 'sparkle');
+            this.spawnParticle(sb.x, sb.y, sb.z + 6, (Math.random() - 0.5) * 24, (Math.random() - 0.5) * 24, 24, 3.8, '#ffd54f', 0.28, 'sparkle');
+          }
+
+          if (hz.swapT >= 1) {
+            this.finishLeashSwap(sa, sb, aS, bS);
+            // Release clasp from rival and animate the leash snapping back to the player!
+            hz.x = sb.x;
+            hz.y = sb.y;
+            hz.z = (sb.z || 0) + 5;
+            hz.target = null;
+            hz.state = 'retract';
+            hz.retractSpeed = Math.max(860, (hz.speed || 500) * 2.0);
+            hz.life = 1.5;
+          }
+          continue;
+        }
+
+        // PHASE 1: Extend forward along velocity vector
+        hz.extendTimer = (hz.extendTimer !== undefined ? hz.extendTimer : 1.65) - dt;
         var lStepDist = Math.hypot(hz.vx * dt, hz.vy * dt);
         var lSubs = Math.max(1, Math.min(4, Math.ceil(lStepDist / 7)));
         var lSubDt = dt / lSubs;
-        var lCanceled = false;
+        var lHitWall = false;
         var lSnagged = null;
 
         for (var ls = 0; ls < lSubs; ls++) {
           var lnx = hz.x + hz.vx * lSubDt;
           var lny = hz.y + hz.vy * lSubDt;
           if (this.track.getTerrain(lnx, lny) === TERRAIN.WALL) {
-            // Canceled on wall impact!
+            // Bounce spark + snap leash back to player instead of vanishing!
             for (var wp2 = 0; wp2 < 5; wp2++) {
               var wa2 = (wp2 / 5) * Math.PI * 2;
               this.spawnParticle(lnx, lny, 5, Math.cos(wa2) * 35, Math.sin(wa2) * 35, 35, 3.5, '#ffd54f', 0.35, null, 150);
             }
             if (hz.owner && this.isLocalHuman(hz.owner)) window.MaxiCart.Audio.sfxBounce();
-            lCanceled = true;
+            lHitWall = true;
             break;
           }
           hz.x = lnx;
@@ -3485,7 +3645,7 @@
           // Contact check against every rival along clasp tip & leash cord!
           for (var lk = 0; lk < this.karts.length; lk++) {
             var lCand = this.karts[lk];
-            if (lCand === hz.owner || lCand.finished || lCand.fallTimer > 0) continue;
+            if (lCand === hz.owner || lCand.finished || lCand.fallTimer > 0 || lCand.swapLock) continue;
             var dTip = Math.hypot(lCand.x - hz.x, lCand.y - hz.y);
             var dSeg = hz.owner ? pointToSegDist(lCand.x, lCand.y, hz.owner.x, hz.owner.y, hz.x, hz.y) : dTip;
             if (dTip < 16 || dSeg < 12) {
@@ -3496,13 +3656,14 @@
           if (lSnagged) break;
         }
 
-        if (lSnagged && hz.owner && !hz.owner.finished && hz.owner.fallTimer <= 0) {
-          this.swapKartPlaces(hz.owner, lSnagged);
-          this.hazards.splice(i, 1);
+        if (lSnagged && hz.owner && !hz.owner.finished && hz.owner.fallTimer <= 0 && !hz.owner.swapLock) {
+          this.beginLeashSwap(hz, hz.owner, lSnagged);
           continue;
         }
-        if (lCanceled) {
-          this.hazards.splice(i, 1);
+        if (lHitWall || hz.extendTimer <= 0) {
+          hz.state = 'retract';
+          hz.retractSpeed = Math.max(860, (hz.speed || 500) * 2.0);
+          hz.life = 1.5;
           continue;
         }
         continue;
@@ -3716,7 +3877,7 @@
         var k = this.karts[ki];
         var grace = hz.type === 'yarn' ? 34.4 : (hz.type === 'tennis' ? 11.75 : 7.75);
         if (k === hz.owner && hz.life > grace) continue;
-        if (k.z > 8 || k.fallTimer > 0) continue;
+        if (k.z > 8 || k.fallTimer > 0 || k.swapLock) continue;
 
         // Held Yarn Shield blocks incoming Tennis Ball & Squeaky Toy attacks!
         if (k.holdingYarn && k.item === 'yarn' && (hz.type === 'tennis' || hz.type === 'squeaky')) {
