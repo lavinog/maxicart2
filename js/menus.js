@@ -767,7 +767,7 @@
     var cards = [
       {
         id: 'mp_2p',
-        pill: 'READY',
+        pill: 'LOCAL 2P',
         pillBg: '#0f3d24',
         pillBorder: '#4ade80',
         pillText: '#8ce99a',
@@ -777,35 +777,35 @@
         border: '#ffd54f',
         titleCol: '#ffd54f',
         action: 'start-2p',
-        isDefault: true
+        isDefault: !app.mpJoinMode
       },
       {
-        id: 'mp_lan',
-        pill: 'READY',
-        pillBg: '#0f3d24',
-        pillBorder: '#38bdf8',
-        pillText: '#7ce8ff',
-        title: 'LOCAL NET',
-        sub: 'P2P WI-FI / LAN',
-        desc: 'DIRECT PEER-TO-PEER RACING ON THE SAME NETWORK (NO SERVER).',
-        border: '#38bdf8',
-        titleCol: '#56c2ff',
-        action: 'open-mp-lan',
-        isDefault: false
-      },
-      {
-        id: 'mp_online',
-        pill: 'READY',
+        id: 'mp_host',
+        pill: 'ONLINE 1-4P',
         pillBg: '#2b1647',
         pillBorder: '#c084fc',
         pillText: '#e9d5ff',
-        title: 'ONLINE',
-        sub: 'ROOM CODES',
-        desc: 'HOST OR JOIN FRIENDS OVER THE INTERNET VIA 5-CHAR CODE.',
+        title: 'HOST ROOM',
+        sub: 'CREATE CODE',
+        desc: 'CREATE A 5-CHAR ROOM CODE AND PICK TRACK, CC & RULES.',
         border: '#c084fc',
         titleCol: '#d8adff',
-        action: 'open-mp-online',
+        action: 'mp-host-online',
         isDefault: false
+      },
+      {
+        id: 'mp_join',
+        pill: 'ONLINE P2-P4',
+        pillBg: '#0d2b45',
+        pillBorder: '#38bdf8',
+        pillText: '#7ce8ff',
+        title: 'JOIN ROOM',
+        sub: 'ENTER CODE',
+        desc: 'ENTER A HOST ROOM CODE BELOW TO JOIN A FRIEND ONLINE.',
+        border: '#38bdf8',
+        titleCol: '#56c2ff',
+        action: 'mp-join-prompt',
+        isDefault: !!app.mpJoinMode
       }
     ];
 
@@ -815,17 +815,18 @@
         var cx = startX + idx * (cw + gap);
         var hovered = self.hoverId === c.id;
         var focused = self.focusId === c.id;
-        var dy = hovered ? -2 : 0;
+        var activeJoin = (c.id === 'mp_join' && app.mpJoinMode);
+        var dy = (hovered || activeJoin) ? -2 : 0;
 
         ctx.fillStyle = '#0e152b';
         ctx.fillRect(cx, cardY + 3, cw, ch);
-        ctx.fillStyle = hovered ? '#243568' : '#18244a';
+        ctx.fillStyle = (hovered || activeJoin) ? '#243568' : '#18244a';
         ctx.fillRect(cx, cardY + dy, cw, ch - 2);
-        ctx.strokeStyle = hovered ? '#ffffff' : c.border;
+        ctx.strokeStyle = (hovered || activeJoin) ? '#ffffff' : c.border;
         ctx.lineWidth = 2;
         ctx.strokeRect(cx + 1, cardY + dy + 1, cw - 2, ch - 4);
 
-        self.drawPill(ctx, cx + 36, cardY + dy + 12, 100, 14, c.pill, c.pillBg, c.pillBorder, c.pillText);
+        self.drawPill(ctx, cx + 30, cardY + dy + 12, 112, 14, c.pill, c.pillBg, c.pillBorder, c.pillText);
 
         txt(ctx, c.title, cx + cw * 0.5, cardY + dy + 42, 2, c.titleCol, 'center', '#090c18');
         txt(ctx, c.sub, cx + cw * 0.5, cardY + dy + 68, 1, '#ffffff', 'center', '#090c18');
@@ -839,104 +840,51 @@
       })(this, cards[i], i);
     }
 
-    // Bottom info / status bar
-    var fx = px + 14, fy = py + 252, fw = pw - 28, fh = 56;
-    ctx.fillStyle = '#101833';
-    ctx.fillRect(fx, fy, fw, fh);
-    ctx.strokeStyle = '#3a4e8c';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(fx + 0.5, fy + 0.5, fw - 1, fh - 1);
+    // Bottom info / status bar (hidden while #mp-code-overlay Join Room input is open in this bay!)
+    if (!app.mpOverlayVisible) {
+      var fx = px + 14, fy = py + 252, fw = pw - 28, fh = 56;
+      ctx.fillStyle = '#101833';
+      ctx.fillRect(fx, fy, fw, fh);
+      ctx.strokeStyle = '#3a4e8c';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(fx + 0.5, fy + 0.5, fw - 1, fh - 1);
 
-    var noteTitle = app.mpStatusTitle || 'CHOOSE A MULTIPLAYER MODE';
-    var noteDesc = app.mpStatusDesc || '2P SPLIT-SCREEN, SERVERLESS LAN P2P (UP TO 4P), OR ONLINE ROOM CODES (UP TO 4P).';
-    txt(ctx, noteTitle, fx + 12, fy + 11, 1, '#ffd54f', 'left', '#090c18');
-    drawWrapped(ctx, noteDesc, fx + 12, fy + 26, fw - 24, 1, 11, '#c8d8ff', 'left', '#090c18', 2);
+      var noteTitle = app.mpStatusTitle || 'CHOOSE A MULTIPLAYER MODE';
+      var noteDesc = app.mpStatusDesc || '2P SPLIT-SCREEN ON ONE DEVICE, OR HOST / JOIN AN ONLINE ROOM CODE (UP TO 4 PLAYERS).';
+      txt(ctx, noteTitle, fx + 12, fy + 11, 1, '#ffd54f', 'left', '#090c18');
+      drawWrapped(ctx, noteDesc, fx + 12, fy + 26, fw - 24, 1, 11, '#c8d8ff', 'left', '#090c18', 2);
+    }
   };
 
-  // --- SCREEN 1C: LOCAL NET (P2P LAN) & ONLINE ROOM CODE LOBBY ---
+  // --- SCREEN 1C: ONLINE ROOM CODE LOBBY ---
   CanvasMenus.prototype.renderMultiplayerLobby = function (ctx, app, actions) {
     this.drawBackdrop(ctx, 0.62);
     var px = 16, py = 8, pw = 608, ph = 344;
     var net = window.MaxiCart.Net;
-    var isOnline = (app.mpTransport === 'online');
-    var accent = isOnline ? '#c084fc' : '#38bdf8';
+    var accent = '#c084fc';
     this.drawPanel(ctx, px, py, pw, ph, accent);
 
     this.drawButton(ctx, 'mpl_leave', px + 10, py + 8, 66, 20, 'LEAVE', 'danger', {
       onClick: function () { actions.action('mp-leave'); }
     });
-    var hdr = isOnline ? 'ONLINE ROOM LOBBY' : 'LOCAL NETWORK P2P LOBBY';
-    txt(ctx, hdr, 320, py + 11, 2, '#ffd54f', 'center', '#090c18');
+    txt(ctx, 'ONLINE ROOM LOBBY', 320, py + 11, 2, '#ffd54f', 'center', '#090c18');
 
-    var rightPill = isOnline
-      ? (net.roomCode ? ('ROOM ' + net.roomCode) : 'WEBRTC ONLINE')
-      : 'OFFLINE P2P';
-    this.drawPill(ctx, px + pw - 118, py + 8, 108, 20, rightPill, '#17244d', accent, isOnline ? '#e9d5ff' : '#7ce8ff');
+    var rightPill = net.roomCode ? ('ROOM ' + net.roomCode) : 'ONLINE ROOM';
+    this.drawPill(ctx, px + pw - 118, py + 8, 108, 20, rightPill, '#17244d', accent, '#e9d5ff');
 
-    // STATE A: Choose HOST or JOIN
+    // Connecting / Disconnected fallback state (Host/Join selection now lives on the Multiplayer menu!)
     if (net.role === 'none') {
-      var cY = py + 48, cW = 280, cH = 170, cGap = 16, cX0 = px + 16;
-      var roleCards = [
-        {
-          id: 'mpl_host',
-          title: isOnline ? 'HOST ONLINE ROOM' : 'HOST LAN GAME',
-          badge: 'PLAYER 1 (HOST)',
-          desc: isOnline
-            ? 'CREATE A 5-CHARACTER ROOM CODE AND PICK TRACK, CC & RULES.'
-            : 'GENERATE AN OFFLINE INVITE CODE FOR FRIENDS ON YOUR WI-FI/LAN.',
-          col: '#ffd54f',
-          act: isOnline ? 'mp-host-online' : 'mp-host-lan',
-          isDef: !app.mpJoinMode
-        },
-        {
-          id: 'mpl_join',
-          title: isOnline ? 'JOIN ROOM CODE' : 'JOIN LAN GAME',
-          badge: 'GUEST (P2 - P4)',
-          desc: isOnline
-            ? 'ENTER A HOST ROOM CODE BELOW TO CONNECT DIRECTLY OVER WEBRTC.'
-            : 'PASTE A HOST INVITE CODE BELOW TO GENERATE YOUR REPLY CODE.',
-          col: accent,
-          act: 'mp-join-prompt',
-          isDef: !!app.mpJoinMode
-        }
-      ];
-      for (var rc = 0; rc < 2; rc++) {
-        (function (self, card, idx) {
-          var cx = cX0 + idx * (cW + cGap);
-          var hov = self.hoverId === card.id;
-          var foc = self.focusId === card.id;
-          var activeJoin = (idx === 1 && app.mpJoinMode);
-          ctx.fillStyle = (hov || activeJoin) ? '#223366' : '#141e40';
-          ctx.fillRect(cx, cY, cW, cH);
-          ctx.strokeStyle = (hov || activeJoin) ? '#ffffff' : card.col;
-          ctx.lineWidth = 2;
-          ctx.strokeRect(cx + 1, cY + 1, cW - 2, cH - 2);
-
-          self.drawPill(ctx, cx + 68, cY + 14, 144, 16, card.badge, '#0d152e', card.col, card.col);
-          txt(ctx, card.title, cx + cW * 0.5, cY + 48, 2, card.col, 'center', '#090c18');
-          drawWrapped(ctx, card.desc, cx + cW * 0.5, cY + 86, cW - 28, 1, 13, '#c8d8ff', 'center', '#090c18', 4);
-
-          self.drawFocusOutline(ctx, cx, cY, cW, cH, foc);
-          self.addHit(card.id, cx, cY, cW, cH, {
-            isDefault: card.isDef,
-            onClick: function () { actions.action(card.act); }
-          });
-        })(this, roleCards[rc], rc);
-      }
-
-      // Bottom bay hint when input bar isn't open
-      if (!app.mpJoinMode) {
-        ctx.fillStyle = '#101833';
-        ctx.fillRect(px + 16, py + 232, pw - 32, 72);
-        ctx.strokeStyle = '#364a85';
-        ctx.strokeRect(px + 16.5, py + 232.5, pw - 33, 71);
-        var tipA = isOnline
-          ? 'TIP: ONLINE MODE USES FREE WEBRTC STUN + SIGNALING RELAY (OR CUSTOM ?SIGNAL=WS://...).'
-          : 'TIP: LOCAL NET WORKS 100% OFFLINE WITH ZERO SERVERS — EVEN OVER FILE:// IN CHROME!';
-        var tipB = 'UP TO 4 HUMAN PLAYERS + AI RIVALS ON FULL-SCREEN 60FPS MODE 7 VIEWPORTS.';
-        drawWrapped(ctx, tipA, px + 26, py + 246, pw - 52, 1, 12, '#9be0ff', 'left', '#090c18', 2);
-        drawWrapped(ctx, tipB, px + 26, py + 276, pw - 52, 1, 12, '#c8d8ff', 'left', '#090c18', 2);
-      }
+      ctx.fillStyle = '#101834';
+      ctx.fillRect(px + 24, py + 84, pw - 48, 138);
+      ctx.strokeStyle = net.error ? '#ff758a' : accent;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px + 25, py + 85, pw - 50, 136);
+      txt(ctx, net.error ? 'CONNECTION FAILED' : 'CONNECTING TO ROOM...', 320, py + 112, 2, net.error ? '#ff758a' : '#ffd54f', 'center', '#090c18');
+      drawWrapped(ctx, net.error || net.status || 'PLEASE WAIT...', 320, py + 144, pw - 88, 1, 12, '#c8d8ff', 'center', '#090c18', 3);
+      this.drawButton(ctx, 'mpl_back_mp', 236, py + 184, 168, 26, 'BACK TO MULTIPLAYER', 'primary', {
+        isDefault: true,
+        onClick: function () { actions.action('mp-leave'); }
+      });
     } else {
       // STATE B: ACTIVE HOST OR CLIENT LOBBY
       var isHost = (net.role === 'host');
@@ -1076,19 +1024,11 @@
       ctx.strokeRect(rx + 0.5, ay + 0.5, rw - 1, 87);
 
       if (isHost) {
-        if (isOnline) {
-          txt(ctx, 'SHARE ROOM CODE:', rx + 10, ay + 10, 1, '#c8d8ff', 'left', '#090c18');
-          txt(ctx, net.roomCode || '.....', rx + 126, ay + 7, 2, '#ffd54f', 'left', '#090c18');
-          this.drawButton(ctx, 'mpl_copy_room', rx + rw - 66, ay + 6, 58, 22, 'COPY', 'accent', {
-            onClick: function () { actions.action('mp-copy-room'); }
-          });
-        } else {
-          var nextSlot = net.findFreeSlot();
-          var invLbl = nextSlot > 0 ? ('+ INVITE P' + (nextSlot + 1) + ' (LAN CODE)') : 'LOBBY FULL (4/4)';
-          this.drawButton(ctx, 'mpl_lan_inv', rx + 8, ay + 8, rw - 16, 26, invLbl, 'accent', {
-            onClick: function () { actions.action('mp-lan-invite'); }
-          });
-        }
+        txt(ctx, 'SHARE ROOM CODE:', rx + 10, ay + 10, 1, '#c8d8ff', 'left', '#090c18');
+        txt(ctx, net.roomCode || '.....', rx + 126, ay + 7, 2, '#ffd54f', 'left', '#090c18');
+        this.drawButton(ctx, 'mpl_copy_room', rx + rw - 66, ay + 6, 58, 22, 'COPY', 'accent', {
+          onClick: function () { actions.action('mp-copy-room'); }
+        });
         var startLbl = pCnt <= 1
           ? 'START RACE (SOLO/WAIT)'
           : (allReady ? ('START ' + pCnt + 'P RACE!') : ('START (' + rCnt + '/' + pCnt + ' READY)'));
@@ -1115,8 +1055,7 @@
           );
         } else {
           txt(ctx, 'HANDSHAKING...', rx + rw * 0.5, ay + 16, 2, '#ffd54f', 'center', '#090c18');
-          var waitSub = isOnline ? 'CONNECTING TO HOST OVER WEBRTC...' : 'COPY YOUR REPLY CODE BELOW BACK TO THE HOST!';
-          drawWrapped(ctx, waitSub, rx + rw * 0.5, ay + 46, rw - 24, 1, 11, '#c8d8ff', 'center', '#090c18', 3);
+          drawWrapped(ctx, 'CONNECTING TO HOST OVER WEBRTC...', rx + rw * 0.5, ay + 46, rw - 24, 1, 11, '#c8d8ff', 'center', '#090c18', 3);
         }
       }
 
@@ -1152,9 +1091,7 @@
         }
 
         var bTip = isHost
-          ? (isOnline
-            ? 'FRIENDS ENTER YOUR 5-LETTER ROOM CODE UNDER MULTIPLAYER -> ONLINE -> JOIN.'
-            : 'CLICK + INVITE TO CONNECT ANOTHER PLAYER ON YOUR LAN, OR CLICK START RACE!')
+          ? 'FRIENDS ENTER YOUR 5-LETTER ROOM CODE UNDER MULTIPLAYER -> JOIN ROOM.'
           : 'CONNECTED DIRECTLY PEER-TO-PEER! USE YOUR NORMAL CONTROLS (WASD / ARROWS / GAMEPAD / TOUCH).';
         drawWrapped(ctx, bTip, px + 22, py + 271, pw - 44, 1, 11, '#a8c4ff', 'left', '#090c18', 2);
       }

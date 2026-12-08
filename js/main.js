@@ -50,7 +50,7 @@
     var box = $('mp-code-overlay');
     if (!box) return;
     var net = window.MaxiCart.Net;
-    if (app.screen !== 'mp_lobby' || !net) {
+    if (app.screen !== 'mp' || !app.mpJoinMode || !net) {
       box.classList.add('hidden');
       app.mpOverlayVisible = false;
       return;
@@ -58,45 +58,17 @@
 
     var outRow = $('mp-out-row');
     var inRow = $('mp-in-row');
-    var outLbl = $('mp-out-label');
     var inLbl = $('mp-in-label');
-    var outInp = $('mp-out-code');
     var inInp = $('mp-in-code');
     var submitBtn = $('mp-submit-btn');
 
-    var showOut = false;
-    var showIn = false;
-
-    if (net.role === 'none') {
-      if (app.mpJoinMode) {
-        showIn = true;
-        if (inLbl) inLbl.textContent = app.mpTransport === 'online' ? 'ROOM' : 'INVITE';
-        if (inInp) inInp.placeholder = app.mpTransport === 'online' ? 'ENTER 5-CHAR ROOM CODE...' : 'PASTE HOST INVITE CODE (MC2O...)';
-        if (submitBtn) submitBtn.textContent = app.mpTransport === 'online' ? 'JOIN' : 'REPLY';
-      }
-    } else if (net.role === 'host' && net.transport === 'lan') {
-      if (net.outgoingCode) {
-        showOut = true;
-        showIn = true;
-        if (outLbl) outLbl.textContent = 'INVITE';
-        if (outInp && outInp.value !== net.outgoingCode) outInp.value = net.outgoingCode;
-        if (inLbl) inLbl.textContent = 'REPLY';
-        if (inInp) inInp.placeholder = 'PASTE GUEST REPLY CODE (MC2A...)';
-        if (submitBtn) submitBtn.textContent = 'LINK';
-      }
-    } else if (net.role === 'client' && net.transport === 'lan') {
-      if (net.outgoingCode && !(net.clientLink && net.clientLink.connected)) {
-        showOut = true;
-        if (outLbl) outLbl.textContent = 'REPLY';
-        if (outInp && outInp.value !== net.outgoingCode) outInp.value = net.outgoingCode;
-      }
-    }
-
-    if (outRow) outRow.classList.toggle('hidden', !showOut);
-    if (inRow) inRow.classList.toggle('hidden', !showIn);
-    var vis = showOut || showIn;
-    box.classList.toggle('hidden', !vis);
-    app.mpOverlayVisible = vis;
+    if (inLbl) inLbl.textContent = 'ROOM';
+    if (inInp) inInp.placeholder = 'ENTER 5-CHAR ROOM CODE...';
+    if (submitBtn) submitBtn.textContent = 'JOIN';
+    if (outRow) outRow.classList.add('hidden');
+    if (inRow) inRow.classList.remove('hidden');
+    box.classList.remove('hidden');
+    app.mpOverlayVisible = true;
   }
 
   function showScreen(name, defaultFocusId) {
@@ -397,7 +369,14 @@
       return;
     }
     if (!silent) window.MaxiCart.Audio.sfxClick();
-    if (app.screen === 'mp') showScreen('title', 'title_mp');
+    if (app.screen === 'mp') {
+      if (app.mpJoinMode) {
+        app.mpJoinMode = false;
+        syncMpOverlay();
+      } else {
+        showScreen('title', 'title_mp');
+      }
+    }
     else if (app.screen === 'mp_lobby') {
       if (window.MaxiCart.Net) window.MaxiCart.Net.disconnect(true);
       app.mpJoinMode = false;
@@ -440,46 +419,24 @@
       else if (act === 'open-mp') {
         app.mpStatusTitle = '';
         app.mpStatusDesc = '';
-        showScreen('mp', 'mp_2p');
-      }
-      else if (act === 'open-mp-lan') {
-        app.mpTransport = 'lan';
-        app.mpJoinMode = false;
-        if (window.MaxiCart.Net) window.MaxiCart.Net.disconnect(true);
-        showScreen('mp_lobby', 'mpl_host');
-      }
-      else if (act === 'open-mp-online') {
         app.mpTransport = 'online';
         app.mpJoinMode = false;
-        if (window.MaxiCart.Net) window.MaxiCart.Net.disconnect(true);
-        showScreen('mp_lobby', 'mpl_host');
+        showScreen('mp', 'mp_2p');
       }
       else if (act === 'mp-leave') {
         if (window.MaxiCart.Net) window.MaxiCart.Net.disconnect(true);
         app.mpJoinMode = false;
         showScreen('mp', 'mp_2p');
       }
-      else if (act === 'mp-host-lan') {
-        app.mpJoinMode = false;
-        if ($('mp-in-code')) $('mp-in-code').value = '';
-        window.MaxiCart.Net.hostLanInvite(app.p1Char, app.cc, app.selectedTrack).then(function () {
-          syncMpOverlay();
-        }).catch(function () { syncMpOverlay(); });
-        syncMpOverlay();
-      }
-      else if (act === 'mp-lan-invite') {
-        if ($('mp-in-code')) $('mp-in-code').value = '';
-        window.MaxiCart.Net.hostLanInvite(app.p1Char, app.cc, app.selectedTrack).then(function () {
-          syncMpOverlay();
-        }).catch(function () { syncMpOverlay(); });
-        syncMpOverlay();
-      }
       else if (act === 'mp-host-online') {
+        app.mpTransport = 'online';
         app.mpJoinMode = false;
+        if (window.MaxiCart.Net) window.MaxiCart.Net.disconnect(true);
         window.MaxiCart.Net.hostOnlineRoom(app.p1Char, app.cc, app.selectedTrack);
-        syncMpOverlay();
+        showScreen('mp_lobby', 'mpl_start');
       }
       else if (act === 'mp-join-prompt') {
+        app.mpTransport = 'online';
         app.mpJoinMode = true;
         if ($('mp-in-code')) $('mp-in-code').value = '';
         syncMpOverlay();
@@ -1011,20 +968,11 @@
       if (!val) return;
       window.MaxiCart.Audio.unlock();
       window.MaxiCart.Audio.sfxClick();
-      if (net.role === 'host' && net.transport === 'lan') {
-        net.hostLanAcceptReply(val).then(function () {
-          inInp.value = '';
-          syncMpOverlay();
-        }).catch(function () { syncMpOverlay(); });
-      } else if (app.mpTransport === 'lan') {
-        net.clientLanJoinOffer(val).then(function () {
-          inInp.value = '';
-          syncMpOverlay();
-        }).catch(function () { syncMpOverlay(); });
-      } else if (app.mpTransport === 'online') {
-        net.joinOnlineRoom(val);
-        syncMpOverlay();
-      }
+      app.mpTransport = 'online';
+      app.mpJoinMode = false;
+      net.disconnect(true);
+      net.joinOnlineRoom(val);
+      showScreen('mp_lobby', 'mpl_ready');
     }
 
     if (copyBtn && outInp) {
