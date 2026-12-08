@@ -669,12 +669,10 @@
       px(ctx, 36, 33 + y, 2, 7, '#dce4f2');
       px(ctx, 36, 37 + y, 3, 3, '#1e222e');
 
-      // Main Sculpted Body Shell
+      // Main Sculpted Body Shell (rear spoiler drawn after driver & tail so driver never clips through it!)
       boxOut(ctx, 13, 30 + y, 30, 15, c.kartTrim, '#10131e');
       px(ctx, 15, 31 + y, 26, 12, c.kartColor);
       px(ctx, 17, 31 + y, 22, 4, c.accentColor);
-      boxOut(ctx, 12, 27 + y, 32, 4, c.kartColor, '#10131e');
-      px(ctx, 14, 28 + y, 28, 1, c.accentColor);
 
       px(ctx, 25, 31 + y, 6, 11, c.kartTrim);
       px(ctx, 26, 32 + y, 4, 9, '#ffffff');
@@ -689,12 +687,10 @@
       px(ctx, 11, 41 + y, 30, 3, '#3b4052');
       drawRollingTire(ctx, 5, 34 + y, 10, 15, frame);
       drawRollingTire(ctx, 37, 33 + y, 10, 15, (frame + 1) % 4);
-      // Sculpted body shell & matching rear spoiler
+      // Sculpted body shell (rear spoiler drawn after driver & tail so driver never clips through it!)
       boxOut(ctx, 11, 30 + y, 32, 15, c.kartTrim, '#10131e');
       px(ctx, 13, 31 + y, 28, 12, c.kartColor);
       px(ctx, 15, 31 + y, 24, 4, c.accentColor);
-      boxOut(ctx, 10, 27 + y, 30, 4, c.kartColor, '#10131e');
-      px(ctx, 12, 28 + y, 26, 1, c.accentColor);
       // Center white racing paint stripe (shifted slightly left for 3/4 rear angle)
       px(ctx, 21, 31 + y, 6, 11, c.kartTrim);
       px(ctx, 22, 32 + y, 4, 9, '#ffffff');
@@ -719,24 +715,36 @@
       drawSpinningSideWheel(ctx, 15, 42 + y, 6, frame);
       drawSpinningSideWheel(ctx, 41, 43 + y, 5, frame);
     } else if (dir === 3) {
-      // FRONT-RIGHT 3/4 VIEW
-      drawRollingTire(ctx, 7, 34 + y, 10, 14, (4 - (frame % 4)) % 4);
-      drawRollingTire(ctx, 39, 35 + y, 10, 14, (4 - (frame % 4)) % 4);
+      // FRONT-RIGHT 3/4 VIEW (rear spoiler peeking behind driver + matches dir===4 hood, headlights & bumper!)
+      boxOut(ctx, 8, 25 + y, 33, 5, c.kartColor, '#10131e');
+      px(ctx, 10, 26 + y, 29, 1, c.accentColor);
+      px(ctx, 9, 27 + y, 2, 2, c.kartTrim);
+      drawRollingTire(ctx, 6, 30 + y, 8, 10, (4 - (frame % 4)) % 4);
+      drawRollingTire(ctx, 9, 35 + y, 10, 14, (4 - (frame % 4)) % 4);
+      drawRollingTire(ctx, 40, 34 + y, 10, 14, (4 - (frame % 4)) % 4);
       boxOut(ctx, 11, 30 + y, 34, 14, c.kartTrim, '#10131e');
       px(ctx, 13, 31 + y, 30, 11, c.kartColor);
-      px(ctx, 19, 33 + y, 20, 7, c.accentColor);
-      px(ctx, 15, 36 + y, 5, 3, '#fff7b2');
-      px(ctx, 37, 36 + y, 5, 3, '#fff7b2');
-      boxOut(ctx, 14, 42 + y, 28, 4, '#2a2f3d', '#0e1017');
+      boxOut(ctx, 22, 32 + y, 15, 9, c.accentColor, c.kartTrim);
+      px(ctx, 17, 34 + y, 4, 4, '#fff7b2');
+      px(ctx, 18, 34 + y, 2, 1, '#ffffff');
+      px(ctx, 38, 34 + y, 4, 4, '#fff7b2');
+      px(ctx, 39, 34 + y, 2, 1, '#ffffff');
+      boxOut(ctx, 14, 42 + y, 30, 4, '#2a2f3d', '#0e1017');
     } else {
-      // FRONT VIEW (dir === 4)
+      // FRONT VIEW (dir === 4) — rear spoiler peeking cleanly behind driver shoulders!
+      boxOut(ctx, 11, 25 + y, 34, 5, c.kartColor, '#10131e');
+      px(ctx, 13, 26 + y, 30, 1, c.accentColor);
+      px(ctx, 12, 27 + y, 2, 2, c.kartTrim);
+      px(ctx, 42, 27 + y, 2, 2, c.kartTrim);
       drawRollingTire(ctx, 6, 35 + y, 10, 14, (4 - (frame % 4)) % 4);
       drawRollingTire(ctx, 40, 35 + y, 10, 14, (4 - (frame % 4)) % 4);
       boxOut(ctx, 12, 30 + y, 32, 14, c.kartTrim, '#10131e');
       px(ctx, 14, 31 + y, 28, 11, c.kartColor);
       boxOut(ctx, 20, 32 + y, 16, 9, c.accentColor, c.kartTrim);
       px(ctx, 15, 34 + y, 4, 4, '#fff7b2');
+      px(ctx, 16, 34 + y, 2, 1, '#ffffff');
       px(ctx, 37, 34 + y, 4, 4, '#fff7b2');
+      px(ctx, 38, 34 + y, 2, 1, '#ffffff');
       boxOut(ctx, 13, 42 + y, 30, 4, '#2a2f3d', '#0e1017');
     }
 
@@ -744,33 +752,44 @@
     var hx = dir === 1 ? 19 : (dir === 2 ? 17 : (dir === 3 ? 20 : 18));
     var hy = 8 + y;
 
-    // Driver torso / jersey / collar
-    boxOut(ctx, hx + 2, hy + 16, 16, 9, c.id === 'frank' ? '#1e3a6e' : c.coatShade, '#10131e');
+    // Driver torso / jersey / collar (clamped to cockpit height on rear views so it never pokes below spoiler)
+    var torsoH = (dir === 0 || dir === 1) ? 7 : 9;
+    boxOut(ctx, hx + 2, hy + 16, 16, torsoH, c.id === 'frank' ? '#1e3a6e' : c.coatShade, '#10131e');
     if (c.id === 'frank' && (dir === 0 || dir === 1)) {
       // Frank's iconic #00 football jersey on his back!
       px(ctx, hx + 3, hy + 17, 14, 1, '#d62839');
-      px(ctx, hx + 4, hy + 19, 5, 5, '#ffffff');
-      px(ctx, hx + 6, hy + 20, 1, 3, '#1e3a6e');
-      px(ctx, hx + 11, hy + 19, 5, 5, '#ffffff');
-      px(ctx, hx + 13, hy + 20, 1, 3, '#1e3a6e');
+      px(ctx, hx + 4, hy + 18, 5, 4, '#ffffff');
+      px(ctx, hx + 6, hy + 19, 1, 2, '#1e3a6e');
+      px(ctx, hx + 11, hy + 18, 5, 4, '#ffffff');
+      px(ctx, hx + 13, hy + 19, 1, 2, '#1e3a6e');
     } else {
-      px(ctx, hx + 4, hy + 17, 12, 6, c.coat);
+      px(ctx, hx + 4, hy + 17, 12, torsoH - 3, c.coat);
       px(ctx, hx + 3, hy + 17, 14, 3, c.collarColor);
     }
 
-    // Tail peeking out behind for back/side angles
-    if (dir <= 2) {
-      var tx = dir === 2 ? hx - 4 : hx + 7;
-      var ty = dir === 2 ? hy + 18 : hy + 20;
+    // Tail connected at the lower back/base of the character for side profile (D2 & mirrored D6)
+    if (dir === 2) {
+      var swag = (frame === 1) ? 1 : (frame === 3 ? -1 : 0);
       if (c.id === 'frank') {
-        boxOut(ctx, tx, ty - 2, 6, 6, '#e3d2b6', '#241c12');
-        px(ctx, tx + 2, ty, 2, 2, '#bfa884');
+        // Curly pug tail seated at base of lower back (overlaps torso edge at hx+2)
+        boxOut(ctx, hx - 2, hy + 18, 6, 6, '#e3d2b6', '#241c12');
+        px(ctx, hx, hy + 20, 2, 2, '#bfa884');
       } else if (c.id === 'bella' || c.id === 'tori') {
-        px(ctx, tx, ty - 4, 3, 8, c.id === 'tori' ? '#5e626e' : '#101118');
-        px(ctx, tx + 2, ty - 6, 4, 3, c.id === 'tori' ? '#e3ba96' : '#222430');
+        var catCol = c.id === 'tori' ? '#5e626e' : '#101118';
+        var catTip = c.id === 'tori' ? '#e3ba96' : '#2a2d3b';
+        // Solid tail base anchored to character's lower back (hx+2, hy+20..22)
+        px(ctx, hx - 1, hy + 20, 5, 3, catCol);
+        // Upright curving cat tail stem & swaying tip rising from the base
+        px(ctx, hx - 2, hy + 14 + swag, 3, 8 - swag, catCol);
+        px(ctx, hx - 4, hy + 12 + swag, 4, 3, catTip);
+        if (c.id === 'bella') dot(ctx, hx - 3, hy + 13 + swag, '#484d63');
       } else if (c.id === 'lexi' || c.id === 'maxi' || c.id === 'tito' || c.id === 'dale') {
-        boxOut(ctx, tx - 1 + bob, ty - 2, 8, 6, c.id === 'dale' ? '#3a3e4a' : c.coat, '#141620');
-        px(ctx, tx + bob, ty - 1, 5, 3, c.coatHi);
+        var tailCol = c.id === 'dale' ? '#3a3e4a' : c.coat;
+        // Solid tail base anchored to character's lower back
+        px(ctx, hx - 1, hy + 20, 5, 4, tailCol);
+        // Fluffy wagging plume curling up from the base
+        boxOut(ctx, hx - 3, hy + 16 + swag, 7, 6, tailCol, '#141620');
+        px(ctx, hx - 2, hy + 17 + swag, 4, 3, c.coatHi);
       }
     }
 
@@ -783,12 +802,18 @@
       var earH = (c.id === 'charlie' || c.id === 'dale' || c.id === 'tori') ? 9 : 8;
       boxOut(ctx, hx + 1, hy - earH + 3, 5, earH, c.earColor, '#0e1017');
       boxOut(ctx, hx + 14, hy - earH + 3, 5, earH, c.earColor, '#0e1017');
-      if (c.id === 'charlie') {
-        px(ctx, hx + 3, hy - 1, 2, 4, '#cf8b3c');
-        px(ctx, hx + 15, hy - 1, 2, 4, '#cf8b3c');
-      } else if (c.id === 'dale' || c.id === 'tori') {
-        px(ctx, hx + 3, hy - 1, 2, 4, '#dfb4a0');
-        px(ctx, hx + 15, hy - 1, 2, 4, '#dfb4a0');
+      if (dir >= 2) {
+        if (c.id === 'charlie') {
+          if (dir >= 3) px(ctx, hx + 3, hy - 1, 2, 4, '#cf8b3c');
+          px(ctx, hx + 15, hy - 1, 2, 4, '#cf8b3c');
+        } else if (c.id === 'dale' || c.id === 'tori') {
+          if (dir >= 3) px(ctx, hx + 3, hy - 1, 2, 4, '#dfb4a0');
+          px(ctx, hx + 15, hy - 1, 2, 4, '#dfb4a0');
+        }
+      } else {
+        // Rear & diagonal-rear views show the solid shaded backs of upright ears
+        px(ctx, hx + 2, hy - earH + 5, 3, earH - 4, c.earShade);
+        px(ctx, hx + 15, hy - earH + 5, 3, earH - 4, c.earShade);
       }
     } else {
       boxOut(ctx, hx - 4, hy + 3, 6, 10, c.earColor, '#141620');
@@ -806,19 +831,36 @@
       px(ctx, hx + 7, hy + 2, 6, 13, '#ffffff');
     } else if (c.id === 'charlie') {
       px(ctx, hx + 2, hy + 2, 16, 6, '#231e1b');
-      if (dir === 0) px(ctx, hx + 3, hy + 6, 14, 9, '#2e2722');
+      if (dir === 0) {
+        px(ctx, hx + 3, hy + 6, 14, 9, '#2e2722');
+      } else if (dir === 1) {
+        // Consistent dark Shepherd back-of-head wrapping into 3/4 rear view (tan cheek peeks on right)
+        px(ctx, hx + 2, hy + 6, 12, 9, '#2e2722');
+      } else if (dir === 2) {
+        // Dark back-of-head wrap behind the eye on side profile
+        px(ctx, hx + 2, hy + 6, 7, 8, '#2e2722');
+      }
     } else if (c.id === 'dale') {
       // Dale's dark charcoal husky saddle on his back + red snowflake bandana!
-      if (dir === 0 || dir === 1) px(ctx, hx + 3, hy + 17, 14, 7, '#2e3138');
+      if (dir === 0 || dir === 1) px(ctx, hx + 3, hy + 17, 14, 5, '#2e3138');
       boxOut(ctx, hx + 4, hy + 17, 12, 5, '#b81d2c', '#4d0810');
       dot(ctx, hx + 7, hy + 19, '#ffffff');
       dot(ctx, hx + 10, hy + 18, '#ffffff');
       dot(ctx, hx + 13, hy + 19, '#ffffff');
     } else if (c.id === 'tori') {
-      // Tori's warm peach/cream dilute-tortie patches!
-      px(ctx, hx + 4, hy + 3, 6, 4, '#ecc59e');
-      px(ctx, hx + 12, hy + 4, 5, 4, '#dfb28c');
-      if (dir === 0) px(ctx, hx + 5, hy + 10, 5, 5, '#e3ba96');
+      // Tori's warm peach/cream dilute-tortie patches — consistent across rear (0) & diagonal rear (1/7)!
+      if (dir === 0) {
+        px(ctx, hx + 3, hy + 3, 6, 4, '#ecc59e');
+        px(ctx, hx + 11, hy + 4, 6, 4, '#dfb28c');
+        px(ctx, hx + 6, hy + 10, 8, 5, '#e3ba96');
+      } else if (dir === 1) {
+        px(ctx, hx + 2, hy + 3, 6, 4, '#ecc59e');
+        px(ctx, hx + 10, hy + 4, 6, 4, '#dfb28c');
+        px(ctx, hx + 4, hy + 10, 8, 5, '#e3ba96');
+      } else {
+        px(ctx, hx + 4, hy + 3, 6, 4, '#ecc59e');
+        px(ctx, hx + 12, hy + 4, 5, 4, '#dfb28c');
+      }
     } else if (c.id === 'lucy') {
       // Twin bright RED POLKA-DOT EAR BOWS!
       boxOut(ctx, hx - 2, hy - 2, 7, 5, '#e62236', '#4d0810');
@@ -867,6 +909,36 @@
       px(ctx, hx + 8 + sh, hy + 10, 4, 3, c.id === 'tori' ? '#d99595' : (c.id === 'maxi' || c.id === 'tito' ? '#593737' : '#141418'));
       if (c.id === 'bruno') px(ctx, hx + 8 + sh, hy + 14, 4, 3, '#ff698e');
       if (c.id === 'bella' || c.id === 'tori') px(ctx, hx + 7 + sh, hy + 17, 6, 6, '#ffffff');
+    }
+
+    // --- REAR & 3/4 REAR LAYER: RAISED WAGGING TAIL BEHIND SOLID FOREGROUND SPOILER ---
+    if (dir === 0 || dir === 1) {
+      var rtx = dir === 1 ? hx + 4 : hx + 7;
+      var rty = hy + 17; // Raised so the wagging tail clearly peeks above the spoiler!
+      var wag = (frame === 1) ? 2 : (frame === 3 ? -2 : 0);
+      if (c.id === 'frank') {
+        var fw = wag >> 1;
+        boxOut(ctx, rtx + fw, rty - 3, 6, 6, '#e3d2b6', '#241c12');
+        px(ctx, rtx + 2 + fw, rty - 1, 2, 2, '#bfa884');
+      } else if (c.id === 'bella' || c.id === 'tori') {
+        var cw = wag >> 1;
+        var cxTail = rtx + 1 + cw;
+        px(ctx, cxTail, rty - 5, 3, 9, c.id === 'tori' ? '#5e626e' : '#101118');
+        px(ctx, cxTail + 2, rty - 7, 4, 3, c.id === 'tori' ? '#e3ba96' : '#2a2d3b');
+        if (c.id === 'bella') dot(ctx, cxTail + 3, rty - 6, '#484d63');
+      } else if (c.id === 'lexi' || c.id === 'maxi' || c.id === 'tito' || c.id === 'dale') {
+        boxOut(ctx, rtx - 1 + wag, rty - 3, 8, 7, c.id === 'dale' ? '#3a3e4a' : c.coat, '#141620');
+        px(ctx, rtx + wag, rty - 2, 5, 3, c.coatHi);
+      }
+
+      // Foreground Rear Spoiler (drawn in front of driver & tail base so nothing clips through!)
+      if (dir === 0) {
+        boxOut(ctx, 12, 28 + y, 32, 4, c.kartColor, '#10131e');
+        px(ctx, 14, 29 + y, 28, 1, c.accentColor);
+      } else {
+        boxOut(ctx, 10, 28 + y, 30, 4, c.kartColor, '#10131e');
+        px(ctx, 12, 29 + y, 26, 1, c.accentColor);
+      }
     }
 
     return g.canvas;

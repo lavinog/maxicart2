@@ -70,7 +70,23 @@
     this.minimapCache = {};
     this.podiumState = null;
     this.resultsData = null;
+    this.debugCharDir = null; // null = auto-spin, 0..7 = locked direction when Debug Visuals is ON
   }
+
+  CanvasMenus.prototype.stepDebugCharDir = function (delta) {
+    var cur = (this.debugCharDir === null || this.debugCharDir === undefined)
+      ? (Math.floor(this.animTime * 2.2) % 8)
+      : this.debugCharDir;
+    this.debugCharDir = ((cur + delta) % 8 + 8) % 8;
+  };
+
+  CanvasMenus.prototype.toggleDebugCharAuto = function () {
+    if (this.debugCharDir === null || this.debugCharDir === undefined) {
+      this.debugCharDir = Math.floor(this.animTime * 2.2) % 8;
+    } else {
+      this.debugCharDir = null;
+    }
+  };
 
   CanvasMenus.prototype.getTrackMinimap = function (tid) {
     if (!this.minimapCache[tid]) {
@@ -1379,20 +1395,53 @@
 
     // Animated rotating kart showcase in 1P preview!
     if (showKart) {
-      var dir = Math.floor(this.animTime * 2.2) % 8;
+      var debugOn = !!(window.MaxiCart.Storage && window.MaxiCart.Storage.getSettings().debugVisuals);
+      var isLocked = debugOn && this.debugCharDir !== null && this.debugCharDir !== undefined;
+      var dir = isLocked ? this.debugCharDir : (Math.floor(this.animTime * 2.2) % 8);
       var fr = Math.floor(this.animTime * 8) % 4;
       var ksp = sprites.karts[c.id][dir][fr];
+      var stageX = x + 10;
+      var stageW = w - 20;
       var stageY = y + 152;
       ctx.fillStyle = '#182246';
-      ctx.fillRect(x + 10, stageY, w - 20, 78);
-      ctx.strokeStyle = '#384c88';
+      ctx.fillRect(stageX, stageY, stageW, 78);
+      ctx.strokeStyle = debugOn ? '#ffd54f' : '#384c88';
       ctx.lineWidth = 1;
-      ctx.strokeRect(x + 10.5, stageY + 0.5, w - 21, 77);
+      ctx.strokeRect(stageX + 0.5, stageY + 0.5, stageW - 1, 77);
       // Ground ellipse shadow
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.fillRect(x + 60, stageY + 60, 68, 8);
       if (ksp) {
         ctx.drawImage(ksp, x + Math.floor((w - 64) * 0.5), stageY + 8, 64, 64);
+      }
+
+      if (debugOn) {
+        var dirLabels = ['BACK', 'BK-R', 'RIGHT', 'FR-R', 'FRONT', 'FR-L', 'LEFT', 'BK-L'];
+        var self = this;
+        txt(ctx, 'D' + dir + ' ' + dirLabels[dir], stageX + 4, stageY + 4, 1, isLocked ? '#ffd54f' : '#7ef5ff', 'left', '#090c18');
+        this.drawButton(ctx, 'char_dir_auto', stageX + stageW - 38, stageY + 2, 36, 14, isLocked ? 'AUTO' : 'LOCK', 'mini', {
+          focusable: false,
+          onClick: function () {
+            self.toggleDebugCharAuto();
+            window.MaxiCart.Audio.sfxClick();
+          }
+        });
+        this.drawButton(ctx, 'char_dir_prev', stageX + 4, stageY + 28, 22, 24, '<', 'mini', {
+          focusable: false,
+          onClick: function () {
+            self.stepDebugCharDir(-1);
+            window.MaxiCart.Audio.sfxClick();
+          }
+        });
+        this.drawButton(ctx, 'char_dir_next', stageX + stageW - 26, stageY + 28, 22, 24, '>', 'mini', {
+          focusable: false,
+          onClick: function () {
+            self.stepDebugCharDir(1);
+            window.MaxiCart.Audio.sfxClick();
+          }
+        });
+        txt(ctx, 'Q/E', stageX + 4, stageY + 67, 1, '#8da3d9', 'left', '#090c18');
+        txt(ctx, 'R:AUTO', stageX + stageW - 4, stageY + 67, 1, '#8da3d9', 'right', '#090c18');
       }
     }
   };
@@ -1589,7 +1638,7 @@
       var nm = r.name + (r.playerIdx === 0 ? ' (P1)' : (r.playerIdx === 1 ? ' (P2)' : ''));
       txt(ctx, nm, rx + 76, ry + 6, 1, r.isHuman ? '#ffe84d' : '#ffffff', 'left', '#090c18');
       var timeStr = r.dnf ? 'DNF' : window.MaxiCart.formatMs(r.timeMs);
-      txt(ctx, timeStr + ' \u2022 ' + (r.score || 0) + 'PT', rx + 76, ry + 19, 1, r.dnf ? '#ff7a8a' : '#9ab2ed', 'left', '#090c18');
+      txt(ctx, timeStr + ' \u2022 ' + (r.score || 0) + ' PTS', rx + 76, ry + 19, 1, r.dnf ? '#ff7a8a' : '#9ab2ed', 'left', '#090c18');
 
       if (data.mode === 'gp') {
         txt(ctx, (app.gpTotals[r.charId] || 0) + ' PTS', rx + colW - 8, ry + 13, 1, '#8ce99a', 'right', '#090c18');

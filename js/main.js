@@ -391,12 +391,12 @@
     syncMenuMusic();
   }
 
-  function triggerBackAction() {
+  function triggerBackAction(silent) {
     if (app.screen === 'race' || app.screen === 'pause') {
       togglePause();
       return;
     }
-    window.MaxiCart.Audio.sfxClick();
+    if (!silent) window.MaxiCart.Audio.sfxClick();
     if (app.screen === 'mp') showScreen('title', 'title_mp');
     else if (app.screen === 'mp_lobby') {
       if (window.MaxiCart.Net) window.MaxiCart.Net.disconnect(true);
@@ -508,7 +508,7 @@
         }
         showScreen(app.rulesReturnScreen || 'cc');
       }
-      else if (act === 'back') { triggerBackAction(); }
+      else if (act === 'back') { triggerBackAction(true); }
       else if (act === 'resume') { if (app.race) app.race.paused = false; showScreen('race'); }
       else if (act === 'restart-race') { if (app.race) startRace(app.race.track.id); }
       else if (act === 'quit-menu' || act === 'podium-menu') {
@@ -1078,6 +1078,27 @@
         if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); togglePause(); }
         else if (e.code === 'KeyM') toggleMute();
         return;
+      }
+
+      if (app.screen === 'chars' && window.MaxiCart.Storage.getSettings().debugVisuals && app.menus) {
+        if (e.code === 'KeyQ' || e.code === 'BracketLeft') {
+          e.preventDefault();
+          app.menus.stepDebugCharDir(-1);
+          window.MaxiCart.Audio.sfxClick();
+          return;
+        }
+        if (e.code === 'KeyE' || e.code === 'BracketRight') {
+          e.preventDefault();
+          app.menus.stepDebugCharDir(1);
+          window.MaxiCart.Audio.sfxClick();
+          return;
+        }
+        if (e.code === 'KeyR') {
+          e.preventDefault();
+          app.menus.toggleDebugCharAuto();
+          window.MaxiCart.Audio.sfxClick();
+          return;
+        }
       }
 
       if (e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); app.menus.moveFocus(0, -1); }

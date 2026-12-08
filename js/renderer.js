@@ -184,6 +184,89 @@
     ctx.drawImage(this.tintCanvas, 0, 0, sw, sh, dx, dy, dw, dh);
   };
 
+  // Animated wavy creamy-white & icy-blue power aura behind Giant Milk karts (no boxy square!)
+  Renderer.prototype.drawMilkAura = function (ctx, cx, cy, groundY, dw, dh, timeSec, giantTimer, baseAlpha) {
+    var fade = giantTimer > 4.75 ? ((5.0 - giantTimer) / 0.25)
+      : (giantTimer < 0.55 ? (giantTimer / 0.55) : 1.0);
+    fade = Math.max(0, Math.min(1, fade));
+    var aMul = fade * baseAlpha;
+    if (aMul <= 0.02) return;
+
+    var pulse = 1.0 + Math.sin(timeSec * 11.0) * 0.04;
+    var rxOut = dw * 0.56 * pulse;
+    var ryOut = dh * 0.54 * pulse;
+    var rxIn = dw * 0.45 * pulse;
+    var ryIn = dh * 0.44 * pulse;
+    var auraCy = cy + dh * 0.02;
+
+    ctx.save();
+
+    // 1. Subtle pulsing milk-power ring beneath the giant kart's tires
+    var ringR = dw * (0.48 + 0.06 * Math.sin(timeSec * 9.0));
+    ctx.globalAlpha = 0.36 * aMul;
+    ctx.strokeStyle = '#7ce8ff';
+    ctx.lineWidth = Math.max(1.5, dw * 0.032);
+    ctx.beginPath();
+    ctx.ellipse(cx, groundY, ringR, Math.max(2, dh * 0.14), 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 2. Outer icy-blue wavy aura shell (24-point animated contour with rising crown ripples)
+    var pts = 24;
+    ctx.fillStyle = '#38bdf8';
+    ctx.globalAlpha = 0.32 * aMul;
+    ctx.beginPath();
+    for (var i = 0; i <= pts; i++) {
+      var ang = (i / pts) * Math.PI * 2;
+      var sA = Math.sin(ang);
+      var cA = Math.cos(ang);
+      var w1 = Math.sin(ang * 5.0 - timeSec * 11.5) * 0.11;
+      var w2 = Math.cos(ang * 3.0 + timeSec * 7.8) * 0.07;
+      var lift = sA < 0 ? (-sA * (0.09 + 0.05 * Math.sin(ang * 4.0 - timeSec * 14.0))) : 0;
+      var rMod = 1.0 + w1 + w2 + lift;
+      var px = cx + cA * rxOut * rMod;
+      var py = auraCy + sA * ryOut * rMod;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // 3. Inner creamy-white shimmering core aura (counter-phased waves)
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = 0.44 * aMul;
+    ctx.beginPath();
+    for (var j = 0; j <= pts; j++) {
+      var ang2 = (j / pts) * Math.PI * 2;
+      var s2 = Math.sin(ang2);
+      var c2 = Math.cos(ang2);
+      var w3 = Math.sin(ang2 * 6.0 + timeSec * 13.0) * 0.09;
+      var w4 = Math.cos(ang2 * 4.0 - timeSec * 9.2) * 0.06;
+      var lift2 = s2 < 0 ? (-s2 * 0.08) : 0;
+      var rMod2 = 1.0 + w3 + w4 + lift2;
+      var px2 = cx + c2 * rxIn * rMod2;
+      var py2 = auraCy + s2 * ryIn * rMod2;
+      if (j === 0) ctx.moveTo(px2, py2);
+      else ctx.lineTo(px2, py2);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // 4. Rising creamy-white & sky-blue energy wisps streaming upward around the kart
+    for (var w = 0; w < 5; w++) {
+      var prog = (timeSec * 1.9 + w * 0.23) % 1.0;
+      var side = ((w % 2 === 0 ? -1 : 1) * (0.30 + (w % 3) * 0.11));
+      var wx = cx + Math.floor((side + Math.sin(timeSec * 8.0 + w * 2.1) * 0.05) * dw);
+      var wy = Math.floor(cy + dh * (0.42 - prog * 0.92));
+      var wW = Math.max(1.5, dw * 0.045 * (1.0 - prog * 0.4));
+      var wH = Math.max(3, dh * 0.14 * (1.0 - prog * 0.35));
+      ctx.globalAlpha = Math.sin(prog * Math.PI) * 0.65 * aMul;
+      ctx.fillStyle = (w % 2 === 0) ? '#ffffff' : '#9be4ff';
+      ctx.fillRect(Math.floor(wx - wW * 0.5), wy, Math.ceil(wW), Math.ceil(wH));
+    }
+
+    ctx.restore();
+  };
+
   // --- WEBGL GPU MODE 7 GROUND ACCELERATOR (0.1–0.4ms GPU shader, automatic CPU fallback!) ---
   Renderer.prototype.initMode7GL = function () {
     try {
@@ -414,14 +497,17 @@
     var baseY = vy + horizonY;
     var scaleH = horizonY < 80 ? 0.52 : 1.0;
 
-    // FURTHEST BACKGROUND LAYER (0.14x parallax): Round Sun / Moon / Cosmic Planet behind ALL clouds & mountains!
-    var celX = Math.floor((((0.28 - scroll * 0.14) % 1) + 1) % 1 * (vw + 80)) - 40;
+    // FURTHEST BACKGROUND LAYER: Fixed compass Sun / Moon / Cosmic Planet (1 full 360-deg cycle per 2*PI turn — zero wrap jump!)
+    var celSpan = vw * 2.2;
+    var celPhase = (((0.28 - scroll) % 1) + 1) % 1;
+    var celX = Math.floor(celPhase * celSpan) - Math.floor((celSpan - vw) * 0.5);
     var celY = vy + Math.floor(horizonY * 0.40);
 
     if (trackDef.horizonType === 'space') {
       // Layer 1 (Space): Deep multi-depth starfield + colorful cosmic nebula bands + ringed planet!
+      var nebSpan = vw + 220;
       for (var n = 0; n < 3; n++) {
-        var nx = Math.floor((((n * 0.35 - scroll * 0.45) % 1) + 1) % 1 * (vw + 220)) - 110;
+        var nx = Math.floor((((n / 3 - scroll) % 1) + 1) % 1 * nebSpan) - 110;
         ctx.fillStyle = n === 0 ? 'rgba(255,77,109,0.16)' : (n === 1 ? 'rgba(56,189,248,0.16)' : 'rgba(168,85,247,0.18)');
         ctx.fillRect(nx, vy + Math.floor(horizonY * 0.18), 160, Math.floor(horizonY * 0.45));
       }
@@ -432,9 +518,9 @@
       ctx.fillRect(celX - 10, celY - 10, 14, 8);
       ctx.fillStyle = '#ffd54f';
       ctx.fillRect(celX - 28, celY, 56, 3);
-      // Multi-speed twinkling stars (Layer 1 & Layer 2)
+      // Multi-speed twinkling stars (integer wraps per 2*PI turn — zero seam jumps!)
       for (var s = 0; s < 86; s++) {
-        var spd = (s % 3 === 0) ? 0.6 : ((s % 3 === 1) ? 1.2 : 2.1);
+        var spd = (s % 3 === 0) ? 1 : ((s % 3 === 1) ? 2 : 3);
         var sx = Math.floor((((s * 137 - scroll * vw * spd) % vw) + vw) % vw);
         var sy = vy + 3 + ((s * 67) % Math.max(8, horizonY - 8));
         var tw = ((Math.floor(timeSec * 4 + s) % 6) === 0) ? 2 : 1;
@@ -462,7 +548,7 @@
       ctx.fillRect(celX - 5, celY - 4, 4, 4);
       ctx.fillRect(celX + 3, celY + 2, 3, 3);
       for (var ns = 0; ns < 44; ns++) {
-        var nsx = Math.floor((((ns * 113 - scroll * vw * 0.5) % vw) + vw) % vw);
+        var nsx = Math.floor((((ns * 113 - scroll * vw) % vw) + vw) % vw);
         var nsy = vy + 4 + ((ns * 41) % Math.max(8, Math.floor(horizonY * 0.55)));
         ctx.fillStyle = (ns % 4 === 0) ? '#7ce8ff' : '#ffffff';
         ctx.fillRect(nsx, nsy, 1, 1);
@@ -486,9 +572,10 @@
       ctx.beginPath();
       ctx.arc(celX - Math.floor(sr * 0.25), celY - Math.floor(sr * 0.25), Math.floor(sr * 0.45), 0, Math.PI * 2);
       ctx.fill();
-      // Layer 1a: Shaded Pixel Clouds drifting gently (0.35x parallax)
+      // Layer 1a: Shaded Pixel Clouds drifting gently (exact 1x span per 2*PI turn — zero wrap jump!)
+      var cloudSpan = vw + 110;
       for (var c = 0; c < 8; c++) {
-        var cx = Math.floor((((c * 145 - scroll * vw * 0.7 + timeSec * 5) % (vw + 110)) + (vw + 110)) % (vw + 110)) - 55;
+        var cx = Math.floor((((c * 94 - scroll * cloudSpan + timeSec * 5) % cloudSpan) + cloudSpan) % cloudSpan) - 55;
         var cy = vy + Math.floor((12 + (c % 3) * 18) * scaleH);
         ctx.fillStyle = 'rgba(210,230,250,0.75)';
         ctx.fillRect(cx, cy + 5, 48, 8);
@@ -498,18 +585,21 @@
       }
     }
 
-    // Helper for crisp multi-layer parallax scrolling bands
-    function drawBand(speedMult, stepW, fn) {
-      var shift = Math.floor(scroll * vw * speedMult);
-      var off = shift % stepW;
-      for (var x = -stepW; x < vw + stepW; x += stepW) {
-        var idx = Math.floor((x + shift) / stepW);
-        fn(x - off, idx, stepW);
+    // Seamless 360-degree cylindrical parallax band: exact integer tile count per 2*PI turn = ZERO wrap jumps!
+    function drawBand(numTiles, stepW, fn) {
+      var period = numTiles * stepW;
+      var shift = Math.floor(scroll * period);
+      var off = ((shift % stepW) + stepW) % stepW;
+      var baseTile = Math.floor(shift / stepW);
+      var count = Math.ceil(vw / stepW) + 2;
+      for (var k = -1; k <= count; k++) {
+        var idx = ((baseTile + k) % numTiles + numTiles) % numTiles;
+        fn(k * stepW - off, idx, stepW);
       }
     }
 
-    // --- LAYER 1 (FAR BACKDROP — 0.55x parallax) ---
-    drawBand(0.55, 64, function (x, idx, sw) {
+    // --- LAYER 1 (FAR BACKDROP — 6 tiles x 64px = 384px per 360 deg) ---
+    drawBand(6, 64, function (x, idx, sw) {
       var h = Math.floor((28 + Math.abs((idx * 43) % 34)) * scaleH);
       if (trackDef.horizonType === 'park' || trackDef.horizonType === 'farm') {
         // Misty blue-green distant mountains
@@ -619,8 +709,8 @@
       }
     });
 
-    // --- LAYER 2 (MIDGROUND LANDMARKS — 1.15x parallax) ---
-    drawBand(1.15, 48, function (x, idx, sw) {
+    // --- LAYER 2 (MIDGROUND LANDMARKS — 16 tiles x 48px = 768px per 360 deg) ---
+    drawBand(16, 48, function (x, idx, sw) {
       var h = Math.floor((18 + Math.abs((idx * 29) % 24)) * scaleH);
       if (trackDef.horizonType === 'park') {
         ctx.fillStyle = '#489e48';
@@ -741,8 +831,8 @@
       }
     });
 
-    // --- LAYER 3 (NEAR HORIZON SILHOUETTE DETAIL — 1.95x parallax) ---
-    drawBand(1.95, 28, function (x, idx, sw) {
+    // --- LAYER 3 (NEAR HORIZON SILHOUETTE DETAIL — 45 tiles x 28px = 1260px per 360 deg) ---
+    drawBand(45, 28, function (x, idx, sw) {
       var h = Math.floor((8 + Math.abs((idx * 17) % 10)) * scaleH);
       if (trackDef.horizonType === 'park' || trackDef.horizonType === 'farm') {
         ctx.fillStyle = '#256b2e';
@@ -1217,6 +1307,48 @@
             ctx.drawImage(img, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
           });
         })(sprites.items.leash_clasp || sprites.items.leash);
+      } else if (hz.type === 'tennis' || hz.type === 'squeaky') {
+        var pImg = sprites.items[hz.type] || sprites.items.tennis;
+        var pZ = hz.z || 0;
+        (function (img, zVal) {
+          projectPush(hz.x, hz.y, zVal, 13, 13, 880, function (s) {
+            if (zVal >= 0) {
+              var shScale = Math.max(0.45, 1 - zVal * 0.055);
+              ctx.fillStyle = 'rgba(0,0,0,' + (0.38 * shScale).toFixed(2) + ')';
+              ctx.beginPath();
+              ctx.ellipse(
+                Math.floor(s.sx),
+                Math.floor(s.groundSy),
+                Math.max(2.5, s.dw * 0.36 * shScale),
+                Math.max(1.2, s.dh * 0.12 * shScale),
+                0, 0, Math.PI * 2
+              );
+              ctx.fill();
+            }
+            var drawW = s.dw;
+            var drawH = s.dh;
+            var alpha = 1;
+            if (zVal < 0) {
+              var fallFrac = Math.max(0, Math.min(1, (-zVal) / 72));
+              var fScale = Math.max(0.28, 1 - fallFrac * 0.68);
+              drawW *= fScale;
+              drawH *= fScale;
+              alpha = Math.max(0, 1 - fallFrac * 0.92);
+            } else if (zVal < 1.3) {
+              var sq = 1 + (1.3 - zVal) * 0.11;
+              drawW *= sq;
+              drawH /= sq;
+            }
+            if (alpha < 0.99) {
+              ctx.save();
+              ctx.globalAlpha = alpha;
+              ctx.drawImage(img, Math.floor(s.sx - drawW * 0.5), Math.floor(s.sy - drawH), Math.ceil(drawW), Math.ceil(drawH));
+              ctx.restore();
+            } else {
+              ctx.drawImage(img, Math.floor(s.sx - drawW * 0.5), Math.floor(s.sy - drawH), Math.ceil(drawW), Math.ceil(drawH));
+            }
+          });
+        })(pImg, pZ);
       } else {
         var hImg = sprites.items[hz.type] || sprites.items.yarn;
         (function (img) {
@@ -1343,10 +1475,7 @@
 
           if (fallAlpha < 0.99) ctx.globalAlpha = fallAlpha;
           if (kart.giantTimer > 0 && kart.starTimer <= 0) {
-            ctx.fillStyle = (Math.floor(timeSec * 10) % 2 === 0) ? '#ffffff' : '#38bdf8';
-            ctx.globalAlpha = 0.28 * fallAlpha;
-            ctx.fillRect(dx0 - 3, dy0 - 3, dw + 6, dh + 6);
-            ctx.globalAlpha = fallAlpha;
+            selfRenderer.drawMilkAura(ctx, s.sx, dy0 + dh * 0.5, s.groundSy, dw, dh, timeSec, kart.giantTimer, fallAlpha);
           }
 
           if (kart.starTimer > 0) {

@@ -1360,7 +1360,11 @@
       var hz = this.hazards[hi];
       hz.netX += (hz.vx || 0) * dt;
       hz.netY += (hz.vy || 0) * dt;
-      hz.netZ = Math.max(0, (hz.netZ || 0) + (hz.vz || 0) * dt);
+      if (hz.type === 'tennis' || hz.type === 'squeaky') {
+        hz.netZ = (hz.netZ || 0) + (hz.vz || 0) * dt;
+      } else {
+        hz.netZ = Math.max(0, (hz.netZ || 0) + (hz.vz || 0) * dt);
+      }
       hz.x += (hz.netX - hz.x) * lerpH;
       hz.y += (hz.netY - hz.y) * lerpH;
       hz.z += (hz.netZ - hz.z) * lerpH;
@@ -2773,7 +2777,7 @@
         type: 'tennis', owner: k,
         x: k.x + Math.cos(fireAng) * 18, y: k.y + Math.sin(fireAng) * 18,
         vx: Math.cos(fireAng) * tSpd, vy: Math.sin(fireAng) * tSpd,
-        z: 3, life: 12.0, bouncesLeft: 5, homing: false, speed: tSpd, wpIdx: k.wpIdx
+        z: 5, vz: 66, falling: false, life: 12.0, bouncesLeft: 5, homing: false, speed: tSpd, wpIdx: k.wpIdx
       });
       if (this.isLocalHuman(k)) {
         if (audio.sfxTennisThrow) audio.sfxTennisThrow();
@@ -2791,7 +2795,7 @@
         type: 'squeaky', owner: k,
         x: sx, y: sy,
         vx: Math.cos(k.angle) * sSpd, vy: Math.sin(k.angle) * sSpd,
-        z: 3, life: 8.0, chaseTimer: 5.0, bouncesLeft: 1,
+        z: 4, vz: 58, falling: false, life: 8.0, chaseTimer: 5.0, bouncesLeft: 1,
         homing: true, lockedTarget: initTarget, speed: sSpd, wpIdx: k.wpIdx
       });
       if (this.isLocalHuman(k)) {
@@ -3504,6 +3508,20 @@
         continue;
       }
 
+      // Falling Tennis Ball / Squeaky Toy plunging off Rainbow Collar Road into space!
+      if (hz.falling) {
+        hz.vx *= Math.max(0, 1 - dt * 1.4);
+        hz.vy *= Math.max(0, 1 - dt * 1.4);
+        hz.vz = (hz.vz || 0) - 360 * dt;
+        hz.x += hz.vx * dt;
+        hz.y += hz.vy * dt;
+        hz.z = (hz.z || 0) + hz.vz * dt;
+        if (hz.z < -72) {
+          this.hazards.splice(i, 1);
+        }
+        continue;
+      }
+
       // Track nearest spline waypoint for moving projectiles
       if (hz.vx !== 0 || hz.vy !== 0) {
         var bIdx = hz.wpIdx || 0;
@@ -3519,7 +3537,7 @@
       }
 
       // --- SQUEAKY TOY: LOCK-ON IN VIEW & FOLLOW TRACK TO CHASE FOR ~5 SECONDS ---
-      if (hz.homing) {
+      if (hz.homing && !(this.track.def.isRainbow && this.track.getTerrain(hz.x, hz.y) === TERRAIN.FALL_VOID)) {
         var curA = Math.atan2(hz.vy, hz.vx);
         // If not yet locked onto a rival, scan forward view cone to acquire one!
         if (!hz.lockedTarget || hz.lockedTarget.finished || hz.lockedTarget.fallTimer > 0) {
@@ -3628,6 +3646,43 @@
           }
         }
         if (destroyed) { this.hazards.splice(i, 1); continue; }
+      }
+
+      // Ground bouncing arc + dust puffs on impact + Rainbow Collar Road void fall-off!
+      if (hz.type === 'tennis' || hz.type === 'squeaky') {
+        var projGrav = hz.type === 'tennis' ? 520 : 480;
+        hz.vz = (hz.vz !== undefined ? hz.vz : 60) - projGrav * dt;
+        hz.z = (hz.z || 0) + hz.vz * dt;
+        var groundTerr = this.track.getTerrain(hz.x, hz.y);
+        if (this.track.def.isRainbow && groundTerr === TERRAIN.FALL_VOID) {
+          if (hz.z <= 1.2) {
+            hz.falling = true;
+            hz.vz = Math.min(hz.vz, -45);
+            continue;
+          }
+        } else if (hz.z <= 0) {
+          hz.z = 0;
+          hz.vz = hz.type === 'tennis' ? 88 : 74;
+          var dustCol = this.track.def.isRainbow ? '#fff4cc'
+            : (this.track.def.horizonType === 'snow' ? '#e3f4ff'
+              : (this.track.def.horizonType === 'beach' ? '#ebd7a7'
+                : (this.track.def.horizonType === 'lava' ? '#cfa89a' : '#e6dec8')));
+          for (var dp = 0; dp < 3; dp++) {
+            var dAng = Math.random() * Math.PI * 2;
+            var dSpd = 14 + Math.random() * 18;
+            this.spawnParticle(
+              hz.x + Math.cos(dAng) * 2.5,
+              hz.y + Math.sin(dAng) * 2.5,
+              0.6,
+              Math.cos(dAng) * dSpd,
+              Math.sin(dAng) * dSpd,
+              14 + Math.random() * 12,
+              2.8 + Math.random() * 1.4,
+              dustCol,
+              0.22 + Math.random() * 0.08
+            );
+          }
+        }
       }
 
       // Dropped Yarn Balls on the track block incoming Tennis Balls & Squeaky Toys (consuming both!)
