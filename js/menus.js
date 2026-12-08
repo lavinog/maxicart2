@@ -636,7 +636,7 @@
     // Grass + red/white curbs + road + dashed centerline
     ctx.fillStyle = '#3b9640';
     ctx.fillRect(sx, sy, sw, 14);
-    var scrollPx = Math.floor(app.demoTime * 55);
+    var scrollPx = Math.floor(app.demoTime * 80);
     for (var cx = -24; cx < sw + 24; cx += 24) {
       var rx = sx + cx - (scrollPx % 24);
       ctx.fillStyle = ((Math.floor((cx + scrollPx) / 24)) & 1) ? '#e63946' : '#f7f7f7';
@@ -647,7 +647,7 @@
     ctx.fillRect(sx, sy + 16, sw, sh - 21);
     ctx.fillStyle = 'rgba(255,255,255,0.52)';
     for (var dx = -44; dx < sw + 44; dx += 44) {
-      ctx.fillRect(sx + dx - ((scrollPx * 2) % 44), sy + 38, 22, 3);
+      ctx.fillRect(sx + dx - (scrollPx % 44), sy + 38, 22, 3);
     }
 
     for (var i = 0; i < racers.length; i++) {
@@ -670,6 +670,11 @@
       var sp = sprites.karts[pr.charDef.id][2][fIdx];
       var drawX = Math.floor(sx + pr.x);
       var drawY = Math.floor(sy + pr.laneY - 5 - pr.hopZ);
+      var pSh = Math.max(0.55, 1.0 - (pr.hopZ || 0) * 0.025);
+      ctx.fillStyle = 'rgba(0,0,0,0.36)';
+      ctx.beginPath();
+      ctx.ellipse(drawX + 24, Math.floor(sy + pr.laneY + 39), 18 * pSh, 4 * pSh, 0, 0, Math.PI * 2);
+      ctx.fill();
       if (sp) ctx.drawImage(sp, drawX, drawY, 48, 48);
       txt(ctx, pr.charDef.name, drawX + 24, Math.max(sy + 2, drawY - 3), 1, pr.charDef.accentColor, 'center', '#090c18');
     }
@@ -1663,6 +1668,11 @@
       if (pet) {
         var jump = Math.abs(Math.sin(ps.t * 4.5 + b.idx)) * (b.idx === 0 ? 10 : 6);
         var sp = sprites.karts[pet.id][4][Math.floor(ps.t * 6) % 4];
+        var jSh = Math.max(0.55, 1.0 - jump * 0.03);
+        ctx.fillStyle = 'rgba(0,0,0,0.36)';
+        ctx.beginPath();
+        ctx.ellipse(Math.floor(bx + 46), Math.floor(by - 2), 24 * jSh, 5 * jSh, 0, 0, Math.PI * 2);
+        ctx.fill();
         if (sp) ctx.drawImage(sp, Math.floor(bx + 13), Math.floor(by - 62 - jump), 66, 66);
         txt(ctx, pet.name, bx + b.w * 0.5, by + 32, 1, '#ffffff', 'center', '#111116');
       }

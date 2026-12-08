@@ -648,10 +648,8 @@
       return g.canvas;
     }
 
-    // Soft grounded shadow ellipse
-    px(ctx, 8, 49, 40, 5, 'rgba(0,0,0,0.40)');
-    px(ctx, 13, 47, 30, 7, 'rgba(0,0,0,0.28)');
-
+    // Ground shadow is rendered dynamically on the road plane in renderer.js / menus.js
+    // so airborne karts never carry a floating rectangular shadow!
     var y = bob;
 
     // --- SCULPTED KART CHASSIS BY ANGLE ---

@@ -419,7 +419,8 @@
         '      col = u_fallbackColor;',
         '    }',
         '  } else {',
-        '    vec2 uv = (ti + 0.5) / u_texSize;',
+        '    vec2 sampleTi = (ti.x >= 0.0 && ti.x < u_texSize && ti.y >= 0.0 && ti.y < u_texSize) ? ti : mod(ti, 32.0);',
+        '    vec2 uv = (sampleTi + 0.5) / u_texSize;',
         '    col = texture2D(u_tex, uv).rgb;',
         '  }',
         '  float fogAmt = row < 34.0 ? (1.0 - row / 34.0) * 0.58 : 0.0;',
@@ -987,6 +988,7 @@
     var tex = track.texPixels;
     var tSize = track.size;
     var tMask = tSize - 1;
+    var tOutMask = ~tMask;
     var tShift = (tSize === 2048) ? 11 : 10;
     var isRainbow = !!track.def.isRainbow;
 
@@ -1016,10 +1018,14 @@
         var p = row * W;
         var pEnd = p + W;
         while (p < pEnd) {
-          out32[p]     = tex[(((wyFp >> 12) & tMask) << tShift) | ((wxFp >> 12) & tMask)]; wxFp = (wxFp + dWxFp) | 0; wyFp = (wyFp + dWyFp) | 0;
-          out32[p + 1] = tex[(((wyFp >> 12) & tMask) << tShift) | ((wxFp >> 12) & tMask)]; wxFp = (wxFp + dWxFp) | 0; wyFp = (wyFp + dWyFp) | 0;
-          out32[p + 2] = tex[(((wyFp >> 12) & tMask) << tShift) | ((wxFp >> 12) & tMask)]; wxFp = (wxFp + dWxFp) | 0; wyFp = (wyFp + dWyFp) | 0;
-          out32[p + 3] = tex[(((wyFp >> 12) & tMask) << tShift) | ((wxFp >> 12) & tMask)]; wxFp = (wxFp + dWxFp) | 0; wyFp = (wyFp + dWyFp) | 0;
+          var tx0 = wxFp >> 12, ty0 = wyFp >> 12;
+          out32[p]     = (((tx0 | ty0) & tOutMask) === 0) ? tex[(ty0 << tShift) | tx0] : tex[((ty0 & 31) << tShift) | (tx0 & 31)]; wxFp = (wxFp + dWxFp) | 0; wyFp = (wyFp + dWyFp) | 0;
+          var tx1 = wxFp >> 12, ty1 = wyFp >> 12;
+          out32[p + 1] = (((tx1 | ty1) & tOutMask) === 0) ? tex[(ty1 << tShift) | tx1] : tex[((ty1 & 31) << tShift) | (tx1 & 31)]; wxFp = (wxFp + dWxFp) | 0; wyFp = (wyFp + dWyFp) | 0;
+          var tx2 = wxFp >> 12, ty2 = wyFp >> 12;
+          out32[p + 2] = (((tx2 | ty2) & tOutMask) === 0) ? tex[(ty2 << tShift) | tx2] : tex[((ty2 & 31) << tShift) | (tx2 & 31)]; wxFp = (wxFp + dWxFp) | 0; wyFp = (wyFp + dWyFp) | 0;
+          var tx3 = wxFp >> 12, ty3 = wyFp >> 12;
+          out32[p + 3] = (((tx3 | ty3) & tOutMask) === 0) ? tex[(ty3 << tShift) | tx3] : tex[((ty3 & 31) << tShift) | (tx3 & 31)]; wxFp = (wxFp + dWxFp) | 0; wyFp = (wyFp + dWyFp) | 0;
           p += 4;
         }
       }
@@ -1659,12 +1665,14 @@
             selfRenderer.tapZones.player = { x: dx0 - 14, y: dy0 - 12, w: dw + 28, h: dh + 22 };
           }
 
-          // Grounded airborne shadow underneath jumping karts so lift-off height reads clearly in 3D!
-          if (kart.z > 0.8 && kart.fallTimer <= 0) {
-            var shAir = Math.max(0.42, 1.0 - kart.z * 0.016);
-            ctx.fillStyle = 'rgba(0,0,0,' + (0.34 * shAir).toFixed(2) + ')';
+          // Single grounded elliptical shadow on the road plane (shrinks & softens smoothly when airborne!)
+          if (kart.fallTimer <= 0) {
+            var zAir = Math.max(0, kart.z || 0);
+            var shAir = Math.max(0.42, 1.0 - zAir * 0.016);
+            var shY = Math.floor(s.groundSy - dh * 0.09);
+            ctx.fillStyle = 'rgba(0,0,0,' + (0.40 * shAir).toFixed(2) + ')';
             ctx.beginPath();
-            ctx.ellipse(Math.floor(s.sx), Math.floor(s.groundSy), Math.max(4, dw * 0.40 * shAir), Math.max(2, dh * 0.11 * shAir), 0, 0, Math.PI * 2);
+            ctx.ellipse(Math.floor(s.sx), shY, Math.max(4, dw * 0.42 * shAir), Math.max(2, dh * 0.10 * shAir), 0, 0, Math.PI * 2);
             ctx.fill();
           }
 
@@ -1683,24 +1691,18 @@
             var gFrac = Math.min(1, kart.lexiGlitchTimer / Math.max(0.25, kart.lexiGlitchDur || 0.95));
             selfRenderer.drawJpegGlitchSprite(ctx, kImg, dx0, dy0, dw, dh, timeSec, kart.lexiGlitchSeed || 1, gFrac);
           } else if (Math.abs(susp) > 0.04 && dh >= 16) {
-            // Two-band suspension articulation: wheels/lower chassis droop on takeoff & body/driver sinks into shocks on landing!
-            var splitSrc = 33; // Exact suspension line between driver/spoiler (0..33) and rolling tires/bumper (33..56)
-            var splitH = Math.round(dh * (splitSrc / 56));
-            var botH = Math.max(1, dh - splitH);
-            var suspPx = Math.round(susp * dh * 0.078);
-            var wheelDrop = susp > 0 ? Math.max(1, Math.round(suspPx * 0.55)) : 0;
-            var bodyLift = susp > 0 ? Math.round(suspPx * 0.45) : suspPx; // negative on compression -> sinks DOWN into wheels!
-            var tireSplay = susp < 0 ? Math.round((-susp) * dw * 0.05) : 0;
+            // Continuous zero-gap suspension compression/extension:
+            // Upper sprung mass (driver + spoiler, rows 0..33) meets lower wheels/bumper (rows 34..55) flush at seamY!
+            var splitSrc = 34;
+            var baseSplitH = Math.round(dh * (splitSrc / 56));
+            var shiftPx = Math.round(susp * dh * (susp > 0 ? 0.065 : 0.085));
+            var seamH = Math.max(4, Math.min(dh - 4, baseSplitH - shiftPx));
+            var botH = dh - seamH;
 
-            if (wheelDrop > 0) {
-              // Subtle dark shock-absorber shadow connecting chassis to drooping wheels in mid-air
-              ctx.fillStyle = '#141824';
-              ctx.fillRect(Math.floor(dx0 + dw * 0.24), dy0 + splitH - bodyLift - 1, Math.ceil(dw * 0.52), wheelDrop + bodyLift + 2);
-            }
-            // Lower wheels & axle band
-            ctx.drawImage(kImg, 0, splitSrc - 1, 56, 57 - splitSrc, dx0 - tireSplay, dy0 + splitH + wheelDrop - 1, dw + tireSplay * 2, botH + 1);
-            // Upper chassis & pet driver band (moves independently on suspension spring!)
-            ctx.drawImage(kImg, 0, 0, 56, splitSrc + 1, dx0, dy0 - bodyLift, dw, splitH + 1);
+            // Upper sprung body & driver (0..33 -> dy0 .. dy0+seamH)
+            ctx.drawImage(kImg, 0, 0, 56, splitSrc, dx0, dy0, dw, seamH);
+            // Lower wheels & bumper (34..55 -> dy0+seamH .. dy0+dh, stretches on takeoff & compresses on landing with ZERO gap!)
+            ctx.drawImage(kImg, 0, splitSrc, 56, 56 - splitSrc, dx0, dy0 + seamH, dw, botH);
           } else {
             ctx.drawImage(kImg, dx0, dy0, dw, dh);
           }
