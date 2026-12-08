@@ -16,14 +16,15 @@
     WALL_DIRS_Y.push(Math.sin(wdA));
   }
   // Weighted rank-bracket item pools:
-  // - All ranks (including 1st) can roll Squeaky Toy.
-  // - All non-1st ranks (2nd through last) can roll Leash and Catnip Star.
+  // - All ranks (including 1st) can roll Squeaky Toy and Leash Swap.
+  // - All non-1st ranks (2nd through last) can roll Catnip Star.
   var ITEM_POOL_FIRST = [
-    { id: 'yarn', w: 28 },
-    { id: 'biscuit_pack', w: 26 },
-    { id: 'tennis', w: 22 },
+    { id: 'yarn', w: 25 },
+    { id: 'biscuit_pack', w: 22 },
+    { id: 'tennis', w: 21 },
     { id: 'treat', w: 16 },
-    { id: 'squeaky', w: 8 }
+    { id: 'squeaky', w: 8 },
+    { id: 'leash', w: 8 }
   ];
   var ITEM_POOL_CONTENDER = [
     { id: 'squeaky', w: 18 },
@@ -403,6 +404,10 @@
         debugDotAhead: 1,
         debugDistToWp: 0,
         animPhase: 0,
+        suspY: 0,
+        suspV: 0,
+        _prevSuspZ: 0,
+        _prevSuspVz: 0,
 
         // Live Score & Position-Hold Rate
         score: 0,
@@ -533,6 +538,49 @@
       return { gas: false, brake: false, left: false, right: false, drift: false, item: false, horn: false, rear: false, throwBack: false, steer: 0 };
     }
     return readInput(k.playerIdx, this.mode === '2p');
+  };
+
+  RaceSession.prototype.stepKartSuspension = function (k, dt, allowParticles) {
+    var prevZ = k._prevSuspZ || 0;
+    var prevVz = k._prevSuspVz || 0;
+    var curZ = k.z || 0;
+    var curVz = k.vz || 0;
+
+    // Launch stretch impulse when hopping or launching off a ramp!
+    if (prevZ <= 0.5 && (curVz > 35 || curZ > 1.2)) {
+      var launchForce = Math.min(1.0, Math.max(0.35, curVz / 130));
+      k.suspV = Math.max(k.suspV || 0, 3.8 + launchForce * 4.6);
+    }
+
+    // Landing compression squash when touching down!
+    if (prevZ > 0.5 && curZ <= 0.5 && k.fallTimer <= 0) {
+      var impact = Math.min(1.0, Math.max(0.30, Math.abs(prevVz || 55) / 132));
+      k.suspV = Math.min(k.suspV || 0, -(4.4 + impact * 5.8));
+      k.suspY = Math.min(k.suspY || 0, -0.18 * impact);
+      if (allowParticles && impact >= 0.45) {
+        var visA = k.angle + (k.driftSlip || 0) * 0.72;
+        var bx = k.x - Math.cos(visA) * 5.0;
+        var by = k.y - Math.sin(visA) * 5.0;
+        var sx = -Math.sin(visA) * 5.5;
+        var sy = Math.cos(visA) * 5.5;
+        var dCol = this.track.def.horizonType === 'snow' ? '#e3f4ff'
+          : (this.track.def.horizonType === 'beach' ? '#ebd7a7' : '#e6dec8');
+        this.spawnParticle(bx - sx, by - sy, 0.8, (Math.random() - 0.5) * 24, (Math.random() - 0.5) * 24, 14, 3.6, dCol, 0.24);
+        this.spawnParticle(bx + sx, by + sy, 0.8, (Math.random() - 0.5) * 24, (Math.random() - 0.5) * 24, 14, 3.6, dCol, 0.24);
+      }
+    }
+
+    // Damped harmonic suspension spring: stretches on upward momentum, compresses & rebounds on landing!
+    var targetY = (curZ > 0.5 && k.fallTimer <= 0)
+      ? Math.max(-0.32, Math.min(0.85, curVz / 140))
+      : 0;
+    var stiffness = curZ > 0.5 ? 65 : 155;
+    var damping = curZ > 0.5 ? 10.5 : 13.0;
+    k.suspV = (k.suspV || 0) + ((targetY - (k.suspY || 0)) * stiffness - (k.suspV || 0) * damping) * dt;
+    k.suspY = Math.max(-1.0, Math.min(1.0, (k.suspY || 0) + k.suspV * dt));
+
+    k._prevSuspZ = curZ;
+    k._prevSuspVz = curVz;
   };
 
   RaceSession.prototype.hasKartWallOverlap = function (x, y) {
@@ -1366,10 +1414,33 @@
         k.camAngle = normAngle(k.camAngle + normAngle(k.netCamAngle - k.camAngle) * lerpK);
       }
       k.animPhase += dt * (Math.abs(k.speed) * 0.14);
+      this.stepKartSuspension(k, dt, true);
 
       // 60Hz smooth animation timer decrements (Milk grow/shrink, Spaghetti slide, Spinout, Mud, Freeze, etc.!)
       if (k._predBoostGrace > 0) k._predBoostGrace = Math.max(0, k._predBoostGrace - dt);
-      if (k.boostTimer > 0) k.boostTimer = Math.max(0, k.boostTimer - dt);
+      if (k.boostTimer > 0) {
+      k.boostTimer = Math.max(0, k.boostTimer - dt);
+      if (k.fallTimer <= 0 && k.starTimer <= 0) {
+        k.boostSparkAccum = (k.boostSparkAccum || 0) + dt;
+        if (k.boostSparkAccum >= 0.085) {
+          k.boostSparkAccum = 0;
+          var eVisA = k.angle + k.driftSlip * 0.72;
+          var eBackX = k.x - Math.cos(eVisA) * 7.5;
+          var eBackY = k.y - Math.sin(eVisA) * 7.5;
+          var eSide = (Math.random() < 0.5 ? -1 : 1) * (2.5 + Math.random() * 3.5);
+          var eSx = -Math.sin(eVisA) * eSide;
+          var eSy = Math.cos(eVisA) * eSide;
+          var eCol = (Math.random() < 0.35) ? '#ffffff' : ((Math.random() < 0.5) ? '#38f2ff' : '#7ce8ff');
+          this.spawnParticle(
+            eBackX + eSx, eBackY + eSy, (k.z || 0) + 1.5 + Math.random() * 2.5,
+            -Math.cos(eVisA) * 24 + (Math.random() - 0.5) * 18,
+            -Math.sin(eVisA) * 24 + (Math.random() - 0.5) * 18,
+            14 + Math.random() * 14,
+            3.3, eCol, 0.20, 'sparkle', 60
+          );
+        }
+      }
+    }
       if (k.starTimer > 0) k.starTimer = Math.max(0, k.starTimer - dt);
       if (k.giantTimer > 0) k.giantTimer = Math.max(0, k.giantTimer - dt);
       if (k.flattenTimer > 0) k.flattenTimer = Math.max(0, k.flattenTimer - dt);
@@ -1984,8 +2055,11 @@
     if (k.item && k.itemSpinTimer <= 0) {
       k.aiItemDelay -= dt;
       if (k.aiItemDelay <= 0) {
-        inp.item = true;
-        k.aiItemDelay = (1.6 + Math.random() * 2.2) * aiCfg.itemDelayMult;
+        // AI holds Leash while in 1st place so it only uses it if overtaken!
+        if (k.item !== 'leash' || k.rank > 1) {
+          inp.item = true;
+          k.aiItemDelay = (1.6 + Math.random() * 2.2) * aiCfg.itemDelayMult;
+        }
       }
     }
     return inp;
@@ -1995,7 +2069,29 @@
     var TERRAIN = window.MaxiCart.TERRAIN;
     var audio = window.MaxiCart.Audio;
 
-    if (k.boostTimer > 0) k.boostTimer = Math.max(0, k.boostTimer - dt);
+    if (k.boostTimer > 0) {
+      k.boostTimer = Math.max(0, k.boostTimer - dt);
+      if (k.fallTimer <= 0 && k.starTimer <= 0) {
+        k.boostSparkAccum = (k.boostSparkAccum || 0) + dt;
+        if (k.boostSparkAccum >= 0.085) {
+          k.boostSparkAccum = 0;
+          var eVisA = k.angle + k.driftSlip * 0.72;
+          var eBackX = k.x - Math.cos(eVisA) * 7.5;
+          var eBackY = k.y - Math.sin(eVisA) * 7.5;
+          var eSide = (Math.random() < 0.5 ? -1 : 1) * (2.5 + Math.random() * 3.5);
+          var eSx = -Math.sin(eVisA) * eSide;
+          var eSy = Math.cos(eVisA) * eSide;
+          var eCol = (Math.random() < 0.35) ? '#ffffff' : ((Math.random() < 0.5) ? '#38f2ff' : '#7ce8ff');
+          this.spawnParticle(
+            eBackX + eSx, eBackY + eSy, (k.z || 0) + 1.5 + Math.random() * 2.5,
+            -Math.cos(eVisA) * 24 + (Math.random() - 0.5) * 18,
+            -Math.sin(eVisA) * 24 + (Math.random() - 0.5) * 18,
+            14 + Math.random() * 14,
+            3.3, eCol, 0.20, 'sparkle', 60
+          );
+        }
+      }
+    }
     if (k.draftCooldown > 0) k.draftCooldown = Math.max(0, k.draftCooldown - dt);
     if (k.starTimer > 0) {
       k.starTimer = Math.max(0, k.starTimer - dt);
@@ -2149,21 +2245,24 @@
     }
     k.prevHornHeld = inp.horn;
 
+    var isTrailItem = (k.item === 'yarn' || k.item === 'tennis' || k.item === 'squeaky');
+    var holdingBack = !!(inp.brake || inp.rear || inp.throwBack);
     if (inp.item && !k.prevItemHeld && k.item && k.itemSpinTimer <= 0 && k.spinTimer <= 0) {
-      if (k.item === 'yarn' && k.isHuman) {
-        // Hold Yarn behind kart as a defensive shield until released!
+      if (k.isHuman && (k.item === 'yarn' || ((k.item === 'tennis' || k.item === 'squeaky') && holdingBack))) {
+        // Hold Yarn (on USE) or Tennis Ball / Squeaky Toy (on BACK + USE) behind kart until USE is released!
         k.holdingYarn = true;
       } else {
         this.activateItem(k, inp);
       }
     }
-    // Release held Yarn Ball to drop it onto the road behind the kart!
-    if (k.holdingYarn && k.item === 'yarn') {
+    // Release held Yarn Ball / Tennis Ball / Squeaky Toy when USE is released!
+    // For Tennis Ball & Squeaky Toy: if BACK is still held -> fires backward; if BACK was released first -> fires forward!
+    if (k.holdingYarn && isTrailItem) {
       if (!inp.item || k.spinTimer > 0 || k.fallTimer > 0) {
         k.holdingYarn = false;
         this.activateItem(k, inp);
       }
-    } else if (k.holdingYarn && k.item !== 'yarn') {
+    } else if (k.holdingYarn && !isTrailItem) {
       k.holdingYarn = false;
     }
     k.prevItemHeld = inp.item;
@@ -2495,12 +2594,13 @@
       }
     }
 
-    // Vertical Hop/Jump Physics
+    // Vertical Hop/Jump Physics + Suspension Spring Momentum
     if (k.z > 0 || k.vz !== 0) {
       k.z += k.vz * dt;
       k.vz -= 290 * dt;
       if (k.z <= 0) { k.z = 0; k.vz = 0; }
     }
+    this.stepKartSuspension(k, dt, true);
 
     // Move along actual sliding velocity vector & resolve smooth jitter-free wall sliding!
     var nx = k.x + Math.cos(k.velAngle) * k.speed * dt;
@@ -2647,7 +2747,7 @@
   RaceSession.prototype.rollItemFor = function (k) {
     if (!this.allowedItems || this.allowedItems.length === 0) return;
     // Rank brackets:
-    // - 1st place ONLY gets ITEM_POOL_FIRST (defensive + light Squeaky Toy, no Leash/Catnip Star).
+    // - 1st place gets ITEM_POOL_FIRST (defensive + light Squeaky Toy & Leash Swap, no Catnip Star).
     // - 2nd place (and 3rd in 6+ racer races) gets ITEM_POOL_CONTENDER with full catch-up tools.
     var total = Math.max(2, this.karts.length);
     var rank = Math.max(1, Math.min(total, k.rank || 1));
@@ -2799,6 +2899,7 @@
       }
       k.item = null;
       k.itemCharges = 0;
+      k.holdingYarn = false;
     } else if (item === 'squeaky') {
       // Fire BACKWARD if holding brake/back, D-Pad Down, OR looking behind (rearview)!
       var sFireBack = !!(inp && (inp.brake || inp.rear || inp.throwBack));
@@ -2821,6 +2922,7 @@
       }
       k.item = null;
       k.itemCharges = 0;
+      k.holdingYarn = false;
     } else if (item === 'squirrel') {
       if (this.isLocalHuman(k)) audio.sfxSquirrel();
       var sqHits = 0;
@@ -3097,9 +3199,9 @@
           if (b.giantTimer > 0 && a.giantTimer <= 0 && a.starTimer <= 0) this.triggerFlatten(a, b);
         }
       }
-      // Check if any rival runs into a player's trailed held Yarn Ball!
+      // Check if any rival runs into a player's trailed held Yarn Ball, Tennis Ball, or Squeaky Toy!
       var holder = karts[i];
-      if (holder.holdingYarn && holder.item === 'yarn') {
+      if (holder.holdingYarn && (holder.item === 'yarn' || holder.item === 'tennis' || holder.item === 'squeaky')) {
         var hAng = holder.angle + holder.driftSlip * 0.72;
         var hyx = holder.x - Math.cos(hAng) * 16.5;
         var hyy = holder.y - Math.sin(hAng) * 16.5;
@@ -3879,18 +3981,19 @@
         if (k === hz.owner && hz.life > grace) continue;
         if (k.z > 8 || k.fallTimer > 0 || k.swapLock) continue;
 
-        // Held Yarn Shield blocks incoming Tennis Ball & Squeaky Toy attacks!
-        if (k.holdingYarn && k.item === 'yarn' && (hz.type === 'tennis' || hz.type === 'squeaky')) {
+        // Held Rear Shield (Yarn Ball, Tennis Ball, or Squeaky Toy) blocks incoming Tennis Ball & Squeaky Toy attacks!
+        if (k.holdingYarn && (k.item === 'yarn' || k.item === 'tennis' || k.item === 'squeaky') && (hz.type === 'tennis' || hz.type === 'squeaky')) {
           var kAng = k.angle + k.driftSlip * 0.72;
           var shX = k.x - Math.cos(kAng) * 16.5;
           var shY = k.y - Math.sin(kAng) * 16.5;
           if (Math.hypot(shX - hz.x, shY - hz.y) < 18 || Math.hypot(k.x - hz.x, k.y - hz.y) < 16) {
+            var shCol = k.item === 'tennis' ? '#b8f01f' : (k.item === 'squeaky' ? '#f02b42' : '#ff66be');
             k.holdingYarn = false;
             k.item = null;
             k.itemCharges = 0;
             for (var bp = 0; bp < 6; bp++) {
               var ba = (bp / 6) * Math.PI * 2;
-              this.spawnParticle(shX, shY, 4, Math.cos(ba) * 45, Math.sin(ba) * 45, 50, 4.5, '#ff66be', 0.45, null, 180);
+              this.spawnParticle(shX, shY, 4, Math.cos(ba) * 45, Math.sin(ba) * 45, 50, 4.5, shCol, 0.45, null, 180);
             }
             this.addScore(k, 100, 'BLOCK!');
             if (k.isHuman) {

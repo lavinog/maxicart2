@@ -1390,10 +1390,17 @@
     this.drawPanel(ctx, px, py, pw, ph, '#5c78c2');
 
     var isGP = app.mode === 'gp';
+    var showRulesBtn = app.mode !== 'tt';
     this.drawButton(ctx, 'trk_back', px + 10, py + 8, 56, 20, 'BACK', 'default', {
       onClick: function () { actions.action('back'); }
     });
-    txt(ctx, isGP ? 'SELECT GRAND PRIX CUP' : 'SELECT TRACK', 300, py + 11, 2, '#ffd54f', 'center', '#090c18');
+    txt(ctx, isGP ? 'SELECT GRAND PRIX CUP' : 'SELECT TRACK', showRulesBtn ? 248 : 300, py + 11, 2, '#ffd54f', 'center', '#090c18');
+
+    if (showRulesBtn) {
+      this.drawButton(ctx, 'trk_rules', px + pw - 208, py + 8, 94, 20, 'RACE RULES', 'accent', {
+        onClick: function () { actions.action('open-rules'); }
+      });
+    }
 
     var modeLabel = isGP ? ('GP ' + app.cc + 'CC')
       : (app.mode === 'tt' ? 'TIME TRIAL' : (app.mode === '2p' ? ('2P ' + app.cc + 'CC') : ('QUICK ' + app.cc + 'CC')));

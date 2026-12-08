@@ -604,7 +604,8 @@
     if (this.clientLink.sim.readyState !== 'open') return;
     var steerQ = (typeof inp.steer === 'number') ? Math.round(inp.steer * 100) : ((inp.right ? 100 : 0) - (inp.left ? 100 : 0));
     var bits = (inp.gas ? 1 : 0) | (inp.brake ? 2 : 0) | (inp.left ? 4 : 0) | (inp.right ? 8 : 0) |
-      (inp.drift ? 16 : 0) | (inp.item ? 32 : 0) | (inp.horn ? 64 : 0) | (inp.rear ? 128 : 0);
+      (inp.drift ? 16 : 0) | (inp.item ? 32 : 0) | (inp.horn ? 64 : 0) | (inp.rear ? 128 : 0) |
+      (inp.throwBack ? 256 : 0);
     try {
       this.clientLink.sim.send(JSON.stringify([bits, steerQ, seq | 0, raceId | 0]));
     } catch (e) {}
@@ -751,6 +752,7 @@
             item: !!(bits & 32),
             horn: !!(bits & 64),
             rear: !!(bits & 128),
+            throwBack: !!(bits & 256),
             steer: steerQ,
             seq: seq,
             rid: rid

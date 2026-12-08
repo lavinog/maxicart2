@@ -267,6 +267,94 @@
     ctx.restore();
   };
 
+  // --- ELECTRIC EV KART BOOST: CRACKLING LIGHTNING ARCS JUMPING BETWEEN THE TAILLIGHTS ---
+  Renderer.prototype.drawElectricBoostArcs = function (ctx, cx, sy, dw, dh, dirIdx, timeSec, boostTimer, baseAlpha) {
+    var fade = Math.max(0, Math.min(1, boostTimer / 0.22));
+    var aMul = fade * baseAlpha;
+    if (aMul <= 0.02 || dw < 8) return;
+
+    var tick = Math.floor(timeSec * 20);
+    var glowW = Math.max(1.6, dw * 0.042);
+    var coreW = Math.max(0.9, dw * 0.018);
+
+    function drawBolt(x0, y0, x1, y1, segs, amp, seed, alphaScale) {
+      var bx = x1 - x0;
+      var by = y1 - y0;
+      var blen = Math.hypot(bx, by) || 1;
+      var nx = -by / blen;
+      var ny = bx / blen;
+      var pxArr = [x0];
+      var pyArr = [y0];
+      for (var s = 1; s < segs; s++) {
+        var frac = s / segs;
+        var h = Math.sin((seed + tick * 1.73) * 12.9898 + s * 78.233) * 43758.5453;
+        var rnd = (h - Math.floor(h)) * 2.0 - 1.0;
+        var env = Math.sin(frac * Math.PI);
+        pxArr.push(x0 + bx * frac + nx * rnd * amp * env);
+        pyArr.push(y0 + by * frac + ny * rnd * amp * env);
+      }
+      pxArr.push(x1);
+      pyArr.push(y1);
+
+      var aS = alphaScale || 1.0;
+      ctx.strokeStyle = '#38f2ff';
+      ctx.lineWidth = glowW * aS;
+      ctx.globalAlpha = 0.78 * aMul * aS;
+      ctx.beginPath();
+      ctx.moveTo(pxArr[0], pyArr[0]);
+      for (var i = 1; i <= segs; i++) ctx.lineTo(pxArr[i], pyArr[i]);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = coreW * aS;
+      ctx.globalAlpha = 0.94 * aMul * aS;
+      ctx.beginPath();
+      ctx.moveTo(pxArr[0], pyArr[0]);
+      for (var j = 1; j <= segs; j++) ctx.lineTo(pxArr[j], pyArr[j]);
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    var isRear = (dirIdx === 0 || dirIdx === 1 || dirIdx === 7);
+    var amp = Math.max(1.5, dw * 0.068);
+
+    if (isRear) {
+      var lx = cx - dw * (dirIdx === 1 ? 0.205 : (dirIdx === 7 ? 0.10 : 0.17));
+      var rx = cx + dw * (dirIdx === 1 ? 0.10 : (dirIdx === 7 ? 0.205 : 0.17));
+      var ly = sy - dh * 0.205;
+
+      // Subtle electric contact glints on the two taillights
+      var nodeR = Math.max(1.2, dw * 0.032) * (0.9 + (tick % 2) * 0.2);
+      ctx.fillStyle = '#7ce8ff';
+      ctx.globalAlpha = 0.72 * aMul;
+      ctx.beginPath();
+      ctx.arc(lx, ly, nodeR * 1.4, 0, Math.PI * 2);
+      ctx.arc(rx, ly, nodeR * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.92 * aMul;
+      ctx.beginPath();
+      ctx.arc(lx, ly, nodeR * 0.65, 0, Math.PI * 2);
+      ctx.arc(rx, ly, nodeR * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Primary + subtle secondary crackling arcs jumping cleanly between the taillights
+      drawBolt(lx, ly, rx, ly, 5, amp, 11, 1.0);
+      if (dw >= 20) {
+        drawBolt(lx, ly, rx, ly, 4, amp * 1.15, 27, 0.65);
+      }
+    } else if (dw >= 16) {
+      // Subtle single electric arc along the rear edge for side/front rival views
+      var rearX = dirIdx === 2 ? (cx - dw * 0.28) : (dirIdx === 6 ? (cx + dw * 0.28) : cx);
+      drawBolt(rearX - dw * 0.14, sy - dh * 0.21, rearX + dw * 0.14, sy - dh * 0.18, 4, amp * 0.75, 17, 0.75);
+    }
+
+    ctx.restore();
+  };
+
   // --- WEBGL GPU MODE 7 GROUND ACCELERATOR (0.1–0.4ms GPU shader, automatic CPU fallback!) ---
   Renderer.prototype.initMode7GL = function () {
     try {
@@ -1494,18 +1582,21 @@
     var karts = opts.karts || [];
     for (var ki = 0; ki < karts.length; ki++) {
       var k = karts[ki];
-      // Render trailed held Yarn Ball behind kart when holding item button to block attacks!
-      if (k.holdingYarn && k.item === 'yarn') {
+      // Render trailed held item (Yarn Ball, Tennis Ball, or Squeaky Toy) behind kart as a live rear shield!
+      if (k.holdingYarn && (k.item === 'yarn' || k.item === 'tennis' || k.item === 'squeaky')) {
+        var heldImg = sprites.items[k.item] || sprites.items.yarn;
         var yAng = k.angle + k.driftSlip * 0.72;
         var yx = k.x - Math.cos(yAng) * 16.5;
         var yy = k.y - Math.sin(yAng) * 16.5;
-        projectPush(yx, yy, 2.2, 12, 12, 850, function (s) {
-          ctx.fillStyle = 'rgba(0,0,0,0.36)';
-          ctx.beginPath();
-          ctx.ellipse(Math.floor(s.sx), Math.floor(s.groundSy), Math.max(3, s.dw * 0.38), Math.max(1.5, s.dh * 0.14), 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.drawImage(sprites.items.yarn, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
-        });
+        (function (img) {
+          projectPush(yx, yy, 2.2, 12, 12, 850, function (s) {
+            ctx.fillStyle = 'rgba(0,0,0,0.36)';
+            ctx.beginPath();
+            ctx.ellipse(Math.floor(s.sx), Math.floor(s.groundSy), Math.max(3, s.dw * 0.38), Math.max(1.5, s.dh * 0.14), 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.drawImage(img, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
+          });
+        })(heldImg);
       }
       (function (kart) {
         var fallSpin = kart.fallTimer > 0 ? kart.fallTimer * 16 : 0;
@@ -1541,6 +1632,17 @@
           scaleW *= 0.68;
           scaleH *= 0.68;
         }
+        var susp = (kart.fallTimer <= 0 && kart.flattenTimer <= 0) ? (kart.suspY || 0) : 0;
+        if (susp > 0.01) {
+          // Launch stretch: pulls slightly taller & sleeker as vertical momentum lifts the kart!
+          scaleW *= (1.0 - susp * 0.09);
+          scaleH *= (1.0 + susp * 0.13);
+        } else if (susp < -0.01) {
+          // Landing compression: volume-preserving squash wide & low as suspension absorbs impact!
+          var comp = -susp;
+          scaleW *= (1.0 + comp * 0.16);
+          scaleH *= (1.0 - comp * 0.14);
+        }
 
         projectPush(kart.x, kart.y, kart.z, 19 * scaleW, 19 * scaleH, 950, function (s) {
           var dx0 = Math.floor(s.sx - s.dw * 0.5);
@@ -1557,6 +1659,15 @@
             selfRenderer.tapZones.player = { x: dx0 - 14, y: dy0 - 12, w: dw + 28, h: dh + 22 };
           }
 
+          // Grounded airborne shadow underneath jumping karts so lift-off height reads clearly in 3D!
+          if (kart.z > 0.8 && kart.fallTimer <= 0) {
+            var shAir = Math.max(0.42, 1.0 - kart.z * 0.016);
+            ctx.fillStyle = 'rgba(0,0,0,' + (0.34 * shAir).toFixed(2) + ')';
+            ctx.beginPath();
+            ctx.ellipse(Math.floor(s.sx), Math.floor(s.groundSy), Math.max(4, dw * 0.40 * shAir), Math.max(2, dh * 0.11 * shAir), 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
           if (fallAlpha < 0.99) ctx.globalAlpha = fallAlpha;
           if (kart.giantTimer > 0 && kart.starTimer <= 0) {
             selfRenderer.drawMilkAura(ctx, s.sx, dy0 + dh * 0.5, s.groundSy, dw, dh, timeSec, kart.giantTimer, fallAlpha);
@@ -1571,6 +1682,25 @@
           } else if (kart.charId === 'lexi' && kart.lexiGlitchTimer > 0) {
             var gFrac = Math.min(1, kart.lexiGlitchTimer / Math.max(0.25, kart.lexiGlitchDur || 0.95));
             selfRenderer.drawJpegGlitchSprite(ctx, kImg, dx0, dy0, dw, dh, timeSec, kart.lexiGlitchSeed || 1, gFrac);
+          } else if (Math.abs(susp) > 0.04 && dh >= 16) {
+            // Two-band suspension articulation: wheels/lower chassis droop on takeoff & body/driver sinks into shocks on landing!
+            var splitSrc = 33; // Exact suspension line between driver/spoiler (0..33) and rolling tires/bumper (33..56)
+            var splitH = Math.round(dh * (splitSrc / 56));
+            var botH = Math.max(1, dh - splitH);
+            var suspPx = Math.round(susp * dh * 0.078);
+            var wheelDrop = susp > 0 ? Math.max(1, Math.round(suspPx * 0.55)) : 0;
+            var bodyLift = susp > 0 ? Math.round(suspPx * 0.45) : suspPx; // negative on compression -> sinks DOWN into wheels!
+            var tireSplay = susp < 0 ? Math.round((-susp) * dw * 0.05) : 0;
+
+            if (wheelDrop > 0) {
+              // Subtle dark shock-absorber shadow connecting chassis to drooping wheels in mid-air
+              ctx.fillStyle = '#141824';
+              ctx.fillRect(Math.floor(dx0 + dw * 0.24), dy0 + splitH - bodyLift - 1, Math.ceil(dw * 0.52), wheelDrop + bodyLift + 2);
+            }
+            // Lower wheels & axle band
+            ctx.drawImage(kImg, 0, splitSrc - 1, 56, 57 - splitSrc, dx0 - tireSplay, dy0 + splitH + wheelDrop - 1, dw + tireSplay * 2, botH + 1);
+            // Upper chassis & pet driver band (moves independently on suspension spring!)
+            ctx.drawImage(kImg, 0, 0, 56, splitSrc + 1, dx0, dy0 - bodyLift, dw, splitH + 1);
           } else {
             ctx.drawImage(kImg, dx0, dy0, dw, dh);
           }
@@ -1638,13 +1768,9 @@
             }
           }
 
-          // Twin Boost Exhaust Flames!
-          if (kart.boostTimer > 0 && (dirIdx === 0 || dirIdx === 1 || dirIdx === 7)) {
-            ctx.fillStyle = (Math.floor(timeSec * 28) % 2 === 0) ? '#ffea00' : '#ff5400';
-            var fw = Math.max(4, Math.floor(dw * 0.14));
-            var fh = Math.max(4, Math.floor(dh * 0.22));
-            ctx.fillRect(Math.floor(s.sx - dw * 0.20), Math.floor(s.sy - fh - 1), fw, fh);
-            ctx.fillRect(Math.floor(s.sx + dw * 0.08), Math.floor(s.sy - fh - 1), fw, fh);
+          // Electric Boost Crackling Lightning Arcs!
+          if (kart.boostTimer > 0 && kart.fallTimer <= 0) {
+            selfRenderer.drawElectricBoostArcs(ctx, s.sx, s.sy, dw, dh, dirIdx, timeSec, kart.boostTimer, fallAlpha);
           }
 
           if (kart.squirrelTimer > 0) {
@@ -2283,7 +2409,7 @@
       }
     } else {
       var spdFrac = Math.max(0, Math.min(1, kart.speed / (kart.maxSpeed * 1.15)));
-      ctx.fillStyle = kart.boostTimer > 0 ? '#ff6b00'
+      ctx.fillStyle = kart.boostTimer > 0 ? '#38f2ff'
         : (kart.driftCharge >= 2.0 ? '#e85dff'
         : (kart.driftCharge >= 1.15 ? '#ff9e00'
         : (kart.driftCharge > 0.35 ? '#38f2ff' : '#4ade80')));
@@ -2304,7 +2430,8 @@
       }
       ctx.fillStyle = 'rgba(12,18,36,0.85)';
       ctx.fillRect(bx0, by0, boxSz, boxSz);
-      ctx.strokeStyle = kart.holdingYarn ? '#ff66be' : (kart.itemSpinTimer > 0 ? '#ffd54f' : '#a8c4ff');
+      var holdCol = kart.item === 'tennis' ? '#b8f01f' : (kart.item === 'squeaky' ? '#ff5a6e' : '#ff66be');
+      ctx.strokeStyle = kart.holdingYarn ? holdCol : (kart.itemSpinTimer > 0 ? '#ffd54f' : '#a8c4ff');
       ctx.lineWidth = 2;
       ctx.strokeRect(bx0, by0, boxSz, boxSz);
 
@@ -2316,7 +2443,7 @@
         }
         if (!compact && kart.itemSpinTimer <= 0 && ITEM_LABELS[showItem]) {
           var lbl = kart.holdingYarn ? 'HOLDING!' : ITEM_LABELS[showItem];
-          drawPixelText(ctx, lbl, bx0 + boxSz * 0.5, by0 + boxSz + 4, 1, kart.holdingYarn ? '#ff94d4' : '#ffe880', 'center', '#000');
+          drawPixelText(ctx, lbl, bx0 + boxSz * 0.5, by0 + boxSz + 4, 1, kart.holdingYarn ? holdCol : '#ffe880', 'center', '#000');
         }
       }
     } else if (kart.playerIdx === 0) {
