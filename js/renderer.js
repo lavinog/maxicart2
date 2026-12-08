@@ -1046,13 +1046,15 @@
     var wt = track.def.wallTheme || { h: 20, colA: '#e63946', colB: '#f5f7fa', top: '#ffffff', base: '#333847', post: '#1a1e29' };
     var wallH = wt.h || 20;
     var NEAR_WALL = 6;
+    var FAR_WALL = 1750;
+    var FADE_WALL = 1250;
     for (var wsi = 0; wsi < wallSegs.length; wsi++) {
       var seg = wallSegs[wsi];
       var dx1 = seg.x1 - camX, dy1 = seg.y1 - camY;
       var dx2 = seg.x2 - camX, dy2 = seg.y2 - camY;
       var fwd1 = dx1 * fx + dy1 * fy;
       var fwd2 = dx2 * fx + dy2 * fy;
-      if ((fwd1 < NEAR_WALL && fwd2 < NEAR_WALL) || (fwd1 > 820 && fwd2 > 820)) continue;
+      if ((fwd1 < NEAR_WALL && fwd2 < NEAR_WALL) || (fwd1 > FAR_WALL && fwd2 > FAR_WALL)) continue;
 
       var side1 = dx1 * rx + dy1 * ry;
       var side2 = dx2 * rx + dy2 * ry;
@@ -1080,11 +1082,17 @@
       // Bias sort depth slightly toward farther endpoint so adjacent walls never Z-fight over karts!
       var midFwd = Math.max(fwd1, fwd2) * 0.65 + Math.min(fwd1, fwd2) * 0.35 + 2.5;
       var panelCol = (seg.panelIdx % 2 === 0) ? wt.colA : wt.colB;
+      var wallAlpha = midFwd <= FADE_WALL ? 1 : Math.max(0.05, 1 - (midFwd - FADE_WALL) / (FAR_WALL - FADE_WALL));
+      var detailWall = Math.max(sy1b - sy1t, sy2b - sy2t) >= 4.5;
 
-      (function (x1, y1t, y1b, x2, y2t, y2b, col, theme) {
+      (function (x1, y1t, y1b, x2, y2t, y2b, col, theme, alpha, hasDetail) {
         drawList.push({
           fwd: midFwd,
           drawFn: function () {
+            if (alpha < 0.99) {
+              ctx.save();
+              ctx.globalAlpha = alpha;
+            }
             // Main solid wall face
             ctx.fillStyle = col;
             ctx.beginPath();
@@ -1095,42 +1103,45 @@
             ctx.closePath();
             ctx.fill();
 
-            // Top coping / highlight rail strip (top 22%)
-            var y1cap = y1t + (y1b - y1t) * 0.22;
-            var y2cap = y2t + (y2b - y2t) * 0.22;
-            ctx.fillStyle = theme.top;
-            ctx.beginPath();
-            ctx.moveTo(x1, y1t);
-            ctx.lineTo(x2, y2t);
-            ctx.lineTo(x2, y2cap);
-            ctx.lineTo(x1, y1cap);
-            ctx.closePath();
-            ctx.fill();
+            if (hasDetail) {
+              // Top coping / highlight rail strip (top 22%)
+              var y1cap = y1t + (y1b - y1t) * 0.22;
+              var y2cap = y2t + (y2b - y2t) * 0.22;
+              ctx.fillStyle = theme.top;
+              ctx.beginPath();
+              ctx.moveTo(x1, y1t);
+              ctx.lineTo(x2, y2t);
+              ctx.lineTo(x2, y2cap);
+              ctx.lineTo(x1, y1cap);
+              ctx.closePath();
+              ctx.fill();
 
-            // Bottom curb / base shadow strip (bottom 20%)
-            var y1base = y1b - (y1b - y1t) * 0.20;
-            var y2base = y2b - (y2b - y2t) * 0.20;
-            ctx.fillStyle = theme.base;
-            ctx.beginPath();
-            ctx.moveTo(x1, y1base);
-            ctx.lineTo(x2, y2base);
-            ctx.lineTo(x2, y2b);
-            ctx.lineTo(x1, y1b);
-            ctx.closePath();
-            ctx.fill();
+              // Bottom curb / base shadow strip (bottom 20%)
+              var y1base = y1b - (y1b - y1t) * 0.20;
+              var y2base = y2b - (y2b - y2t) * 0.20;
+              ctx.fillStyle = theme.base;
+              ctx.beginPath();
+              ctx.moveTo(x1, y1base);
+              ctx.lineTo(x2, y2base);
+              ctx.lineTo(x2, y2b);
+              ctx.lineTo(x1, y1b);
+              ctx.closePath();
+              ctx.fill();
 
-            // Crisp dark top outline & vertical support post seam
-            ctx.strokeStyle = 'rgba(14, 18, 30, 0.72)';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(x1, y1t);
-            ctx.lineTo(x2, y2t);
-            ctx.moveTo(x1, y1t);
-            ctx.lineTo(x1, y1b);
-            ctx.stroke();
+              // Crisp dark top outline & vertical support post seam
+              ctx.strokeStyle = 'rgba(14, 18, 30, 0.72)';
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(x1, y1t);
+              ctx.lineTo(x2, y2t);
+              ctx.moveTo(x1, y1t);
+              ctx.lineTo(x1, y1b);
+              ctx.stroke();
+            }
+            if (alpha < 0.99) ctx.restore();
           }
         });
-      })(sx1, sy1t, sy1b, sx2, sy2t, sy2b, panelCol, wt);
+      })(sx1, sy1t, sy1b, sx2, sy2t, sy2b, panelCol, wt, wallAlpha, detailWall);
     }
 
     // 3b. Rich Trackside Scenery Props
