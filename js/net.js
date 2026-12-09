@@ -9,7 +9,8 @@
   var ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   var DEFAULT_STUN = [
     { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' }
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' }
   ];
   var DEFAULT_SIGNAL_URL = 'https://signalling.neonflume.com';
 
@@ -17,14 +18,47 @@
     return /^https?:\/\//i.test(String(url || '').trim());
   }
 
-  function mergeIceServers(extra) {
+  function getQueryTurnServers() {
     var out = [];
-    if (Array.isArray(extra)) {
-      for (var i = 0; i < extra.length; i++) {
-        if (extra[i] && extra[i].urls) out.push(extra[i]);
+    try {
+      var params = new URLSearchParams(window.location.search || '');
+      var turn = params.get('turn');
+      if (turn) {
+        var urls = turn.split(',').map(function (u) { return u.trim(); }).filter(Boolean);
+        if (urls.length > 0) {
+          var entry = { urls: urls.length === 1 ? urls[0] : urls };
+          var u = params.get('turnUser');
+          var p = params.get('turnPass');
+          if (u) entry.username = u;
+          if (p) entry.credential = p;
+          out.push(entry);
+        }
+      }
+    } catch (e) {}
+    return out;
+  }
+
+  function getQueryIceUrl() {
+    try {
+      var params = new URLSearchParams(window.location.search || '');
+      return params.get('iceUrl') || '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function mergeIceServers(extra, custom) {
+    var out = [];
+    function pushList(list) {
+      if (!Array.isArray(list)) return;
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] && list[i].urls) out.push(list[i]);
       }
     }
-    for (var j = 0; j < DEFAULT_STUN.length; j++) out.push(DEFAULT_STUN[j]);
+    pushList(extra);
+    pushList(custom);
+    pushList(getQueryTurnServers());
+    pushList(DEFAULT_STUN);
     return out;
   }
 
@@ -99,23 +133,54 @@
     return Promise.resolve({ type: obj2.t, sdp: obj2.s });
   }
 
+  function emptyCandStats() {
+    return { ip: 0, mdns: 0, srflx: 0, relay: 0, total: 0, samples: [] };
+  }
+
+  function parseCandidateLine(raw) {
+    var str = '';
+    if (typeof raw === 'string') str = raw;
+    else if (raw && typeof raw.candidate === 'string') str = raw.candidate;
+    if (!str) return null;
+    var ln = str.replace(/^a=/, '').trim();
+    if (ln.indexOf('candidate:') !== 0) return null;
+    var parts = ln.split(/\s+/);
+    var proto = (parts[2] || 'udp').toLowerCase();
+    var addr = parts[4] || '';
+    var port = parts[5] || '';
+    var typIdx = parts.indexOf('typ');
+    var typ = (typIdx !== -1 && parts[typIdx + 1]) ? parts[typIdx + 1].toLowerCase() : 'host';
+    var isMdns = addr.indexOf('.local') !== -1;
+    var kind = (typ === 'host' && isMdns) ? 'mdns' : typ;
+    return { typ: typ, kind: kind, proto: proto, addr: addr, port: port, isMdns: isMdns };
+  }
+
+  function formatCandidateTag(raw) {
+    var p = parseCandidateLine(raw);
+    if (!p) return 'end';
+    if (p.isMdns) return p.proto + '/mdns:' + p.port;
+    return p.proto + '/' + p.kind + ' ' + p.addr + ':' + p.port;
+  }
+
+  function recordCandidateStat(out, raw) {
+    if (!out) return out;
+    var p = parseCandidateLine(raw);
+    if (!p) return out;
+    out.total++;
+    if (p.typ === 'srflx') out.srflx++;
+    else if (p.typ === 'relay') out.relay++;
+    else if (p.isMdns) out.mdns++;
+    else out.ip++;
+    if (out.samples.length < 6) out.samples.push(p.kind + ':' + p.addr);
+    return out;
+  }
+
   function analyzeSdpCandidates(sdp) {
-    var out = { ip: 0, mdns: 0, srflx: 0, relay: 0, total: 0, samples: [] };
+    var out = emptyCandStats();
     if (!sdp) return out;
     var lines = String(sdp).split(/\r?\n/);
     for (var i = 0; i < lines.length; i++) {
-      var ln = lines[i];
-      if (ln.indexOf('a=candidate:') !== 0) continue;
-      out.total++;
-      var parts = ln.split(' ');
-      var addr = parts[4] || '';
-      var typIdx = parts.indexOf('typ');
-      var typ = (typIdx !== -1 && parts[typIdx + 1]) ? parts[typIdx + 1] : 'host';
-      if (typ === 'srflx') out.srflx++;
-      else if (typ === 'relay') out.relay++;
-      else if (addr.indexOf('.local') !== -1) out.mdns++;
-      else out.ip++;
-      if (out.samples.length < 4) out.samples.push(typ + ':' + addr);
+      if (lines[i].indexOf('a=candidate:') === 0) recordCandidateStat(out, lines[i]);
     }
     return out;
   }
@@ -209,6 +274,7 @@
     this.sseId = '';
     this.sseToken = '';
     this.sseIceServers = null;
+    this.customIceServers = null;
     this.onlineTimers = [];
     this.signalUrl = getDefaultSignalUrl();
     this.onlineHostPeerId = '';
@@ -288,9 +354,11 @@
         self.diag.hint = 'P2P DIRECT LINK ESTABLISHED!';
       } else if (st === 'FAILED' || pst === 'FAILED') {
         if (rc && rc.total === 0) {
-          self.diag.hint = 'REMOTE CODE HAD 0 CANDIDATES - RETRY INVITE';
-        } else if (lc && rc && lc.ip === 0 && lc.srflx === 0 && rc.ip === 0 && rc.srflx === 0) {
-          self.diag.hint = 'MDNS-ONLY BLOCKED BY FIREWALL/WIFI - ALLOW CHROME OR USE ONLINE';
+          self.diag.hint = 'NO REMOTE CANDIDATES RECEIVED - RETRY JOIN';
+        } else if (lc && rc && lc.ip === 0 && lc.srflx === 0 && lc.relay === 0 && rc.ip === 0 && rc.srflx === 0 && rc.relay === 0) {
+          self.diag.hint = 'MDNS-ONLY BLOCKED BY FIREWALL/WIFI - ALLOW CHROME OR USE TURN';
+        } else if (lc && rc && lc.relay === 0 && rc.relay === 0) {
+          self.diag.hint = 'DIRECT UDP BLOCKED (ROUTER HAIRPIN / FIREWALL / NAT) - TRY CELLULAR OR TURN';
         } else {
           self.diag.hint = 'UDP BLOCKED (WINDOWS FIREWALL / AP ISOLATION / VPN)';
         }
@@ -438,6 +506,19 @@
           break;
         }
       }
+      if (!taken && this.peers[s]) {
+        var lk = this.peers[s];
+        var pc = lk && lk.pc;
+        var dead = !lk.connected && (!pc ||
+          pc.connectionState === 'failed' || pc.connectionState === 'closed' ||
+          pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'closed');
+        if (dead) {
+          try { if (pc) pc.close(); } catch (e) {}
+          if (lk.onRelease) lk.onRelease();
+          delete this.peers[s];
+          this.logDiag('Reclaimed stale slot P' + (s + 1));
+        }
+      }
       if (!taken && !this.peers[s]) return s;
     }
     return -1;
@@ -542,7 +623,7 @@
     if (link) {
       this.sendCtrl(link, { type: 'kicked', reason: 'KICKED BY HOST' });
       try { if (link.ctrl) link.ctrl.onclose = null; } catch (e) {}
-      try { if (link.pc) link.pc.onconnectionstatechange = null; } catch (e) {}
+      if (link.onRelease) link.onRelease();
       delete this.peers[slot];
       setTimeout(function () {
         try { if (link.ctrl) link.ctrl.close(); } catch (e) {}
@@ -685,18 +766,20 @@
     }
 
     function onDrop() {
-      if (!self.peers[link.slot]) return;
+      if (self.peers[link.slot] !== link) return;
       delete self.peers[link.slot];
       delete self.remoteInputs[link.slot];
+      if (link.onRelease) link.onRelease();
+      try { if (link.pc) link.pc.close(); } catch (e) {}
       self.lobby.players = self.lobby.players.filter(function (p) { return p.slot !== link.slot; });
       self.setStatus('P' + (link.slot + 1) + ' DISCONNECTED', '');
       self.emitLobbyUpdate();
     }
 
-    link.pc.onconnectionstatechange = function () {
+    link.pc.addEventListener('connectionstatechange', function () {
       var st = link.pc.connectionState;
       if (st === 'failed' || st === 'disconnected' || st === 'closed') onDrop();
-    };
+    });
 
     if (link.ctrl) {
       link.ctrl.onopen = onChannelReady;
@@ -1018,7 +1101,8 @@
         var sender = wrap && wrap.sender;
         var sig = wrap && wrap.signal;
         if (!sender || !sig) return;
-        self.logDiag('SSE RX type=' + (sig.type || '?') + ' from=' + sender.slice(0, 8));
+        var candInfo = (sig.type === 'CANDIDATE' && sig.candidate) ? (' (' + formatCandidateTag(sig.candidate) + ')') : '';
+        self.logDiag('SSE RX type=' + (sig.type || '?') + ' from=' + sender.slice(0, 8) + candInfo);
         if (onSignal) onSignal(sender, sig);
       } catch (e) {
         self.logDiag('SSE signal parse error: ' + (e && e.message ? e.message : e));
@@ -1049,7 +1133,9 @@
       token: this.sseToken,
       signal: signalObj
     });
-    this.logDiag('SSE TX type=' + (signalObj && signalObj.type ? signalObj.type : '?') + ' to=' + toPeerId.slice(0, 8));
+    var txCandInfo = (signalObj && signalObj.type === 'CANDIDATE' && signalObj.candidate)
+      ? (' (' + formatCandidateTag(signalObj.candidate) + ')') : '';
+    this.logDiag('SSE TX type=' + (signalObj && signalObj.type ? signalObj.type : '?') + ' to=' + toPeerId.slice(0, 8) + txCandInfo);
     fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1178,24 +1264,76 @@
     }
   }
 
+  NetManager.prototype.setCustomIceServers = function (list) {
+    this.customIceServers = Array.isArray(list) ? list : null;
+  };
+
+  NetManager.prototype.ensureCustomIceServers = function () {
+    var url = getQueryIceUrl();
+    if (!url || this.customIceServers || typeof fetch !== 'function') {
+      return Promise.resolve(this.customIceServers);
+    }
+    var self = this;
+    if (this._iceFetchPromise) return this._iceFetchPromise;
+    this.logDiag('Fetching ICE servers from ?iceUrl=');
+    this._iceFetchPromise = fetch(url)
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        var list = Array.isArray(data) ? data : (data && Array.isArray(data.iceServers) ? data.iceServers : null);
+        if (list && list.length > 0) {
+          self.customIceServers = list;
+          self.logDiag('Loaded ' + list.length + ' custom ICE server(s)');
+        }
+        return self.customIceServers;
+      })
+      .catch(function (err) {
+        self.logDiag('Custom ICE fetch err: ' + (err && err.message ? err.message : err));
+        return null;
+      });
+    return this._iceFetchPromise;
+  };
+
   NetManager.prototype.hostOnlineRoom = function (hostCharId, cc, trackId) {
     this.initHostLobby('online', hostCharId, cc, trackId);
     var code = makeRoomCode();
     this.roomCode = code;
     this.setStatus('CREATING ONLINE ROOM ' + code + '...', '');
+    this.ensureCustomIceServers();
 
     var self = this;
     var peersById = {};
+    var earlyCandsById = {};
+
+    function releasePeerLink(link, reason) {
+      if (!link || link._released) return;
+      link._released = true;
+      if (link._hsTimer) { clearTimeout(link._hsTimer); link._hsTimer = null; }
+      if (peersById[link.peerId] === link) delete peersById[link.peerId];
+      if (!link.connected) {
+        if (self.peers[link.slot] === link) delete self.peers[link.slot];
+        try { if (link.ctrl) link.ctrl.close(); } catch (e) {}
+        try { if (link.sim) link.sim.close(); } catch (e) {}
+        try { if (link.pc) link.pc.close(); } catch (e) {}
+        self.logDiag('HOST-ONLINE freed pending slot P' + (link.slot + 1) + ' (' + (reason || 'failed') + ')');
+      }
+    }
 
     function handleIncomingOffer(src, sdp, connId, iceServers, sendFn) {
       var prev = peersById[src];
-      if (prev && prev.pc && prev.pc.connectionState !== 'failed' && prev.pc.connectionState !== 'closed') {
-        self.logDiag('HOST-ONLINE ignoring duplicate offer from ' + src.slice(0, 8));
-        return;
+      if (prev) {
+        var prevDead = !prev.pc ||
+          prev.pc.connectionState === 'failed' || prev.pc.connectionState === 'closed' ||
+          prev.pc.iceConnectionState === 'failed' || prev.pc.iceConnectionState === 'closed';
+        if (!prevDead) {
+          self.logDiag('HOST-ONLINE ignoring duplicate offer from ' + src.slice(0, 8));
+          return;
+        }
+        releasePeerLink(prev, 'replaced');
       }
       var slot = self.findFreeSlot();
       if (slot < 0) {
         self.logDiag('HOST-ONLINE lobby full, rejecting ' + src.slice(0, 8));
+        sendFn('ROOM_FULL', src, {});
         return;
       }
       var pc = new RTCPeerConnection({ iceServers: iceServers });
@@ -1203,15 +1341,48 @@
       var link = {
         slot: slot, peerId: src, connId: connId, pc: pc,
         ctrl: null, sim: null, connected: false, pingMs: 0, lastPingSent: 0,
-        remoteReady: false, pendingCands: []
+        remoteReady: false, pendingCands: [], _released: false, _hsTimer: null,
+        onRelease: function () {
+          if (link._hsTimer) { clearTimeout(link._hsTimer); link._hsTimer = null; }
+          if (peersById[src] === link) delete peersById[src];
+        }
       };
       peersById[src] = link;
       self.peers[slot] = link;
 
+      // Reclaim slot automatically if ICE fails, closes, or hangs before data channels open
+      pc.addEventListener('connectionstatechange', function () {
+        if (!link.connected && (pc.connectionState === 'failed' || pc.connectionState === 'closed')) {
+          releasePeerLink(link, 'pc:' + pc.connectionState);
+        }
+      });
+      pc.addEventListener('iceconnectionstatechange', function () {
+        if (!link.connected && (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'closed')) {
+          releasePeerLink(link, 'ice:' + pc.iceConnectionState);
+        }
+      });
+      link._hsTimer = self.addOnlineTimer(function () {
+        if (!link.connected && self.peers[slot] === link) {
+          releasePeerLink(link, 'handshake-timeout');
+        }
+      }, 15000);
+
+      self.diag.localCands = emptyCandStats();
+      self.diag.remoteCands = analyzeSdpCandidates(sdp && sdp.sdp);
+      if (earlyCandsById[src] && earlyCandsById[src].length > 0) {
+        var early = earlyCandsById[src];
+        delete earlyCandsById[src];
+        for (var ei = 0; ei < early.length; ei++) {
+          recordCandidateStat(self.diag.remoteCands, early[ei]);
+          link.pendingCands.push(early[ei]);
+        }
+      }
+
       pc.onicecandidate = function (ev) {
         if (ev.candidate) {
+          recordCandidateStat(self.diag.localCands, ev.candidate);
           sendFn('CANDIDATE', src, { candidate: ev.candidate, connectionId: connId });
-        } else {
+        } else if (self.diag.localCands.total === 0) {
           self.diag.localCands = analyzeSdpCandidates(pc.localDescription && pc.localDescription.sdp);
         }
       };
@@ -1219,10 +1390,12 @@
         self.logDiag('HOST-ONLINE got datachannel: ' + ev.channel.label);
         if (ev.channel.label === 'ctrl') link.ctrl = ev.channel;
         else if (ev.channel.label === 'sim') link.sim = ev.channel;
-        if (link.ctrl && link.sim) self.bindHostPeer(link);
+        if (link.ctrl && link.sim) {
+          if (link._hsTimer) { clearTimeout(link._hsTimer); link._hsTimer = null; }
+          self.bindHostPeer(link);
+        }
       };
 
-      self.diag.remoteCands = analyzeSdpCandidates(sdp && sdp.sdp);
       pc.setRemoteDescription(new RTCSessionDescription(sdp))
         .then(function () {
           flushQueuedCandidates(link, function (m) { self.logDiag(m); });
@@ -1234,6 +1407,7 @@
         })
         .catch(function (err) {
           self.logDiag('HOST-ONLINE offer/answer err: ' + (err && err.message ? err.message : err));
+          releasePeerLink(link, 'sdp-err');
         });
     }
 
@@ -1256,16 +1430,26 @@
           self.postNeonFlumeSignal(sender, { type: 'HOST_HERE' });
         } else if (sig.type === 'OFFER' && sig.sdp) {
           var cid = sig.connectionId || ('dc_' + makeToken());
-          handleIncomingOffer(sender, sig.sdp, cid, mergeIceServers(self.sseIceServers), function (kind, dst, data) {
+          var ice = mergeIceServers(self.sseIceServers, self.customIceServers);
+          handleIncomingOffer(sender, sig.sdp, cid, ice, function (kind, dst, data) {
             if (kind === 'ANSWER') {
               self.postNeonFlumeSignal(dst, { type: 'ANSWER', sdp: data.sdp, connectionId: data.connectionId });
             } else if (kind === 'CANDIDATE') {
               self.postNeonFlumeSignal(dst, { type: 'CANDIDATE', candidate: data.candidate, connectionId: data.connectionId });
+            } else if (kind === 'ROOM_FULL') {
+              self.postNeonFlumeSignal(dst, { type: 'ROOM_FULL' });
             }
           });
         } else if (sig.type === 'CANDIDATE' && sig.candidate) {
           var lk = peersById[sender];
-          if (lk) pushOrQueueCandidate(lk, sig.candidate, function (m) { self.logDiag(m); });
+          if (lk) {
+            if (!self.diag.remoteCands) self.diag.remoteCands = emptyCandStats();
+            recordCandidateStat(self.diag.remoteCands, sig.candidate);
+            pushOrQueueCandidate(lk, sig.candidate, function (m) { self.logDiag(m); });
+          } else {
+            if (!earlyCandsById[sender]) earlyCandsById[sender] = [];
+            if (earlyCandsById[sender].length < 32) earlyCandsById[sender].push(sig.candidate);
+          }
         }
       });
       return;
@@ -1281,7 +1465,8 @@
       if (!src) return;
       if (msg.type === 'OFFER' && msg.payload && msg.payload.sdp) {
         var connId = (msg.payload && msg.payload.connectionId) || ('dc_' + makeToken());
-        handleIncomingOffer(src, msg.payload.sdp, connId, DEFAULT_STUN, function (kind, dst, data) {
+        var wsIce = mergeIceServers(null, self.customIceServers);
+        handleIncomingOffer(src, msg.payload.sdp, connId, wsIce, function (kind, dst, data) {
           if (kind === 'ANSWER') {
             self.wsSend({ type: 'ANSWER', dst: dst, payload: { sdp: data.sdp, type: 'data', connectionId: data.connectionId } });
           } else if (kind === 'CANDIDATE') {
@@ -1290,7 +1475,14 @@
         });
       } else if (msg.type === 'CANDIDATE' && msg.payload && msg.payload.candidate) {
         var lk = peersById[src];
-        if (lk) pushOrQueueCandidate(lk, msg.payload.candidate, function (m) { self.logDiag(m); });
+        if (lk) {
+          if (!self.diag.remoteCands) self.diag.remoteCands = emptyCandStats();
+          recordCandidateStat(self.diag.remoteCands, msg.payload.candidate);
+          pushOrQueueCandidate(lk, msg.payload.candidate, function (m) { self.logDiag(m); });
+        } else {
+          if (!earlyCandsById[src]) earlyCandsById[src] = [];
+          if (earlyCandsById[src].length < 32) earlyCandsById[src].push(msg.payload.candidate);
+        }
       }
     });
   };
@@ -1306,6 +1498,7 @@
     this.transport = 'online';
     this.roomCode = cleanCode;
     this.setStatus('JOINING ROOM ' + cleanCode + '...', '');
+    this.ensureCustomIceServers();
 
     var self = this;
     this.resetDiag();
@@ -1327,7 +1520,9 @@
         if (findHostTimer) { clearTimeout(findHostTimer); findHostTimer = null; }
         self.setStatus('HANDSHAKING WITH HOST ' + cleanCode + '...', '');
 
-        var pc = new RTCPeerConnection({ iceServers: mergeIceServers(self.sseIceServers) });
+        self.diag.localCands = emptyCandStats();
+        self.diag.remoteCands = emptyCandStats();
+        var pc = new RTCPeerConnection({ iceServers: mergeIceServers(self.sseIceServers, self.customIceServers) });
         self.attachPcDiag(pc, 'GUEST-ONLINE');
         var ctrl = pc.createDataChannel('ctrl', { ordered: true });
         var sim = pc.createDataChannel('sim', { ordered: false, maxRetransmits: 0 });
@@ -1342,10 +1537,11 @@
 
         pc.onicecandidate = function (ev) {
           if (ev.candidate) {
+            recordCandidateStat(self.diag.localCands, ev.candidate);
             self.postNeonFlumeSignal(hostPeerId, {
               type: 'CANDIDATE', candidate: ev.candidate, connectionId: connId
             });
-          } else {
+          } else if (self.diag.localCands.total === 0) {
             self.diag.localCands = analyzeSdpCandidates(pc.localDescription && pc.localDescription.sdp);
           }
         };
@@ -1389,9 +1585,13 @@
       }, function (sender, sig) {
         if (sig.type === 'HOST_HERE' && !offerStarted) {
           startOfferToHost(sender);
+        } else if (sig.type === 'ROOM_FULL' && sender === hostPeerId) {
+          if (answerTimer) { clearTimeout(answerTimer); answerTimer = null; }
+          self.setStatus('ROOM ' + cleanCode + ' IS FULL', 'MAX 4 HUMAN PLAYERS');
         } else if (sig.type === 'ANSWER' && sig.sdp && link && sender === hostPeerId) {
           if (answerTimer) { clearTimeout(answerTimer); answerTimer = null; }
-          self.diag.remoteCands = analyzeSdpCandidates(sig.sdp.sdp);
+          var ansCands = analyzeSdpCandidates(sig.sdp.sdp);
+          if (ansCands.total > 0) self.diag.remoteCands = ansCands;
           link.pc.setRemoteDescription(new RTCSessionDescription(sig.sdp))
             .then(function () {
               flushQueuedCandidates(link, function (m) { self.logDiag(m); });
@@ -1400,6 +1600,8 @@
               self.logDiag('GUEST-ONLINE setRemoteDescription err: ' + (err && err.message ? err.message : err));
             });
         } else if (sig.type === 'CANDIDATE' && sig.candidate && link && sender === hostPeerId) {
+          if (!self.diag.remoteCands) self.diag.remoteCands = emptyCandStats();
+          recordCandidateStat(self.diag.remoteCands, sig.candidate);
           pushOrQueueCandidate(link, sig.candidate, function (m) { self.logDiag(m); });
         }
       });
@@ -1412,7 +1614,9 @@
     var wsConnId = 'dc_' + makeToken();
     this.onlineHostPeerId = wsHostPeerId;
 
-    var wsPc = new RTCPeerConnection({ iceServers: DEFAULT_STUN });
+    this.diag.localCands = emptyCandStats();
+    this.diag.remoteCands = emptyCandStats();
+    var wsPc = new RTCPeerConnection({ iceServers: mergeIceServers(null, this.customIceServers) });
     this.attachPcDiag(wsPc, 'GUEST-ONLINE');
     var wsCtrl = wsPc.createDataChannel('ctrl', { ordered: true });
     var wsSim = wsPc.createDataChannel('sim', { ordered: false, maxRetransmits: 0 });
@@ -1427,11 +1631,12 @@
 
     wsPc.onicecandidate = function (ev) {
       if (ev.candidate) {
+        recordCandidateStat(self.diag.localCands, ev.candidate);
         self.wsSend({
           type: 'CANDIDATE', dst: wsHostPeerId,
           payload: { candidate: ev.candidate, type: 'data', connectionId: wsConnId }
         });
-      } else {
+      } else if (self.diag.localCands.total === 0) {
         self.diag.localCands = analyzeSdpCandidates(wsPc.localDescription && wsPc.localDescription.sdp);
       }
     };
@@ -1460,7 +1665,8 @@
     }, function (msg) {
       if (msg.type === 'ANSWER' && msg.payload && msg.payload.sdp) {
         if (offerTimeout) { clearTimeout(offerTimeout); offerTimeout = null; }
-        self.diag.remoteCands = analyzeSdpCandidates(msg.payload.sdp.sdp);
+        var wsAnsCands = analyzeSdpCandidates(msg.payload.sdp.sdp);
+        if (wsAnsCands.total > 0) self.diag.remoteCands = wsAnsCands;
         wsPc.setRemoteDescription(new RTCSessionDescription(msg.payload.sdp))
           .then(function () {
             flushQueuedCandidates(wsLink, function (m) { self.logDiag(m); });
@@ -1469,6 +1675,8 @@
             self.logDiag('GUEST-ONLINE setRemoteDescription err: ' + (err && err.message ? err.message : err));
           });
       } else if (msg.type === 'CANDIDATE' && msg.payload && msg.payload.candidate) {
+        if (!self.diag.remoteCands) self.diag.remoteCands = emptyCandStats();
+        recordCandidateStat(self.diag.remoteCands, msg.payload.candidate);
         pushOrQueueCandidate(wsLink, msg.payload.candidate, function (m) { self.logDiag(m); });
       } else if (msg.type === 'LEAVE' || msg.type === 'EXPIRE') {
         self.setStatus('ROOM ' + cleanCode + ' NOT FOUND', 'CHECK ROOM CODE');
