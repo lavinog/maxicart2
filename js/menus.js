@@ -1523,25 +1523,51 @@
   // --- SCREEN 5: PAUSE MODAL ---
   CanvasMenus.prototype.renderPause = function (ctx, app, actions) {
     this.drawBackdrop(ctx, 0.72);
-    var px = 176, py = 60, pw = 288, ph = 240;
-    this.drawPanel(ctx, px, py, pw, ph, '#ffd54f');
+    var isNetClient = !!(app.race && app.race.mode === 'net_client');
+    var isHostPaused = !!(isNetClient && app.race.hostPaused);
+    var isNetHost = !!(app.race && app.race.mode === 'net_host');
 
-    txt(ctx, 'RACE PAUSED', 320, py + 20, 2, '#ffd54f', 'center', '#090c18');
+    var px = 176, py = isHostPaused ? 80 : 60, pw = 288, ph = isHostPaused ? 200 : (isNetClient ? 204 : 240);
+    this.drawPanel(ctx, px, py, pw, ph, isHostPaused ? '#38f2ff' : '#ffd54f');
+
+    var title = isHostPaused ? 'PAUSED BY HOST' : 'RACE PAUSED';
+    txt(ctx, title, 320, py + 20, 2, isHostPaused ? '#38f2ff' : '#ffd54f', 'center', '#090c18');
 
     var bx = px + 34, bw = pw - 68;
-    this.drawButton(ctx, 'pause_resume', bx, py + 62, bw, 32, 'RESUME RACE', 'primary', {
+    var quitLabel = (isNetHost || isNetClient) ? 'QUIT TO LOBBY' : 'QUIT TO MENU';
+
+    if (isHostPaused) {
+      txt(ctx, 'WAITING FOR HOST TO RESUME...', 320, py + 54, 1, '#c8d8ff', 'center', '#090c18');
+      this.drawButton(ctx, 'pause_settings', bx, py + 86, bw, 32, 'SETTINGS', 'default', {
+        scale: 1, isDefault: true,
+        onClick: function () { actions.action('open-settings-pause'); }
+      });
+      this.drawButton(ctx, 'pause_quit', bx, py + 132, bw, 32, quitLabel, 'danger', {
+        scale: 1,
+        onClick: function () { actions.action('quit-menu'); }
+      });
+      return;
+    }
+
+    var y = py + 62;
+    this.drawButton(ctx, 'pause_resume', bx, y, bw, 32, 'RESUME RACE', 'primary', {
       scale: 2, isDefault: true,
       onClick: function () { actions.action('resume'); }
     });
-    this.drawButton(ctx, 'pause_restart', bx, py + 104, bw, 30, 'RESTART TRACK', 'default', {
-      scale: 1,
-      onClick: function () { actions.action('restart-race'); }
-    });
-    this.drawButton(ctx, 'pause_settings', bx, py + 144, bw, 30, 'SETTINGS', 'default', {
+    y += 42;
+    if (!isNetClient) {
+      this.drawButton(ctx, 'pause_restart', bx, y, bw, 30, 'RESTART TRACK', 'default', {
+        scale: 1,
+        onClick: function () { actions.action('restart-race'); }
+      });
+      y += 40;
+    }
+    this.drawButton(ctx, 'pause_settings', bx, y, bw, 30, 'SETTINGS', 'default', {
       scale: 1,
       onClick: function () { actions.action('open-settings-pause'); }
     });
-    this.drawButton(ctx, 'pause_quit', bx, py + 184, bw, 30, 'QUIT TO MENU', 'danger', {
+    y += 40;
+    this.drawButton(ctx, 'pause_quit', bx, y, bw, 30, quitLabel, 'danger', {
       scale: 1,
       onClick: function () { actions.action('quit-menu'); }
     });

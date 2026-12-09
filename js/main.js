@@ -326,15 +326,32 @@
     window.MaxiCart.Audio.startMusic('victory', false);
   }
 
+  function setRacePaused(paused) {
+    if (!app.race) return;
+    if (paused) {
+      app.race.paused = true;
+      window.MaxiCart.Audio.setEngine(false, 0, false, false, 0);
+      if (app.race.mode === 'net_host' && window.MaxiCart.Net) {
+        window.MaxiCart.Net.broadcastRacePause(true);
+      }
+      var defId = (app.race.mode === 'net_client' && app.race.hostPaused) ? 'pause_settings' : 'pause_resume';
+      showScreen('pause', defId);
+    } else {
+      if (app.race.mode === 'net_client' && app.race.hostPaused) return;
+      app.race.paused = false;
+      if (app.race.mode === 'net_host' && window.MaxiCart.Net) {
+        window.MaxiCart.Net.broadcastRacePause(false);
+      }
+      showScreen('race');
+    }
+  }
+
   function togglePause() {
     if (!app.race) return;
     if (app.screen === 'race') {
-      app.race.paused = true;
-      window.MaxiCart.Audio.setEngine(false, 0, false, false, 0);
-      showScreen('pause', 'pause_resume');
+      setRacePaused(true);
     } else if (app.screen === 'pause') {
-      app.race.paused = false;
-      showScreen('race');
+      setRacePaused(false);
     }
   }
 
@@ -466,8 +483,13 @@
         showScreen(app.rulesReturnScreen || 'cc');
       }
       else if (act === 'back') { triggerBackAction(true); }
-      else if (act === 'resume') { if (app.race) app.race.paused = false; showScreen('race'); }
-      else if (act === 'restart-race') { if (app.race) startRace(app.race.track.id); }
+      else if (act === 'resume') { setRacePaused(false); }
+      else if (act === 'restart-race') {
+        if (app.race) {
+          if (app.race.mode === 'net_host') startNetHostRace();
+          else if (app.race.mode !== 'net_client') startRace(app.race.track.id);
+        }
+      }
       else if (act === 'quit-menu' || act === 'podium-menu') {
         if (app.race && (app.race.mode === 'net_host' || app.race.mode === 'net_client')) {
           if (app.race.mode === 'net_host' && window.MaxiCart.Net) window.MaxiCart.Net.broadcastReturnLobby();
@@ -1291,6 +1313,21 @@
         onStatus: function () { syncMpOverlay(); },
         onLobbyUpdate: function () { syncMpOverlay(); },
         onRaceStart: function (cfg) { startNetClientRace(cfg); },
+        onRacePause: function (paused) {
+          if (!app.race || app.race.mode !== 'net_client') return;
+          app.race.hostPaused = !!paused;
+          app.race.paused = !!paused;
+          if (paused) {
+            window.MaxiCart.Audio.setEngine(false, 0, false, false, 0);
+            if (app.screen === 'race') showScreen('pause', 'pause_settings');
+          } else {
+            if (app.screen === 'pause') {
+              showScreen('race');
+            } else if (app.screen === 'settings' && app.prevScreen === 'pause') {
+              app.prevScreen = 'race';
+            }
+          }
+        },
         onSnapshot: function (snap) {
           if (app.race && app.race.mode === 'net_client') app.race.applyNetSnapshot(snap);
         },
@@ -1309,7 +1346,7 @@
         },
         onDisconnect: function () {
           app.mpJoinMode = false;
-          if (app.screen === 'race' && app.race && app.race.mode === 'net_client') {
+          if (app.race && app.race.mode === 'net_client') {
             app.race = null;
             window.MaxiCart.Audio.setEngine(false, 0, false, false, 0);
             syncMenuMusic();

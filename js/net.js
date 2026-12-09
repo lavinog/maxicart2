@@ -307,6 +307,7 @@
       onStatus: null,
       onLobbyUpdate: null,
       onRaceStart: null,
+      onRacePause: null,
       onRaceResults: null,
       onReturnLobby: null,
       onSnapshot: null,
@@ -715,6 +716,11 @@
     this.broadcastCtrl({ type: 'start_race', cfg: startPayload });
   };
 
+  NetManager.prototype.broadcastRacePause = function (paused) {
+    if (this.role !== 'host') return;
+    this.broadcastCtrl({ type: 'race_pause', paused: !!paused });
+  };
+
   NetManager.prototype.broadcastRaceResults = function (results) {
     if (this.role !== 'host') return;
     this.remoteInputs = {};
@@ -879,6 +885,8 @@
             self.pingMs = Math.max(1, Math.round(performance.now() - msg.t));
           } else if (msg.type === 'start_race') {
             if (self.callbacks.onRaceStart) self.callbacks.onRaceStart(msg.cfg);
+          } else if (msg.type === 'race_pause') {
+            if (self.callbacks.onRacePause) self.callbacks.onRacePause(!!msg.paused);
           } else if (msg.type === 'race_results') {
             if (self.callbacks.onRaceResults) self.callbacks.onRaceResults(msg.results);
           } else if (msg.type === 'return_lobby') {
