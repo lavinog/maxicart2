@@ -80,10 +80,70 @@
     syncMpOverlay();
   }
 
+  function applyCanvasScale() {
+    var s = window.MaxiCart.Storage.getSettings();
+    var raceCv = $('race-canvas');
+    var crtCv = $('crt-gl-canvas');
+    var snapOn = !!s.pixelSnap;
+    var scale = 0;
+
+    var shell = $('game-shell');
+    var vw = (shell && shell.clientWidth) || window.innerWidth || 640;
+    var vh = (shell && shell.clientHeight) || window.innerHeight || 360;
+    var dpr = window.devicePixelRatio || 1;
+    var physW = Math.floor(vw * dpr);
+    var physH = Math.floor(vh * dpr);
+    var fitScale = Math.min(physW / 640, physH / 360);
+    var effectiveScale = fitScale;
+
+    if (snapOn && raceCv) {
+      scale = Math.floor(fitScale);
+      if (scale >= 1) {
+        effectiveScale = scale;
+        var cssW = ((scale * 640) / dpr) + 'px';
+        var cssH = ((scale * 360) / dpr) + 'px';
+        raceCv.style.width = cssW;
+        raceCv.style.height = cssH;
+        raceCv.style.maxWidth = 'none';
+        raceCv.style.maxHeight = 'none';
+        if (crtCv) {
+          crtCv.style.width = cssW;
+          crtCv.style.height = cssH;
+          crtCv.style.maxWidth = 'none';
+          crtCv.style.maxHeight = 'none';
+        }
+      } else {
+        snapOn = false;
+      }
+    }
+
+    if (!snapOn) {
+      if (raceCv) {
+        raceCv.style.width = '';
+        raceCv.style.height = '';
+        raceCv.style.maxWidth = '';
+        raceCv.style.maxHeight = '';
+      }
+      if (crtCv) {
+        crtCv.style.width = '';
+        crtCv.style.height = '';
+        crtCv.style.maxWidth = '';
+        crtCv.style.maxHeight = '';
+      }
+    }
+
+    app.pixelSnapScale = scale;
+    // RGB phosphor triads require > 1x physical resolution (at 1x, 3:1 downsampling lands on green subpixels!)
+    app.canUsePhosphor = effectiveScale > 1.01;
+    if (app.crt && app.crt.enabled) app.crt.resize();
+  }
+
   function applySettingsToUI() {
+    applyCanvasScale();
     var s = window.MaxiCart.Storage.getSettings();
     window.MaxiCart.Audio.setSettings(s);
-    var crtMode = s.crtMode || (s.crt ? 'phosphor' : 'off');
+    var rawCrtMode = s.crtMode || (s.crt ? 'phosphor' : 'off');
+    var crtMode = (rawCrtMode === 'phosphor' && !app.canUsePhosphor) ? 'off' : rawCrtMode;
     var crtEl = $('crt-overlay');
     var raceCv = $('race-canvas');
     var useGlPhosphor = (crtMode === 'phosphor' && app.crt && app.crt.supported);
@@ -658,7 +718,14 @@
     },
 
     setCrtMode: function (mode) {
+      if (mode === 'phosphor' && !app.canUsePhosphor) return;
       window.MaxiCart.Storage.updateSettings({ crtMode: mode, crt: mode !== 'off' });
+      window.MaxiCart.Audio.sfxClick();
+      applySettingsToUI();
+    },
+
+    setPixelSnap: function (on) {
+      window.MaxiCart.Storage.updateSettings({ pixelSnap: !!on });
       window.MaxiCart.Audio.sfxClick();
       applySettingsToUI();
     },
@@ -1306,6 +1373,7 @@
     app.menus = new window.MaxiCart.CanvasMenus();
     app.demoTrack = window.MaxiCart.buildTrack('bark_park');
     applySettingsToUI();
+    window.addEventListener('resize', applySettingsToUI);
     initTitleParade();
     bindInputs();
     if (window.MaxiCart.Net) {

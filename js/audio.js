@@ -1334,6 +1334,44 @@
     this.playNoise(0.15, 0.20, 480);
     this.playTone(170, 0.12, 'triangle', 0.20, this.sfxGain, 82);
   };
+  AudioEngine.prototype.sfxFurPoof = function () {
+    this.playNoise(0.22, 0.20, 1150);
+    this.playTone(230, 0.10, 'sine', 0.15, this.sfxGain, 95);
+    var self = this;
+    window.setTimeout(function () { self.playNoise(0.16, 0.12, 1800); }, 55);
+  };
+  AudioEngine.prototype.sfxMoo = function () {
+    if (!this.ctx || this.muted) return;
+    var ctx = this.ctx;
+    var now = ctx.currentTime;
+    var osc = ctx.createOscillator();
+    var sub = ctx.createOscillator();
+    var flt = ctx.createBiquadFilter();
+    var g = ctx.createGain();
+    osc.type = 'sawtooth';
+    sub.type = 'triangle';
+    osc.frequency.setValueAtTime(128, now);
+    osc.frequency.linearRampToValueAtTime(162, now + 0.11);
+    osc.frequency.exponentialRampToValueAtTime(102, now + 0.42);
+    sub.frequency.setValueAtTime(64, now);
+    sub.frequency.linearRampToValueAtTime(81, now + 0.11);
+    sub.frequency.exponentialRampToValueAtTime(51, now + 0.42);
+    flt.type = 'lowpass';
+    flt.frequency.setValueAtTime(420, now);
+    flt.frequency.linearRampToValueAtTime(680, now + 0.12);
+    flt.frequency.exponentialRampToValueAtTime(320, now + 0.42);
+    flt.Q.value = 3.2;
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.24, now + 0.05);
+    g.gain.setValueAtTime(0.22, now + 0.24);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+    osc.connect(flt);
+    sub.connect(flt);
+    flt.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now); sub.start(now);
+    osc.stop(now + 0.45); sub.stop(now + 0.45);
+  };
   AudioEngine.prototype.sfxLap = function (isFinal) {
     var notes = isFinal ? [523, 659, 784, 1046] : [523, 659, 784];
     var self = this;

@@ -16,6 +16,7 @@
         soundMode: 'hifi',
         crt: false,
         crtMode: 'off',
+        pixelSnap: false,
         minimap: true,
         debugVisuals: false,
         touchControls: isTouchDevice(),

@@ -242,6 +242,7 @@
         dir: m.dir || 1,
         amp: m.amp || 0,
         speed: m.speed || 1,
+        zigFreq: m.zigFreq || 0.28,
         phase: m.phase || 0,
         angle: 0,
         x: 0,
@@ -386,6 +387,10 @@
         sauceTimer: 0,
         sauceMax: 8.5,
         sauceSeed: 1,
+        furTimer: 0,
+        furMax: 3.2,
+        furSeed: 1,
+        furCooldown: 0,
         spinTimer: 0,
         squirrelTimer: 0,
         fallTimer: 0,
@@ -459,6 +464,39 @@
         m.x = cwp.x + cwp.nx * (rw * m.lane);
         m.y = cwp.y + cwp.ny * (rw * m.lane);
         m.angle = m.dir > 0 ? cwp.angle : normAngle(cwp.angle + Math.PI);
+      } else if (m.type === 'roomba') {
+        var rS = ((m.s0 + m.dir * m.speed * t) % 1 + 1) % 1;
+        m.s = rS;
+        var rwp = this.track.sampleAtS(rS);
+        var maxOff = Math.min(m.amp || rw * 0.38, rw * 0.40);
+        // C1-smooth crisp zig-zag (straight diagonal sweeps with clean bumper bounce at road edges!)
+        var zFreq = m.zigFreq || 0.28;
+        var zFrac = ((t * zFreq + m.phase) % 1 + 1) % 1;
+        var tri = 1 - 4 * Math.abs(zFrac - 0.5);
+        var aTri = Math.abs(tri);
+        var zig = aTri > 0.88
+          ? (tri >= 0 ? 1 : -1) * (0.88 + 0.06 * (2 * ((aTri - 0.88) / 0.12) - Math.pow((aTri - 0.88) / 0.12, 2)))
+          : tri;
+        var lat = (zig / 0.94) * maxOff;
+        m.x = rwp.x + rwp.nx * lat;
+        m.y = rwp.y + rwp.ny * lat;
+        // True diagonal heading angle along the zig-zag path
+        var rS2 = ((m.s0 + m.dir * m.speed * (t + 0.03)) % 1 + 1) % 1;
+        var rwp2 = this.track.sampleAtS(rS2);
+        var zFrac2 = (((t + 0.03) * zFreq + m.phase) % 1 + 1) % 1;
+        var tri2 = 1 - 4 * Math.abs(zFrac2 - 0.5);
+        var aTri2 = Math.abs(tri2);
+        var zig2 = aTri2 > 0.88
+          ? (tri2 >= 0 ? 1 : -1) * (0.88 + 0.06 * (2 * ((aTri2 - 0.88) / 0.12) - Math.pow((aTri2 - 0.88) / 0.12, 2)))
+          : tri2;
+        var lat2 = (zig2 / 0.94) * maxOff;
+        m.angle = Math.atan2((rwp2.y + rwp2.ny * lat2) - m.y, (rwp2.x + rwp2.nx * lat2) - m.x);
+      } else if (m.type === 'longhorn') {
+        var lwp = this.track.sampleAtS(m.s0);
+        m.s = m.s0;
+        m.x = lwp.x + lwp.nx * (rw * m.lane);
+        m.y = lwp.y + lwp.ny * (rw * m.lane);
+        m.angle = lwp.angle;
       } else {
         var wp = this.track.sampleAtS(m.s);
         var off = Math.sin(t * m.speed + m.phase) * Math.min(m.amp, rw * 0.36);
@@ -478,6 +516,47 @@
     });
   };
 
+  RaceSession.prototype.spawnFurBurst = function (x, y, z, count) {
+    var furCols = ['#f5ede0', '#e8dac2', '#cbb494', '#a68763', '#d6cfc7', '#736150'];
+    var n = count || 14;
+    for (var i = 0; i < n; i++) {
+      var a = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+      var spd = 18 + Math.random() * 44;
+      var ox = (Math.random() - 0.5) * 14;
+      var oy = (Math.random() - 0.5) * 14;
+      this.spawnParticle(
+        x + ox, y + oy, z + Math.random() * 4,
+        Math.cos(a) * spd, Math.sin(a) * spd,
+        56 + Math.random() * 64,
+        5.0 + Math.random() * 3.4,
+        furCols[i % furCols.length],
+        0.72 + Math.random() * 0.42,
+        'fur',
+        52 + Math.random() * 18
+      );
+    }
+  };
+
+  RaceSession.prototype.triggerFurCloud = function (k, bannerText) {
+    if (!k || k.furCooldown > 0) return;
+    var audio = window.MaxiCart.Audio;
+    k.furCooldown = 0.85;
+    this.spawnFurBurst(k.x, k.y, (k.z || 0) + 2.5, 15);
+    if (k.starTimer <= 0) {
+      k.furMax = 3.2;
+      k.furTimer = 3.2;
+      k.furSeed = Math.floor(Math.random() * 9999) + 1;
+      if (k.isHuman) {
+        if (this.isLocalHuman(k) && audio.sfxFurPoof) audio.sfxFurPoof();
+        k.bannerText = bannerText || 'FUR CLOUD!';
+        k.bannerColor = '#f0dfc4';
+        k.bannerTimer = 0.95;
+      }
+    } else if (this.isLocalHuman(k) && audio.sfxFurPoof) {
+      audio.sfxFurPoof();
+    }
+  };
+
   RaceSession.prototype.updateParticles = function (dt) {
     for (var i = this.particles.length - 1; i >= 0; i--) {
       var p = this.particles[i];
@@ -485,6 +564,12 @@
       if (p.life <= 0) {
         this.particles.splice(i, 1);
         continue;
+      }
+      if (p.sprite === 'fur') {
+        var drag = Math.max(0.2, 1 - dt * 1.8);
+        p.vx *= drag;
+        p.vy *= drag;
+        p.vz *= Math.max(0.2, 1 - dt * 0.65);
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -865,6 +950,23 @@
     var ny = k.y + Math.sin(k.velAngle) * k.speed * dt;
     this.resolveKartWallCollision(k, nx, ny, dt, isFrozen, false, !isReplay);
 
+    // Solid obstacle push-out for stationary Texas Longhorns on sharp corners
+    if (this.movers && this.movers.length > 0 && k.z < 14) {
+      for (var lmi = 0; lmi < this.movers.length; lmi++) {
+        var lmv = this.movers[lmi];
+        if (lmv.type !== 'longhorn') continue;
+        var ldx = k.x - lmv.x, ldy = k.y - lmv.y;
+        var ldist = Math.hypot(ldx, ldy);
+        if (ldist < 18) {
+          var lnx = ldist > 0.01 ? (ldx / ldist) : Math.cos(k.angle + Math.PI);
+          var lny = ldist > 0.01 ? (ldy / ldist) : Math.sin(k.angle + Math.PI);
+          k.x = lmv.x + lnx * 18.5;
+          k.y = lmv.y + lny * 18.5;
+          k.speed = Math.max(-35, k.speed * -0.30);
+        }
+      }
+    }
+
     // Keep wpIdx locally fresh for accurate wall-slide tangents during prediction
     var wpsAll = this.track.waypoints;
     var nW = wpsAll.length;
@@ -908,6 +1010,11 @@
         setTm('sc', Math.round(k.sauceTimer * 100) / 100);
         setTm('sm', Math.round((k.sauceMax || 8.5) * 10) / 10);
         setTm('ss', k.sauceSeed || 17);
+      }
+      if (k.furTimer > 0) {
+        setTm('fu', Math.round(k.furTimer * 100) / 100);
+        setTm('fm', Math.round((k.furMax || 3.2) * 10) / 10);
+        setTm('fs', k.furSeed || 13);
       }
       if (k.spinTimer > 0) setTm('sp', Math.round(k.spinTimer * 100) / 100);
       if (k.squirrelTimer > 0) setTm('sq', Math.round(k.squirrelTimer * 100) / 100);
@@ -1062,6 +1169,7 @@
       var prevGiant = k.giantTimer > 0;
       var prevFlatten = k.flattenTimer > 0;
       var prevSauce = k.sauceTimer > 0;
+      var prevFur = k.furTimer > 0;
       var prevMud = k.mudTimer > 0;
       var prevSpin = k.spinTimer > 0;
       var prevSquirrel = k.squirrelTimer > 0;
@@ -1122,6 +1230,13 @@
         k.sauceTimer = syncTimer(k.sauceTimer, tm.sc, 0.35);
       } else {
         k.sauceTimer = 0;
+      }
+      if (tm && tm.fu > 0) {
+        k.furMax = tm.fm || 3.2;
+        k.furSeed = tm.fs || k.furSeed || 13;
+        k.furTimer = syncTimer(k.furTimer, tm.fu, 0.30);
+      } else {
+        k.furTimer = 0;
       }
       k.spinTimer = syncTimer(k.spinTimer, tm && tm.sp, 0.18);
       k.squirrelTimer = syncTimer(k.squirrelTimer, tm && tm.sq, 0.25);
@@ -1228,6 +1343,9 @@
         k.wpIdx = d[16] || 0;
       }
 
+      if (k.furTimer > 0 && !prevFur) {
+        this.spawnFurBurst(k.x, k.y, (k.z || 0) + 2, 14);
+      }
       // Local Client SFX on crisp state transitions!
       if (isMe) {
         if (k.coins > prevCoins) {
@@ -1249,6 +1367,7 @@
         if (k.giantTimer > 0 && !prevGiant && audio.sfxGiant) audio.sfxGiant();
         if (k.flattenTimer > 0 && !prevFlatten && audio.sfxFlatten) audio.sfxFlatten();
         if (k.sauceTimer > 0 && !prevSauce && audio.sfxSauceSplat) audio.sfxSauceSplat();
+        if (k.furTimer > 0 && !prevFur && audio.sfxFurPoof) audio.sfxFurPoof();
         if (k.mudTimer > 0 && !prevMud && audio.sfxMudSplash) audio.sfxMudSplash();
         if (k.squirrelTimer > 0 && !prevSquirrel && audio.sfxSquirrel) audio.sfxSquirrel();
         if (k.lavaSpinTimer > 0 && !prevLava) {
@@ -1447,6 +1566,7 @@
       if (k.mudTimer > 0) k.mudTimer = Math.max(0, k.mudTimer - dt * ((k.boostTimer > 0 || k.starTimer > 0) ? 2.5 : 1.0));
       if (k.freezeTimer > 0) k.freezeTimer = Math.max(0, k.freezeTimer - dt * ((k.boostTimer > 0 || k.starTimer > 0) ? 3.0 : 1.0));
       if (k.sauceTimer > 0) k.sauceTimer = Math.max(0, k.sauceTimer - dt * ((k.boostTimer > 0 || k.starTimer > 0) ? 5.2 : 1.0));
+      if (k.furTimer > 0) k.furTimer = Math.max(0, k.furTimer - dt * ((k.boostTimer > 0 || k.starTimer > 0) ? 3.8 : 1.0));
       if (k.spinTimer > 0) k.spinTimer = Math.max(0, k.spinTimer - dt);
       if (k.lavaSpinTimer > 0) k.lavaSpinTimer = Math.max(0, k.lavaSpinTimer - dt);
       if (k.fallTimer > 0) k.fallTimer = Math.max(0, k.fallTimer - dt);
@@ -1960,7 +2080,7 @@
       // Gently dodge oncoming traffic cars & ice hazards directly ahead!
       for (var am = 0; am < this.movers.length; am++) {
         var amv = this.movers[am];
-        if (amv.type !== 'car' && amv.type !== 'ice_hazard') continue;
+        if (amv.type !== 'car' && amv.type !== 'ice_hazard' && amv.type !== 'roomba') continue;
         var adx = amv.x - k.x;
         var ady = amv.y - k.y;
         var adist = Math.hypot(adx, ady);
@@ -2144,6 +2264,12 @@
       var sauceClearRate = (k.boostTimer > 0 || k.starTimer > 0) ? 5.2 : 1.0;
       k.sauceTimer = Math.max(0, k.sauceTimer - dt * sauceClearRate);
     }
+    if (k.furCooldown > 0) k.furCooldown = Math.max(0, k.furCooldown - dt);
+    if (k.furTimer > 0) {
+      // Speed boosts & Catnip Star blow loose pet fur off the screen faster!
+      var furClearRate = (k.boostTimer > 0 || k.starTimer > 0) ? 3.8 : 1.0;
+      k.furTimer = Math.max(0, k.furTimer - dt * furClearRate);
+    }
     if (k.spinTimer > 0) k.spinTimer = Math.max(0, k.spinTimer - dt);
     if (k.squirrelTimer > 0) k.squirrelTimer = Math.max(0, k.squirrelTimer - dt);
     if (k.hornTimer > 0) k.hornTimer = Math.max(0, k.hornTimer - dt);
@@ -2296,7 +2422,9 @@
       if (this.isLocalHuman(k)) audio.sfxHop();
     }
 
-    var patchKind = (terr === TERRAIN.HAZARD_SLOW && this.track.getPatchKind) ? this.track.getPatchKind(k.x, k.y) : null;
+    var patchKind = (this.track.getPatchKind && this.track.patches && this.track.patches.length > 0)
+      ? this.track.getPatchKind(k.x, k.y) : null;
+    if (patchKind && patchKind !== 'fur' && terr !== TERRAIN.HAZARD_SLOW) patchKind = null;
 
     // Track-Specific Ground Hazards: Lava Hop + Spin + -1 Biscuit, Sticky Mud (Mudway, Lone Star, Redwood), Water Splash!
     if (this.track.id === 'lava_caldera' && k.z <= 1.5 && k.lavaHopCooldown <= 0 && k.starTimer <= 0) {
@@ -2377,6 +2505,8 @@
         this.spawnParticle(k.x, k.y, 3.5, Math.cos(waS) * 30, Math.sin(waS) * 30, 74 + Math.random() * 28, 4.8, (wpS % 2 === 0) ? '#ffffff' : '#38bdf8', 0.50, null, 175);
       }
       if (this.isLocalHuman(k) && audio.sfxWaterSplash) audio.sfxWaterSplash();
+    } else if (patchKind === 'fur' && k.z <= 2.5 && k.furCooldown <= 0 && Math.abs(k.speed) > 18) {
+      this.triggerFurCloud(k, 'FUR CLOUD!');
     }
 
     // Slipstream / Drafting behind a rival ahead (~1.05s in their wake triggers a burst of speed!)
@@ -2451,6 +2581,7 @@
     if (k.mudTimer > 0 && k.starTimer <= 0) topSpd *= 0.80; // Sticky mud speed penalty until it falls off!
     if (k.freezeTimer > 0 && k.starTimer <= 0) topSpd *= 0.52; // Frozen ice-cube temporary speed penalty!
     if (!k.isHuman && k.sauceTimer > 0) topSpd *= 0.88; // AI slows down ~12% while driving blind in spaghetti!
+    if (!k.isHuman && k.furTimer > 0.8 && k.starTimer <= 0) topSpd *= 0.94; // AI slows slightly in fur cloud!
 
     var offroadDrag = false;
     if (k.starTimer <= 0 && k.boostTimer <= 0 && k.giantTimer <= 0 && k.z <= 1) {
@@ -2648,6 +2779,12 @@
         var wCol2 = (Math.random() < 0.5) ? '#38bdf8' : '#e0f7ff';
         this.spawnParticle(ebX - esX, ebY - esY, 3.5, -Math.cos(emitVisA) * 20 + (Math.random() - 0.5) * 28, -Math.sin(emitVisA) * 20 + (Math.random() - 0.5) * 28, 76 + Math.random() * 38, 5.2, wCol1, 0.52, null, 175);
         this.spawnParticle(ebX + esX, ebY + esY, 3.5, -Math.cos(emitVisA) * 20 + (Math.random() - 0.5) * 28, -Math.sin(emitVisA) * 20 + (Math.random() - 0.5) * 28, 76 + Math.random() * 38, 5.2, wCol2, 0.52, null, 175);
+      } else if (patchKind === 'fur' && k.surfaceEmitAccum >= 0.055) {
+        k.surfaceEmitAccum = 0;
+        var fCol1 = (Math.random() < 0.5) ? '#f5ede0' : '#cbb494';
+        var fCol2 = (Math.random() < 0.5) ? '#e8dac2' : '#9c7f5e';
+        this.spawnParticle(ebX - esX, ebY - esY, 3.5, -Math.cos(emitVisA) * 18 + (Math.random() - 0.5) * 32, -Math.sin(emitVisA) * 18 + (Math.random() - 0.5) * 32, 48 + Math.random() * 44, 5.6, fCol1, 0.72, 'fur', 50);
+        this.spawnParticle(ebX + esX, ebY + esY, 3.5, -Math.cos(emitVisA) * 18 + (Math.random() - 0.5) * 32, -Math.sin(emitVisA) * 18 + (Math.random() - 0.5) * 32, 48 + Math.random() * 44, 5.6, fCol2, 0.72, 'fur', 50);
       } else if (this.track.id === 'sandy_paws' && (terr === TERRAIN.OFFROAD || terr === TERRAIN.CURB) && k.surfaceEmitAccum >= 0.05) {
         k.surfaceEmitAccum = 0;
         var sCol1 = (Math.random() < 0.5) ? '#ffe6a3' : '#c98e38';
@@ -2667,6 +2804,10 @@
         k.surfaceEmitAccum = 0;
         var mSide = (Math.random() < 0.5 ? -1 : 1);
         this.spawnParticle(ebX + esX * mSide, ebY + esY * mSide, 2.5, -Math.cos(emitVisA) * 16 + (Math.random() - 0.5) * 16, -Math.sin(emitVisA) * 16 + (Math.random() - 0.5) * 16, 26, 3.8, (Math.random() < 0.5) ? '#59371c' : '#784a24', 0.38, null, 190);
+      } else if (k.furTimer > 0 && k.surfaceEmitAccum >= 0.14) {
+        k.surfaceEmitAccum = 0;
+        var fSide = (Math.random() < 0.5 ? -1 : 1);
+        this.spawnParticle(ebX + esX * fSide, ebY + esY * fSide, 4.5, -Math.cos(emitVisA) * 14 + (Math.random() - 0.5) * 20, -Math.sin(emitVisA) * 14 + (Math.random() - 0.5) * 20, 32 + Math.random() * 20, 4.8, (Math.random() < 0.5) ? '#e8dac2' : '#cbb494', 0.65, 'fur', 42);
       }
     }
 
@@ -2675,13 +2816,47 @@
     k.camAngle = normAngle(k.camAngle + normAngle(camTarget - k.camAngle) * Math.min(1, dt * 7.8));
     k.animPhase += dt * (Math.abs(k.speed) * 0.14);
 
-    // Moving Track Hazards (Metro Cars flatten, Husky Ice Hazards freeze, others spin out!)
+    // Moving & Stationary Track Hazards (Cars flatten, Ice freezes, Furballs burst fur, Longhorns block shortcuts, others spin out!)
     for (var mi = 0; mi < this.movers.length; mi++) {
       var mv = this.movers[mi];
-      var hitRad = mv.type === 'car' ? 17.5 : (mv.type === 'ice_hazard' ? 15 : 13);
-      var hitZ = mv.type === 'car' ? 12 : (mv.type === 'ice_hazard' ? 10 : 6);
-      if (Math.hypot(k.x - mv.x, k.y - mv.y) < hitRad && k.z < hitZ) {
-        if (k.starTimer <= 0) {
+      var hitRad = mv.type === 'car' ? 17.5 : (mv.type === 'longhorn' ? 18 : (mv.type === 'ice_hazard' ? 15 : (mv.type === 'tumbleweed' ? 14.5 : 13)));
+      var hitZ = mv.type === 'car' ? 12 : (mv.type === 'longhorn' ? 14 : (mv.type === 'ice_hazard' ? 10 : (mv.type === 'tumbleweed' ? 9 : 6)));
+      var mDx = k.x - mv.x, mDy = k.y - mv.y;
+      var mDist = Math.hypot(mDx, mDy);
+      if (mDist < hitRad && k.z < hitZ) {
+        if (mv.type === 'tumbleweed') {
+          this.triggerFurCloud(k, 'FURBALL!');
+        } else if (mv.type === 'longhorn') {
+          // Solid shortcut-blocking Longhorn: physically bounce kart back off the horns!
+          var bnx = mDist > 0.01 ? (mDx / mDist) : Math.cos(k.angle + Math.PI);
+          var bny = mDist > 0.01 ? (mDy / mDist) : Math.sin(k.angle + Math.PI);
+          var pushX = mv.x + bnx * (hitRad + 1.5);
+          var pushY = mv.y + bny * (hitRad + 1.5);
+          if (!this.hasKartWallOverlap(pushX, pushY, k.z)) {
+            k.x = pushX;
+            k.y = pushY;
+          }
+          k.speed = Math.max(-42, k.speed * -0.35);
+          k.vz = Math.max(k.vz, 58);
+          k.driftDir = 0;
+          k.driftCharge = 0;
+          if (k.wallBumpCooldown <= 0) {
+            k.wallBumpCooldown = 0.55;
+            for (var lp = 0; lp < 7; lp++) {
+              var la = (lp / 7) * Math.PI * 2;
+              this.spawnParticle(mv.x + bnx * 10, mv.y + bny * 10, 4, Math.cos(la) * 32, Math.sin(la) * 32, 34 + Math.random() * 22, 4.4, (lp % 2 === 0) ? '#d49c59' : '#f7eed7', 0.45, null, 150);
+            }
+            if (k.isHuman) {
+              if (this.isLocalHuman(k) && audio.sfxMoo) audio.sfxMoo();
+              k.bannerText = 'WATCH THE HORNS!';
+              k.bannerColor = '#ff9e44';
+              k.bannerTimer = 1.05;
+            }
+          }
+          if (k.starTimer <= 0 && k.giantTimer <= 0 && k.spinTimer <= 0) {
+            k.spinTimer = 0.55;
+          }
+        } else if (k.starTimer <= 0) {
           if (mv.type === 'car') {
             if (k.giantTimer <= 0 && k.flattenTimer <= 0) {
               this.triggerFlatten(k, null);

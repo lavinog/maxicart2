@@ -100,14 +100,14 @@
       ],
       itemBoxIndices: [0.15, 0.42, 0.72],
       mudPatches: [
-        { s: 0.29, side: 0.26, r: 34, color: '#58b4e8', kind: 'water' },
-        { s: 0.75, side: -0.26, r: 34, color: '#58b4e8', kind: 'water' }
+        { s: 0.29, side: 0.26, r: 34, color: '#d8c5a8', kind: 'fur' },
+        { s: 0.75, side: -0.26, r: 34, color: '#d8c5a8', kind: 'fur' }
       ],
       icePatches: [],
       movers: [
-        { type: 'roomba', s: 0.25, amp: 32, speed: 1.4, phase: 0 },
-        { type: 'roomba', s: 0.57, amp: 34, speed: 1.6, phase: 2.1 },
-        { type: 'roomba', s: 0.84, amp: 30, speed: 1.3, phase: 4.0 }
+        { type: 'roomba', s: 0.24, dir:  1, speed: 0.016, amp: 42, zigFreq: 0.28, phase: 0.00 },
+        { type: 'roomba', s: 0.57, dir: -1, speed: 0.017, amp: 44, zigFreq: 0.31, phase: 0.35 },
+        { type: 'roomba', s: 0.84, dir:  1, speed: 0.015, amp: 40, zigFreq: 0.25, phase: 0.68 }
       ],
       points: [
         [0.16, 0.82], [0.15, 0.50], [0.16, 0.18], [0.46, 0.15],
@@ -398,7 +398,7 @@
       id: 'lone_star_ranch',
       cup: 'adventure',
       name: 'Lone Star Ranch',
-      tagline: 'Sunlit Texas ranchland, cacti, windmills, mesas & rolling tumbleweeds!',
+      tagline: 'Sunlit Texas ranchland, cacti, windmills, mesas & rolling furballs!',
       musicTheme: 'lone_star_ranch',
       roadWidth: 116,
       shoulderWidth: 74,
@@ -413,7 +413,7 @@
       roadPalette: ['#ad6b3e', '#995b31', '#bf7c4d'],
       curbColors: ['#c93b2b', '#f7eed7'],
       tileStyle: 'dirt',
-      propTypes: ['cactus', 'windmill', 'wagon_wheel', 'hay_bale'],
+      propTypes: ['cactus', 'cactus', 'cactus', 'cactus', 'hay_bale', 'hay_bale', 'hay_bale', 'windmill', 'windmill', 'wagon_wheel', 'texas_star'],
       boostIndices: [{ s: 0.12, side: 0.28 }, { s: 0.41, side: -0.26 }, { s: 0.69, side: 0.26 }, { s: 0.89, side: -0.24 }],
       jumpIndices: [
         { s: 0.238, side: -0.22 },
@@ -429,7 +429,10 @@
       icePatches: [],
       movers: [
         { type: 'tumbleweed', s: 0.26, amp: 36, speed: 1.7, phase: 0.4 },
-        { type: 'tumbleweed', s: 0.77, amp: 36, speed: 1.9, phase: 2.8 }
+        { type: 'tumbleweed', s: 0.77, amp: 36, speed: 1.9, phase: 2.8 },
+        { type: 'longhorn', s: 0.415, lane:  0.66 },
+        { type: 'longhorn', s: 0.660, lane: -0.66 },
+        { type: 'longhorn', s: 0.833, lane:  0.72 }
       ],
       points: [
         [0.16, 0.82], [0.16, 0.46], [0.22, 0.18], [0.50, 0.14],
@@ -1097,25 +1100,83 @@
       mctx.stroke();
     });
 
-    // 6. Mud / Water / Lava Puddles (with world-coordinate patch registry for surface splash/mud logic!)
+    // 6. Mud / Water / Lava Puddles & Fur Piles (with world-coordinate patch registry!)
     var patches = [];
-    (def.mudPatches || []).forEach(function (mp) {
+    (def.mudPatches || []).forEach(function (mp, mpIdx) {
       var wp = sampleAtS(waypoints, mp.s);
       var mx = wp.x + wp.nx * (rw * mp.side);
       var my = wp.y + wp.ny * (rw * mp.side);
-      patches.push({ x: mx, y: my, r: mp.r, kind: mp.kind || 'mud' });
-      ctx.fillStyle = mp.color;
-      ctx.beginPath();
-      ctx.arc(mx, my, mp.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.25)';
-      ctx.beginPath();
-      ctx.arc(mx - mp.r * 0.25, my - mp.r * 0.25, mp.r * 0.35, 0, Math.PI * 2);
-      ctx.fill();
-      mctx.fillStyle = 'rgb(255,0,255)';
-      mctx.beginPath();
-      mctx.arc(mx, my, mp.r, 0, Math.PI * 2);
-      mctx.fill();
+      var kind = mp.kind || 'mud';
+      patches.push({ x: mx, y: my, r: mp.r, kind: kind });
+      if (kind === 'fur') {
+        // Fluffy shed pet-fur pile on kitchen tiles (mixed coat tones + wispy stray hairs, no mud trap!)
+        var furPalette = ['#cbb494', '#e8dac2', '#9c7f5e', '#f5ede0', '#705d4d', '#d9c3a3'];
+        ctx.save();
+        // Soft floor shadow under the fur mound
+        ctx.fillStyle = 'rgba(28, 22, 18, 0.26)';
+        ctx.beginPath();
+        ctx.ellipse(mx + 2, my + 3, mp.r * 0.96, mp.r * 0.86, (mpIdx * 0.9) % Math.PI, 0, Math.PI * 2);
+        ctx.fill();
+        // Outer scattered wispy tufts
+        for (var ft = 0; ft < 22; ft++) {
+          var fa = (ft / 22) * Math.PI * 2 + Math.sin(ft * 3.7 + mpIdx * 2.1) * 0.28;
+          var fd = mp.r * (0.28 + ((ft * 37 + mpIdx * 19) % 100) / 100 * 0.62);
+          var fr = mp.r * (0.16 + ((ft * 53 + mpIdx * 11) % 100) / 100 * 0.18);
+          ctx.fillStyle = furPalette[(ft + mpIdx) % furPalette.length];
+          ctx.beginPath();
+          ctx.arc(mx + Math.cos(fa) * fd, my + Math.sin(fa) * fd, fr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Central fluffy heaped mound
+        for (var fc = 0; fc < 10; fc++) {
+          var ca = (fc / 10) * Math.PI * 2 + mpIdx;
+          var cd = mp.r * (0.10 + (fc % 3) * 0.11);
+          var cr = mp.r * (0.24 + (fc % 2) * 0.08);
+          ctx.fillStyle = furPalette[(fc * 2 + 1) % furPalette.length];
+          ctx.beginPath();
+          ctx.arc(mx + Math.cos(ca) * cd, my + Math.sin(ca) * cd, cr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Bright highlight fluff on top of pile
+        ctx.fillStyle = 'rgba(255, 250, 240, 0.65)';
+        ctx.beginPath();
+        ctx.arc(mx - mp.r * 0.16, my - mp.r * 0.18, mp.r * 0.24, 0, Math.PI * 2);
+        ctx.fill();
+        // Curly stray fur strands radiating across and around the pile
+        ctx.lineCap = 'round';
+        for (var fh = 0; fh < 26; fh++) {
+          var ha = (fh / 26) * Math.PI * 2 + mpIdx * 0.7;
+          var hd0 = mp.r * (0.15 + ((fh * 29) % 100) / 100 * 0.68);
+          var hLen = mp.r * (0.24 + ((fh * 41) % 100) / 100 * 0.28);
+          var hx0 = mx + Math.cos(ha) * hd0;
+          var hy0 = my + Math.sin(ha) * hd0;
+          var curl = ((fh % 2 === 0) ? 1 : -1) * (0.45 + ((fh * 17) % 10) * 0.05);
+          var hcx = hx0 + Math.cos(ha + curl) * hLen * 0.55;
+          var hcy = hy0 + Math.sin(ha + curl) * hLen * 0.55;
+          var hx1 = hx0 + Math.cos(ha + curl * 0.65) * hLen;
+          var hy1 = hy0 + Math.sin(ha + curl * 0.65) * hLen;
+          ctx.strokeStyle = furPalette[(fh + 2) % furPalette.length];
+          ctx.lineWidth = (fh % 3 === 0) ? 2.2 : 1.4;
+          ctx.beginPath();
+          ctx.moveTo(hx0, hy0);
+          ctx.quadraticCurveTo(hcx, hcy, hx1, hy1);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else {
+        ctx.fillStyle = mp.color;
+        ctx.beginPath();
+        ctx.arc(mx, my, mp.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.beginPath();
+        ctx.arc(mx - mp.r * 0.25, my - mp.r * 0.25, mp.r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        mctx.fillStyle = 'rgb(255,0,255)';
+        mctx.beginPath();
+        mctx.arc(mx, my, mp.r, 0, Math.PI * 2);
+        mctx.fill();
+      }
     });
 
     // 7. Narrow Precision Boost Pads (varied off-center racing lines + registered for AI targeting!)
@@ -1204,6 +1265,37 @@
       }
     }
     ctx.restore();
+
+    // 9b. Iconic Texas Lone Star Ground Emblem on Lone Star Ranch's Start Straight!
+    if (def.id === 'lone_star_ranch') {
+      var tsWp = sampleAtS(waypoints, 0.048);
+      ctx.save();
+      ctx.translate(tsWp.x, tsWp.y);
+      ctx.rotate(tsWp.angle);
+      var tRad = rw * 0.36;
+      ctx.globalAlpha = 0.78;
+      // Weathered Texas ring (crimson rim, cream band, navy center)
+      ctx.fillStyle = '#b83227';
+      ctx.beginPath(); ctx.arc(0, 0, tRad, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f2e6cc';
+      ctx.beginPath(); ctx.arc(0, 0, tRad * 0.86, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1b386e';
+      ctx.beginPath(); ctx.arc(0, 0, tRad * 0.76, 0, Math.PI * 2); ctx.fill();
+      // Bold 5-pointed Lone Star pointing forward down the straightaway
+      var gOuter = tRad * 0.70, gInner = tRad * 0.28;
+      ctx.fillStyle = '#f7eed7';
+      ctx.beginPath();
+      for (var gs = 0; gs < 10; gs++) {
+        var ga = (gs * Math.PI) / 5;
+        var gr = (gs % 2 === 0) ? gOuter : gInner;
+        var gx = Math.cos(ga) * gr;
+        var gy = Math.sin(ga) * gr;
+        if (gs === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
 
     var imgData = ctx.getImageData(0, 0, W, H);
     var texPixels = new Uint32Array(imgData.data.buffer);
@@ -1310,6 +1402,11 @@
     var props = [];
     props.push({ x: startWp.x - startWp.nx * (rw * 0.5 + 14), y: startWp.y - startWp.ny * (rw * 0.5 + 14), type: 'start_pylon', scale: 1.25 });
     props.push({ x: startWp.x + startWp.nx * (rw * 0.5 + 14), y: startWp.y + startWp.ny * (rw * 0.5 + 14), type: 'start_pylon', scale: 1.25 });
+    if (def.id === 'lone_star_ranch') {
+      var gateWp = sampleAtS(waypoints, 0.052);
+      props.push({ x: gateWp.x - gateWp.nx * (wallDist + 16), y: gateWp.y - gateWp.ny * (wallDist + 16), type: 'texas_star', scale: 1.45 });
+      props.push({ x: gateWp.x + gateWp.nx * (wallDist + 16), y: gateWp.y + gateWp.ny * (wallDist + 16), type: 'texas_star', scale: 1.45 });
+    }
 
     var propStep = def.horizonType === 'forest' ? 4 : 7;
     for (var wi2 = 4; wi2 < waypoints.length; wi2 += propStep) {
@@ -1323,7 +1420,7 @@
         var validBg = def.isRainbow ? (tCode === TERRAIN.FALL_VOID) : (tCode === TERRAIN.WALL);
         if (validBg) {
           var pType = def.propTypes[Math.floor(rand() * def.propTypes.length)];
-          var pScale = (pType === 'tree_redwood') ? (1.75 + rand() * 0.55) : ((pType === 'windmill') ? (1.35 + rand() * 0.35) : (0.9 + rand() * 0.42));
+          var pScale = (pType === 'tree_redwood') ? (1.75 + rand() * 0.55) : ((pType === 'windmill' || pType === 'texas_star') ? (1.30 + rand() * 0.35) : (0.9 + rand() * 0.42));
           props.push({ x: px2, y: py2, type: pType, scale: pScale });
         }
       }

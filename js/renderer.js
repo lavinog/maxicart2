@@ -1240,15 +1240,35 @@
 
     // 3b. Rich Trackside Scenery Props
     var props = track.props;
+    var wmWheelImg = sprites.props.windmill_wheel || null;
     for (var pi = 0; pi < props.length; pi++) {
       var pr = props[pi];
       var pImg = sprites.props[pr.type];
       if (!pImg) continue;
-      (function (img, pScale) {
-        projectPush(pr.x, pr.y, 0, 36 * pScale, 45 * pScale, 980, function (s) {
-          ctx.drawImage(img, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
-        });
-      })(pImg, pr.scale);
+      if (pr.type === 'windmill' && wmWheelImg) {
+        var wmSpin = timeSec * (1.7 + (pi % 3) * 0.42) + pi * 1.1;
+        (function (img, wheelImg, pScale, spinAng) {
+          projectPush(pr.x, pr.y, 0, 36 * pScale, 45 * pScale, 980, function (s) {
+            ctx.drawImage(img, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
+            // Spinning circular 12-blade turbine wheel centered at tower hub (x=24/48, y=19/60)
+            var hubX = s.sx;
+            var hubY = s.sy - s.dh * (41 / 60);
+            var wwW = s.dw * (36 / 48);
+            var wwH = s.dh * (36 / 60);
+            ctx.save();
+            ctx.translate(hubX, hubY);
+            ctx.rotate(spinAng);
+            ctx.drawImage(wheelImg, -wwW * 0.5, -wwH * 0.5, wwW, wwH);
+            ctx.restore();
+          });
+        })(pImg, wmWheelImg, pr.scale, wmSpin);
+      } else {
+        (function (img, pScale) {
+          projectPush(pr.x, pr.y, 0, 36 * pScale, 45 * pScale, 980, function (s) {
+            ctx.drawImage(img, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
+          });
+        })(pImg, pr.scale);
+      }
     }
 
     // 3c. Moving Track Hazards (Multi-Angle Metro Traffic Cars, Frost Crystal Ice Hazards, Roombas, Crabs, Tumbleweeds)
@@ -1296,6 +1316,48 @@
             ctx.drawImage(img, Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
           });
         })(iImg);
+      } else if (mv.type === 'tumbleweed') {
+        var fImg = sprites.props.tumbleweed;
+        if (!fImg) continue;
+        var fBounce = Math.abs(Math.sin(timeSec * 4.6 + mi * 2.1)) * 3.8;
+        var fSpin = timeSec * 4.4 * (mi % 2 === 0 ? 1 : -1) + mi;
+        (function (img, bounceZ, spinAng) {
+          projectPush(mv.x, mv.y, bounceZ, 24, 26, 820, function (s) {
+            var shScale = Math.max(0.65, 1 - bounceZ * 0.06);
+            ctx.fillStyle = 'rgba(28, 20, 14, 0.34)';
+            ctx.beginPath();
+            ctx.ellipse(Math.floor(s.sx), Math.floor(s.groundSy), Math.max(4, s.dw * 0.38 * shScale), Math.max(2, s.dh * 0.11 * shScale), 0, 0, Math.PI * 2);
+            ctx.fill();
+            // Rotate smoothly around the center of the furball (canvas center is x=24/48, y=39/60 -> 0.65 down)
+            var pivotX = s.sx;
+            var pivotY = s.sy - s.dh * 0.35;
+            ctx.save();
+            ctx.translate(pivotX, pivotY);
+            ctx.rotate(spinAng);
+            ctx.drawImage(img, -s.dw * 0.5, -s.dh * 0.65, s.dw, s.dh);
+            ctx.restore();
+          });
+        })(fImg, fBounce, fSpin);
+      } else if (mv.type === 'longhorn') {
+        var lhImg = sprites.props.longhorn;
+        if (!lhImg) continue;
+        var lhFlip = (mv.lane || 0) < 0;
+        var lhBreath = 1.0 + Math.sin(timeSec * 2.3 + mi * 2.1) * 0.025;
+        (function (img, flipX, breath) {
+          projectPush(mv.x, mv.y, 0, 38, 31, 900, function (s) {
+            var dwL = Math.ceil(s.dw);
+            var dhL = Math.ceil(s.dh * breath);
+            if (flipX) {
+              ctx.save();
+              ctx.translate(Math.floor(s.sx), 0);
+              ctx.scale(-1, 1);
+              ctx.drawImage(img, Math.floor(-dwL * 0.5), Math.floor(s.sy - dhL), dwL, dhL);
+              ctx.restore();
+            } else {
+              ctx.drawImage(img, Math.floor(s.sx - dwL * 0.5), Math.floor(s.sy - dhL), dwL, dhL);
+            }
+          });
+        })(lhImg, lhFlip, lhBreath);
       } else {
         var mImg = sprites.props[mv.type];
         if (!mImg) continue;
@@ -1556,6 +1618,23 @@
             ctx.fillRect(cxP - halfT, cyP - arm, thick, arm * 2 + 1);
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(cxP - halfT, cyP - halfT, Math.max(1, thick), Math.max(1, thick));
+          } else if (part.sprite === 'fur') {
+            var fxP = s.sx;
+            var fyP = s.sy - s.dh * 0.5;
+            var frP = Math.max(1.8, s.dw * 0.42);
+            ctx.fillStyle = part.color;
+            ctx.beginPath();
+            ctx.arc(fxP, fyP, frP, 0, Math.PI * 2);
+            ctx.arc(fxP - frP * 0.65, fyP + frP * 0.25, frP * 0.72, 0, Math.PI * 2);
+            ctx.arc(fxP + frP * 0.65, fyP - frP * 0.15, frP * 0.68, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#fff8ec';
+            ctx.lineWidth = Math.max(1, frP * 0.26);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(fxP - frP * 0.9, fyP - frP * 0.2);
+            ctx.quadraticCurveTo(fxP, fyP - frP * 1.15, fxP + frP * 1.05, fyP - frP * 0.35);
+            ctx.stroke();
           } else if (part.sprite && sprites.items[part.sprite]) {
             ctx.drawImage(sprites.items[part.sprite], Math.floor(s.sx - s.dw * 0.5), Math.floor(s.sy - s.dh), Math.ceil(s.dw), Math.ceil(s.dh));
           } else {
@@ -1844,6 +1923,11 @@
       this.drawSpaghettiOverlay(ctx, opts.hudKart, vy, vh, vw);
     }
 
+    // Fluffy Pet Fur Cloud Screen Overlay (Kitchen Tile Dash fur piles — bursts onto lens then dissipates!)
+    if (opts.hudKart && opts.hudKart.furTimer > 0) {
+      this.drawFurOverlay(ctx, opts.hudKart, vy, vh, vw);
+    }
+
     if (opts.hudKart) this.drawHUD(ctx, opts, vy, vh, vw);
     if (prof) perf.add('hud', performance.now() - tHud0);
     ctx.restore();
@@ -1979,9 +2063,9 @@
       }
     }
 
-    // 4. Nearby Ground Patch Trigger Radii (Mud / Water / Lava / Paint)
+    // 4. Nearby Ground Patch Trigger Radii (Mud / Water / Lava / Paint / Fur)
     var patches = track.patches || [];
-    var patchCols = { water: '#38bdf8', mud: '#c48a52', lava: '#ff5400', paint: '#ff70c8' };
+    var patchCols = { water: '#38bdf8', mud: '#c48a52', lava: '#ff5400', paint: '#ff70c8', fur: '#e8dac2' };
     for (var pi = 0; pi < patches.length; pi++) {
       var ptch = patches[pi];
       if (Math.hypot(ptch.x - camX, ptch.y - camY) > 460) continue;
@@ -2317,6 +2401,163 @@
         var psz = Math.max(2, Math.floor((p < 5 ? 3 : 6) * sc));
         ctx.fillRect(pmx, pmy, psz, Math.max(2, Math.floor((p < 5 ? 3 : 4) * sc)));
       }
+    }
+
+    ctx.restore();
+  };
+
+  Renderer.prototype.drawFurOverlay = function (ctx, kart, vy, vh, vw) {
+    var fMax = kart.furMax || 3.2;
+    var rem = kart.furTimer;
+    var elapsed = Math.max(0, fMax - rem);
+    var prog = Math.min(1, elapsed / fMax);
+    var popIn = elapsed < 0.16 ? (elapsed / 0.16) : 1.0;
+    var seed = kart.furSeed || 13;
+    var compact = vh < 220;
+    var sc = compact ? 0.58 : 1.0;
+
+    function h01(n) {
+      var x = Math.sin(n * 127.1 + seed * 269.5) * 43758.5453;
+      return x - Math.floor(x);
+    }
+
+    var furTones = ['#f5ede0', '#e8dac2', '#cbb494', '#a88964', '#dcd5cc', '#786554', '#fff9ef'];
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, vy, vw, vh);
+    ctx.clip();
+
+    // Brief fluffy dust-cloud haze on initial poof that quickly clears
+    if (elapsed < 0.75) {
+      var hazeA = (1 - elapsed / 0.75) * 0.34 * popIn;
+      ctx.fillStyle = 'rgba(235, 222, 200, ' + hazeA.toFixed(3) + ')';
+      ctx.fillRect(0, vy, vw, vh);
+    }
+
+    // 13 fluffy fur clumps scattered across the viewport, drifting & dissipating at staggered times
+    var clumps = [
+      { fx: 0.16, fy: 0.24, r: 44, col: 0, accent: 2 },
+      { fx: 0.36, fy: 0.20, r: 52, col: 1, accent: 3 },
+      { fx: 0.56, fy: 0.26, r: 56, col: 2, accent: 0 },
+      { fx: 0.78, fy: 0.22, r: 46, col: 4, accent: 5 },
+      { fx: 0.87, fy: 0.45, r: 42, col: 1, accent: 2 },
+      { fx: 0.13, fy: 0.50, r: 44, col: 3, accent: 0 },
+      { fx: 0.31, fy: 0.46, r: 58, col: 0, accent: 1 },
+      { fx: 0.52, fy: 0.50, r: 62, col: 1, accent: 5 },
+      { fx: 0.72, fy: 0.48, r: 54, col: 2, accent: 6 },
+      { fx: 0.24, fy: 0.70, r: 46, col: 4, accent: 1 },
+      { fx: 0.46, fy: 0.73, r: 50, col: 2, accent: 0 },
+      { fx: 0.66, fy: 0.72, r: 48, col: 0, accent: 3 },
+      { fx: 0.84, fy: 0.68, r: 40, col: 5, accent: 1 }
+    ];
+
+    for (var i = 0; i < clumps.length; i++) {
+      var c = clumps[i];
+      var fadeStart = 0.32 + h01(i * 19 + 1) * 0.32;
+      var fadeEnd = Math.min(1.0, fadeStart + 0.34);
+      var localA = prog < fadeStart ? 1.0 : Math.max(0, 1 - (prog - fadeStart) / Math.max(0.08, fadeEnd - fadeStart));
+      localA *= popIn;
+      if (localA <= 0.01) continue;
+
+      // Clumps expand from center-bottom on impact, then drift outward & upward in the wind as they dissipate
+      var spread = 0.62 + 0.38 * popIn;
+      var driftT = Math.max(0, prog - 0.18);
+      var driftAng = Math.atan2(c.fy - 0.55, c.fx - 0.5) + (h01(i * 23) - 0.5) * 0.5;
+      var driftMag = driftT * driftT * (110 + h01(i * 31) * 85) * sc;
+      var flutterX = Math.sin(elapsed * (3.2 + h01(i * 7) * 2.4) + i * 1.9) * (6 + driftT * 14) * sc;
+      var flutterY = Math.cos(elapsed * (2.6 + h01(i * 11) * 2.0) + i * 2.3) * (4 + driftT * 10) * sc - driftT * 26 * sc;
+
+      var baseFx = 0.5 + (c.fx - 0.5) * spread + (h01(i * 5) - 0.5) * 0.08;
+      var baseFy = 0.62 + (c.fy - 0.62) * spread + (h01(i * 9) - 0.5) * 0.08;
+      var cx = Math.floor(baseFx * vw + Math.cos(driftAng) * driftMag + flutterX);
+      var cy = Math.floor(vy + baseFy * vh + Math.sin(driftAng) * driftMag + flutterY);
+      var r = c.r * sc * (0.72 + 0.28 * popIn) * (0.76 + 0.24 * localA);
+
+      // Soft translucent outer halo
+      ctx.globalAlpha = localA * 0.42;
+      ctx.fillStyle = furTones[c.col];
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 1.12, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Fluffy scalloped tuft silhouette (overlapping soft fur puffs)
+      ctx.globalAlpha = localA * 0.88;
+      ctx.fillStyle = furTones[c.col];
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
+      for (var lb = 0; lb < 7; lb++) {
+        var la = (lb / 7) * Math.PI * 2 + h01(i * 41 + lb) * 0.55;
+        var ld = r * (0.36 + h01(i * 43 + lb) * 0.34);
+        var lr = r * (0.34 + h01(i * 47 + lb) * 0.22);
+        ctx.moveTo(cx + Math.cos(la) * ld + lr, cy + Math.sin(la) * ld);
+        ctx.arc(cx + Math.cos(la) * ld, cy + Math.sin(la) * ld, lr, 0, Math.PI * 2);
+      }
+      ctx.fill();
+
+      // Secondary mixed-coat accent fluff inside the clump
+      ctx.globalAlpha = localA * 0.75;
+      ctx.fillStyle = furTones[c.accent];
+      ctx.beginPath();
+      for (var al = 0; al < 4; al++) {
+        var aa = (al / 4) * Math.PI * 2 + h01(i * 53 + al) * 1.1;
+        var ad = r * (0.16 + h01(i * 59 + al) * 0.28);
+        var ar = r * (0.22 + h01(i * 61 + al) * 0.16);
+        ctx.moveTo(cx + Math.cos(aa) * ad + ar, cy + Math.sin(aa) * ad);
+        ctx.arc(cx + Math.cos(aa) * ad, cy + Math.sin(aa) * ad, ar, 0, Math.PI * 2);
+      }
+      ctx.fill();
+
+      // Radiating curly pet hairs sticking out of each tuft
+      ctx.globalAlpha = localA * 0.92;
+      ctx.lineCap = 'round';
+      for (var hs = 0; hs < 9; hs++) {
+        var ha = (hs / 9) * Math.PI * 2 + h01(i * 67 + hs) * 0.6;
+        var hd0 = r * (0.28 + h01(i * 71 + hs) * 0.45);
+        var hLen = r * (0.42 + h01(i * 73 + hs) * 0.48);
+        var hx0 = cx + Math.cos(ha) * hd0;
+        var hy0 = cy + Math.sin(ha) * hd0;
+        var bend = (h01(i * 79 + hs) < 0.5 ? -1 : 1) * (0.45 + h01(i * 83 + hs) * 0.45);
+        var hcx = hx0 + Math.cos(ha + bend) * hLen * 0.55;
+        var hcy = hy0 + Math.sin(ha + bend) * hLen * 0.55;
+        var hx1 = hx0 + Math.cos(ha + bend * 0.62) * hLen;
+        var hy1 = hy0 + Math.sin(ha + bend * 0.62) * hLen;
+        ctx.strokeStyle = furTones[(c.col + hs) % furTones.length];
+        ctx.lineWidth = Math.max(1, (hs % 3 === 0 ? 2.2 : 1.3) * sc);
+        ctx.beginPath();
+        ctx.moveTo(hx0, hy0);
+        ctx.quadraticCurveTo(hcx, hcy, hx1, hy1);
+        ctx.stroke();
+      }
+    }
+
+    // Floating wispy stray hairs drifting across the whole lens
+    var strayCount = compact ? 24 : 38;
+    ctx.lineCap = 'round';
+    for (var sIdx = 0; sIdx < strayCount; sIdx++) {
+      var sFadeStart = 0.20 + h01(sIdx * 37 + 500) * 0.45;
+      var sFadeEnd = Math.min(1.0, sFadeStart + 0.30);
+      var sA = prog < sFadeStart ? 1.0 : Math.max(0, 1 - (prog - sFadeStart) / Math.max(0.08, sFadeEnd - sFadeStart));
+      sA *= popIn;
+      if (sA <= 0.02) continue;
+
+      var sx0 = h01(sIdx * 13 + 700) * vw + Math.sin(elapsed * 3.5 + sIdx) * 14 * sc + (prog * prog * (h01(sIdx * 17 + 700) - 0.5) * 140 * sc);
+      var sy0 = vy + h01(sIdx * 29 + 700) * vh - prog * prog * (45 + h01(sIdx * 31 + 700) * 65) * sc;
+      var sAng = h01(sIdx * 41 + 700) * Math.PI * 2 + elapsed * (h01(sIdx * 43 + 700) - 0.5) * 2.2;
+      var sLen = (18 + h01(sIdx * 47 + 700) * 26) * sc;
+      var sCurl = (sIdx % 2 === 0 ? 1 : -1) * 0.65;
+      ctx.globalAlpha = sA * 0.85;
+      ctx.strokeStyle = furTones[sIdx % furTones.length];
+      ctx.lineWidth = Math.max(1, (sIdx % 4 === 0 ? 2.0 : 1.2) * sc);
+      ctx.beginPath();
+      ctx.moveTo(sx0, sy0);
+      ctx.quadraticCurveTo(
+        sx0 + Math.cos(sAng + sCurl) * sLen * 0.55,
+        sy0 + Math.sin(sAng + sCurl) * sLen * 0.55,
+        sx0 + Math.cos(sAng + sCurl * 0.5) * sLen,
+        sy0 + Math.sin(sAng + sCurl * 0.5) * sLen
+      );
+      ctx.stroke();
     }
 
     ctx.restore();

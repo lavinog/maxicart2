@@ -316,9 +316,10 @@
   };
 
   CanvasMenus.prototype.drawButton = function (ctx, id, x, y, w, h, label, style, opts) {
-    var hovered = this.hoverId === id;
-    var focused = this.focusId === id;
-    var active = !!(opts && opts.active);
+    var disabled = !!(opts && opts.disabled);
+    var hovered = !disabled && this.hoverId === id;
+    var focused = !disabled && this.focusId === id;
+    var active = !disabled && !!(opts && opts.active);
     var scale = (opts && opts.scale) || 1;
 
     var bg = '#27376b';
@@ -326,7 +327,12 @@
     var bottom = '#141e42';
     var fg = '#ffffff';
 
-    if (style === 'primary' || active) {
+    if (disabled) {
+      bg = '#141a2e';
+      border = '#323d5e';
+      bottom = '#0b0e1a';
+      fg = '#647399';
+    } else if (style === 'primary' || active) {
       bg = hovered ? '#ffbe2e' : '#f0a500';
       border = '#fff3b8';
       bottom = '#7a4b00';
@@ -383,7 +389,7 @@
       this.drawFocusOutline(ctx, x, y + dy, w, h - 1, true);
     }
 
-    this.addHit(id, x, y, w, h, opts || {});
+    if (!disabled) this.addHit(id, x, y, w, h, opts || {});
   };
 
   CanvasMenus.prototype.drawPill = function (ctx, x, y, w, h, label, bg, fg, border) {
@@ -1730,19 +1736,21 @@
   // --- SCREEN 8: SETTINGS MODAL ---
   CanvasMenus.prototype.renderSettings = function (ctx, app, actions) {
     this.drawBackdrop(ctx, 0.72);
-    var px = 94, py = 8, pw = 452, ph = 344;
+    var px = 94, py = 6, pw = 452, ph = 348;
     this.drawPanel(ctx, px, py, pw, ph, '#5c78c2');
 
-    this.drawButton(ctx, 'set_done', px + 14, py + 10, 62, 22, 'DONE', 'default', {
+    this.drawButton(ctx, 'set_done', px + 14, py + 8, 62, 22, 'DONE', 'default', {
       onClick: function () { actions.action('close-settings'); }
     });
-    txt(ctx, 'SETTINGS', 320, py + 13, 2, '#ffd54f', 'center', '#090c18');
+    txt(ctx, 'SETTINGS', 320, py + 11, 2, '#ffd54f', 'center', '#090c18');
 
     var s = window.MaxiCart.Storage.getSettings();
-    var crtMode = s.crtMode || (s.crt ? 'phosphor' : 'off');
+    var canPhosphor = app.canUsePhosphor !== false;
+    var rawCrtMode = s.crtMode || (s.crt ? 'phosphor' : 'off');
+    var crtMode = (rawCrtMode === 'phosphor' && !canPhosphor) ? 'off' : rawCrtMode;
     var soundMode = s.soundMode === 'retro' ? 'retro' : 'hifi';
     var diff = s.aiDifficulty || 'normal';
-    var rx = px + 14, rw = pw - 28, rh = 26, gap = 3, ry0 = py + 38;
+    var rx = px + 14, rw = pw - 28, rh = 24, gap = 3, ry0 = py + 36;
 
     function rowBg(idx, label) {
       var y = ry0 + idx * (rh + gap);
@@ -1751,93 +1759,103 @@
       ctx.strokeStyle = '#304173';
       ctx.lineWidth = 1;
       ctx.strokeRect(rx + 0.5, y + 0.5, rw - 1, rh - 1);
-      txt(ctx, label, rx + 10, y + 9, 1, '#e8efff', 'left', '#090c18');
+      txt(ctx, label, rx + 10, y + 8, 1, '#e8efff', 'left', '#090c18');
       return y;
     }
 
     // 1. Music Volume Slider
     var y0 = rowBg(0, 'MUSIC VOLUME');
-    this.drawSlider(ctx, 'set_music', rx + rw - 186, y0 + 4, 144, 18, s.musicVol, function (val) {
+    this.drawSlider(ctx, 'set_music', rx + rw - 186, y0 + 4, 144, 16, s.musicVol, function (val) {
       actions.setMusicVol(val);
     });
-    txt(ctx, Math.round(s.musicVol * 100) + '%', rx + rw - 10, y0 + 9, 1, '#ffd54f', 'right', '#090c18');
+    txt(ctx, Math.round(s.musicVol * 100) + '%', rx + rw - 10, y0 + 8, 1, '#ffd54f', 'right', '#090c18');
 
     // 2. SFX Volume Slider
     var y1 = rowBg(1, 'SFX VOLUME');
-    this.drawSlider(ctx, 'set_sfx', rx + rw - 186, y1 + 4, 144, 18, s.sfxVol, function (val) {
+    this.drawSlider(ctx, 'set_sfx', rx + rw - 186, y1 + 4, 144, 16, s.sfxVol, function (val) {
       actions.setSfxVol(val);
     });
-    txt(ctx, Math.round(s.sfxVol * 100) + '%', rx + rw - 10, y1 + 9, 1, '#ffd54f', 'right', '#090c18');
+    txt(ctx, Math.round(s.sfxVol * 100) + '%', rx + rw - 10, y1 + 8, 1, '#ffd54f', 'right', '#090c18');
 
     // 3. Sound Style (HI-FI Synth + EV Growl vs Classic RETRO Chiptune)
     var y2 = rowBg(2, 'SOUND ENGINE');
-    this.drawButton(ctx, 'set_snd_hifi', rx + rw - 194, y2 + 2, 94, 22, 'HI-FI', 'tab', {
+    this.drawButton(ctx, 'set_snd_hifi', rx + rw - 194, y2 + 2, 94, 20, 'HI-FI', 'tab', {
       active: soundMode === 'hifi',
       onClick: function () { actions.setSoundMode('hifi'); }
     });
-    this.drawButton(ctx, 'set_snd_retro', rx + rw - 96, y2 + 2, 88, 22, 'RETRO', 'tab', {
+    this.drawButton(ctx, 'set_snd_retro', rx + rw - 96, y2 + 2, 88, 20, 'RETRO', 'tab', {
       active: soundMode === 'retro',
       onClick: function () { actions.setSoundMode('retro'); }
     });
 
-    // 4. CRT Phosphor Display (OFF / SCAN / PHOSPHOR)
+    // 4. CRT Phosphor Display (OFF / SCAN / PHOSPHOR — Phosphor requires >1X resolution)
     var y3 = rowBg(3, 'CRT PHOSPHOR DISPLAY');
-    var crtOpts = [['off', 'OFF', 50], ['scanlines', 'SCAN', 56], ['phosphor', 'PHOSPHOR', 76]];
+    var crtOpts = [['off', 'OFF', 50], ['scanlines', 'SCAN', 56], ['phosphor', canPhosphor ? 'PHOSPHOR' : '>1X ONLY', 76]];
     var cx = rx + rw - 194;
     for (var ci = 0; ci < crtOpts.length; ci++) {
       (function (self, opt, bx) {
-        self.drawButton(ctx, 'set_crt_' + opt[0], bx, y3 + 2, opt[2], 22, opt[1], 'tab', {
-          active: crtMode === opt[0],
-          isDefault: opt[0] === crtMode,
+        var isDis = (opt[0] === 'phosphor' && !canPhosphor);
+        self.drawButton(ctx, 'set_crt_' + opt[0], bx, y3 + 2, opt[2], 20, opt[1], 'tab', {
+          active: !isDis && crtMode === opt[0],
+          disabled: isDis,
+          isDefault: !isDis && opt[0] === crtMode,
           onClick: function () { actions.setCrtMode(opt[0]); }
         });
       })(this, crtOpts[ci], cx);
       cx += crtOpts[ci][2] + 4;
     }
 
-    // 5. Show Minimap Toggle
-    var y4 = rowBg(4, 'SHOW MINIMAP');
+    // 5. Pixel Snap (Integer 1:1 Hardware Pixel Ratio)
+    var y4 = rowBg(4, 'PIXEL SNAP (INTEGER)');
+    var snapOn = !!s.pixelSnap;
+    var snapLbl = snapOn ? (app.pixelSnapScale >= 1 ? ('ON (' + app.pixelSnapScale + 'X)') : 'ON (FIT)') : 'OFF';
+    this.drawButton(ctx, 'set_snap', rx + rw - 98, y4 + 2, 90, 20, snapLbl, snapOn ? 'primary' : 'default', {
+      onClick: function () { actions.setPixelSnap(!snapOn); }
+    });
+
+    // 6. Show Minimap Toggle
+    var y5 = rowBg(5, 'SHOW MINIMAP');
     var mmOn = s.minimap !== false;
-    this.drawButton(ctx, 'set_minimap', rx + rw - 88, y4 + 2, 80, 22, mmOn ? 'ON' : 'OFF', mmOn ? 'primary' : 'default', {
+    this.drawButton(ctx, 'set_minimap', rx + rw - 88, y5 + 2, 80, 20, mmOn ? 'ON' : 'OFF', mmOn ? 'primary' : 'default', {
       onClick: function () { actions.setMinimap(!mmOn); }
     });
 
-    // 6. Debug Overlay (F3) Toggle
-    var y5 = rowBg(5, 'DEBUG VISUALS (F3)');
+    // 7. Debug Overlay (F3) Toggle
+    var y6 = rowBg(6, 'DEBUG VISUALS (F3)');
     var dbgOn = !!s.debugVisuals;
-    this.drawButton(ctx, 'set_debug', rx + rw - 88, y5 + 2, 80, 22, dbgOn ? 'ON' : 'OFF', dbgOn ? 'primary' : 'default', {
+    this.drawButton(ctx, 'set_debug', rx + rw - 88, y6 + 2, 80, 20, dbgOn ? 'ON' : 'OFF', dbgOn ? 'primary' : 'default', {
       onClick: function () { actions.setDebugVisuals(!dbgOn); }
     });
 
-    // 7. Touch Controls (Phone) Toggle
-    var y6 = rowBg(6, 'TOUCH CONTROLS (PHONE)');
+    // 8. Touch Controls (Phone) Toggle
+    var y7 = rowBg(7, 'TOUCH CONTROLS (PHONE)');
     var tcOn = !!s.touchControls;
-    this.drawButton(ctx, 'set_touch', rx + rw - 88, y6 + 2, 80, 22, tcOn ? 'ON' : 'OFF', tcOn ? 'primary' : 'default', {
+    this.drawButton(ctx, 'set_touch', rx + rw - 88, y7 + 2, 80, 20, tcOn ? 'ON' : 'OFF', tcOn ? 'primary' : 'default', {
       onClick: function () { actions.setTouchControls(!tcOn); }
     });
 
-    // 8. AI Difficulty
-    var y7 = rowBg(7, 'AI DIFFICULTY');
+    // 9. AI Difficulty
+    var y8 = rowBg(8, 'AI DIFFICULTY');
     var diffOpts = ['easy', 'normal', 'hard'];
     for (var di = 0; di < diffOpts.length; di++) {
       (function (self, dv, idx) {
-        self.drawButton(ctx, 'set_diff_' + dv, rx + rw - 194 + idx * 64, y7 + 2, 60, 22, dv.toUpperCase(), 'tab', {
+        self.drawButton(ctx, 'set_diff_' + dv, rx + rw - 194 + idx * 64, y8 + 2, 60, 20, dv.toUpperCase(), 'tab', {
           active: diff === dv,
           onClick: function () { actions.setDifficulty(dv); }
         });
       })(this, diffOpts[di], di);
     }
 
-    // 9. Race Rules
-    var y8 = rowBg(8, 'RACE RULES (LAPS, RACERS, ITEMS)');
-    this.drawButton(ctx, 'set_rules', rx + rw - 110, y8 + 2, 102, 22, 'CUSTOMIZE', 'accent', {
+    // 10. Race Rules
+    var y9 = rowBg(9, 'RACE RULES (LAPS, RACERS, ITEMS)');
+    this.drawButton(ctx, 'set_rules', rx + rw - 110, y9 + 2, 102, 20, 'CUSTOMIZE', 'accent', {
       onClick: function () { actions.action('open-rules'); }
     });
 
-    // 10. Saved Trophies & Times
-    var y9 = rowBg(9, 'SAVED TROPHIES & TIMES');
+    // 11. Saved Trophies & Times
+    var y10 = rowBg(10, 'SAVED TROPHIES & TIMES');
     var rstLabel = this.resetFlashTimer > 0 ? 'CLEARED!' : 'RESET DATA';
-    this.drawButton(ctx, 'set_reset', rx + rw - 110, y9 + 2, 102, 22, rstLabel, 'danger', {
+    this.drawButton(ctx, 'set_reset', rx + rw - 110, y10 + 2, 102, 20, rstLabel, 'danger', {
       onClick: function () { actions.resetSave(); }
     });
   };

@@ -3,6 +3,7 @@
   window.MaxiCart = window.MaxiCart || {};
 
   var CHARACTERS = [
+    // Balanced Class (5)
     {
       id: 'maxi', name: 'Maxi', weightClass: 'Balanced', species: 'dog', number: '01',
       voice: { type: 'bark', pitch: 310, pitchEnd: 210, dur: 0.14 },
@@ -25,12 +26,20 @@
       stats: { speed: 3, accel: 4, handling: 4, weight: 3 }
     },
     {
+      id: 'lucy', name: 'Lucy', weightClass: 'Balanced', species: 'dog', number: '09',
+      voice: { type: 'bark', pitch: 380, pitchEnd: 270, dur: 0.13 },
+      kartColor: '#e63946', kartTrim: '#911923', accentColor: '#ffffff', collarColor: '#e63946',
+      coat: '#26282e', coatShade: '#17191f', coatHi: '#454957', earColor: '#1d1f26', earShade: '#121318',
+      stats: { speed: 3, accel: 4, handling: 4, weight: 3 }
+    },
+    {
       id: 'ditto', name: 'Ditto', weightClass: 'Balanced', species: 'dog', number: '04',
       voice: { type: 'bark', pitch: 295, pitchEnd: 205, dur: 0.15 },
       kartColor: '#f06622', kartTrim: '#a63908', accentColor: '#ffaa70', collarColor: '#20242b',
       coat: '#f6f5f0', coatShade: '#d4d0c5', coatHi: '#ffffff', earColor: '#a65822', earShade: '#783b12',
       stats: { speed: 3, accel: 4, handling: 3, weight: 4 }
     },
+    // Light Class (4)
     {
       id: 'bruno', name: 'Bruno', weightClass: 'Light', species: 'dog', number: '05',
       voice: { type: 'yap', pitch: 540, pitchEnd: 390, dur: 0.11 },
@@ -46,6 +55,21 @@
       stats: { speed: 3, accel: 5, handling: 4, weight: 2 }
     },
     {
+      id: 'bella', name: 'Bella', weightClass: 'Light', species: 'cat', number: '10',
+      voice: { type: 'meow', pitch: 620, pitchEnd: 480, dur: 0.22 },
+      kartColor: '#4c1d7a', kartTrim: '#b8f230', accentColor: '#dff576', collarColor: '#b8f230',
+      coat: '#1a1b22', coatShade: '#0f1016', coatHi: '#383c4d', earColor: '#16171f', earShade: '#0d0e14',
+      stats: { speed: 3, accel: 5, handling: 5, weight: 1 }
+    },
+    {
+      id: 'tori', name: 'Tori', weightClass: 'Light', species: 'cat', number: '12',
+      voice: { type: 'meow', pitch: 560, pitchEnd: 430, dur: 0.20 },
+      kartColor: '#f0876c', kartTrim: '#a84732', accentColor: '#ffe0b5', collarColor: '#b5c95c',
+      coat: '#6c707a', coatShade: '#4a4e57', coatHi: '#8b909c', earColor: '#5c606b', earShade: '#3d404a',
+      stats: { speed: 3, accel: 5, handling: 5, weight: 2 }
+    },
+    // Heavy Class (3)
+    {
       id: 'charlie', name: 'Charlie', weightClass: 'Heavy', species: 'dog', number: '07',
       voice: { type: 'woof', pitch: 210, pitchEnd: 135, dur: 0.18 },
       kartColor: '#2d8a52', kartTrim: '#175230', accentColor: '#86e8a8', collarColor: '#a8332a',
@@ -60,32 +84,11 @@
       stats: { speed: 5, accel: 2, handling: 2, weight: 5 }
     },
     {
-      id: 'lucy', name: 'Lucy', weightClass: 'Balanced', species: 'dog', number: '09',
-      voice: { type: 'bark', pitch: 380, pitchEnd: 270, dur: 0.13 },
-      kartColor: '#e63946', kartTrim: '#911923', accentColor: '#ffffff', collarColor: '#e63946',
-      coat: '#26282e', coatShade: '#17191f', coatHi: '#454957', earColor: '#1d1f26', earShade: '#121318',
-      stats: { speed: 3, accel: 4, handling: 4, weight: 3 }
-    },
-    {
-      id: 'bella', name: 'Bella', weightClass: 'Light', species: 'cat', number: '10',
-      voice: { type: 'meow', pitch: 620, pitchEnd: 480, dur: 0.22 },
-      kartColor: '#4c1d7a', kartTrim: '#b8f230', accentColor: '#dff576', collarColor: '#b8f230',
-      coat: '#1a1b22', coatShade: '#0f1016', coatHi: '#383c4d', earColor: '#16171f', earShade: '#0d0e14',
-      stats: { speed: 3, accel: 5, handling: 5, weight: 1 }
-    },
-    {
       id: 'dale', name: 'Dale', weightClass: 'Heavy', species: 'dog', number: '11',
       voice: { type: 'woof', pitch: 245, pitchEnd: 165, dur: 0.16 },
       kartColor: '#20b8d6', kartTrim: '#0f6c80', accentColor: '#e8fbff', collarColor: '#b81d2c',
       coat: '#f5f0e3', coatShade: '#d6ccb8', coatHi: '#ffffff', earColor: '#efe5d0', earShade: '#cfb8a4',
       stats: { speed: 4, accel: 3, handling: 3, weight: 4 }
-    },
-    {
-      id: 'tori', name: 'Tori', weightClass: 'Light', species: 'cat', number: '12',
-      voice: { type: 'meow', pitch: 560, pitchEnd: 430, dur: 0.20 },
-      kartColor: '#f0876c', kartTrim: '#a84732', accentColor: '#ffe0b5', collarColor: '#b5c95c',
-      coat: '#6c707a', coatShade: '#4a4e57', coatHi: '#8b909c', earColor: '#5c606b', earShade: '#3d404a',
-      stats: { speed: 3, accel: 5, handling: 5, weight: 2 }
     }
   ];
 
@@ -1608,31 +1611,328 @@
       px(ctx, 36, 20, 2, 10, '#4ec46a');
       px(ctx, 21, 5, 6, 4, '#ffd54f'); // desert blossom!
     } else if (type === 'windmill') {
-      // Classic Texas Ranch Windmill Tower!
-      px(ctx, 16, 22, 4, 36, '#7a502c');
-      px(ctx, 28, 22, 4, 36, '#7a502c');
-      px(ctx, 16, 32, 16, 3, '#5c391c');
-      px(ctx, 14, 44, 20, 3, '#5c391c');
-      // Steel turbine wheel
-      boxOut(ctx, 10, 4, 28, 24, '#aeb8c7', '#232836');
-      px(ctx, 14, 8, 20, 16, '#dce4f0');
-      px(ctx, 22, 4, 4, 24, '#5a6375');
-      px(ctx, 10, 14, 28, 4, '#5a6375');
-      boxOut(ctx, 20, 12, 8, 8, '#e63946', '#4d0a10');
+      // Classic Tapered Texas Ranch Lattice Windmill Tower + Red Tail Vane (wheel spins live in renderer!)
+      ctx.fillStyle = 'rgba(30, 16, 8, 0.36)';
+      ctx.beginPath(); ctx.ellipse(24, 57, 15, 3, 0, 0, Math.PI * 2); ctx.fill();
+      // Red-and-white ranch wind vane sticking out behind the hub
+      ctx.fillStyle = '#261306';
+      ctx.beginPath();
+      ctx.moveTo(26, 17); ctx.lineTo(46, 12); ctx.lineTo(46, 24); ctx.lineTo(26, 21); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#c93b2b';
+      ctx.beginPath();
+      ctx.moveTo(27, 18); ctx.lineTo(44.5, 13.8); ctx.lineTo(44.5, 22.2); ctx.lineTo(27, 20); ctx.closePath();
+      ctx.fill();
+      px(ctx, 35, 16, 8, 2, '#f7eed7');
+      // Tapered steel/wood A-frame lattice tower (y = 20..57)
+      var topL = 20, topR = 28, botL = 12, botR = 36;
+      function legX(y, isRight) {
+        var f = (y - 20) / 37;
+        return isRight ? (topR + (botR - topR) * f) : (topL + (botL - topL) * f);
+      }
+      // Central vertical water-pump rod
+      px(ctx, 23, 21, 2, 36, '#465063');
+      // Horizontal crossbars & X-bracing struts across 3 lattice bays
+      ctx.lineCap = 'round';
+      var tiers = [22, 33, 45, 56];
+      for (var ti = 0; ti < tiers.length - 1; ti++) {
+        var ty0 = tiers[ti], ty1 = tiers[ti + 1];
+        var lx0 = legX(ty0, false), rx0 = legX(ty0, true);
+        var lx1 = legX(ty1, false), rx1 = legX(ty1, true);
+        ctx.strokeStyle = '#3d4759';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(lx0, ty0); ctx.lineTo(rx1, ty1);
+        ctx.moveTo(rx0, ty0); ctx.lineTo(lx1, ty1);
+        ctx.stroke();
+        ctx.strokeStyle = '#242b38';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(lx0, ty0); ctx.lineTo(rx0, ty0);
+        ctx.stroke();
+        ctx.strokeStyle = '#9aa7ba';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(lx0, ty0); ctx.lineTo(rx0, ty0);
+        ctx.stroke();
+      }
+      // Left & right main tapered legs (dark outline + galvanized steel highlight)
+      ctx.strokeStyle = '#1e2430';
+      ctx.lineWidth = 4.4;
+      ctx.beginPath();
+      ctx.moveTo(topL, 20); ctx.lineTo(botL, 57);
+      ctx.moveTo(topR, 20); ctx.lineTo(botR, 57);
+      ctx.stroke();
+      ctx.strokeStyle = '#8b99ad';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(topL, 20); ctx.lineTo(botL, 57);
+      ctx.moveTo(topR, 20); ctx.lineTo(botR, 57);
+      ctx.stroke();
+      ctx.strokeStyle = '#d4deed';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(topL - 0.5, 20); ctx.lineTo(botL - 0.5, 57);
+      ctx.stroke();
+      // Top platform cap + gearbox housing
+      boxOut(ctx, 18, 17, 12, 5, '#6c798f', '#1e2430');
+    } else if (type === 'windmill_wheel') {
+      // 12-Blade Circular Galvanized Texas Windmill Turbine Wheel (36x36 centered at 18,18)
+      var ww = makeCanvas(36, 36);
+      var wctx = ww.ctx;
+      var wc = 18;
+      // 12 overlapping angled steel fan blades
+      for (var wb = 0; wb < 12; wb++) {
+        var wa0 = (wb / 12) * Math.PI * 2;
+        var wa1 = wa0 + (Math.PI * 2) / 14.5;
+        wctx.fillStyle = (wb % 2 === 0) ? '#dce5f2' : '#9aa9bf';
+        wctx.strokeStyle = '#252e40';
+        wctx.lineWidth = 1.0;
+        wctx.beginPath();
+        wctx.moveTo(wc + Math.cos(wa0) * 4.5, wc + Math.sin(wa0) * 4.5);
+        wctx.lineTo(wc + Math.cos(wa0) * 15.8, wc + Math.sin(wa0) * 15.8);
+        wctx.lineTo(wc + Math.cos(wa1) * 15.8, wc + Math.sin(wa1) * 15.8);
+        wctx.lineTo(wc + Math.cos(wa1) * 4.5, wc + Math.sin(wa1) * 4.5);
+        wctx.closePath();
+        wctx.fill();
+        wctx.stroke();
+      }
+      // Outer & inner concentric steel tension rings
+      wctx.strokeStyle = '#1e2430';
+      wctx.lineWidth = 2.6;
+      wctx.beginPath(); wctx.arc(wc, wc, 15.4, 0, Math.PI * 2); wctx.stroke();
+      wctx.strokeStyle = '#e6eef7';
+      wctx.lineWidth = 1.1;
+      wctx.beginPath(); wctx.arc(wc, wc, 15.4, 0, Math.PI * 2); wctx.stroke();
+      wctx.strokeStyle = '#3b465c';
+      wctx.lineWidth = 1.4;
+      wctx.beginPath(); wctx.arc(wc, wc, 9.2, 0, Math.PI * 2); wctx.stroke();
+      // Classic Texas red center hub cap
+      wctx.fillStyle = '#3b0c08';
+      wctx.beginPath(); wctx.arc(wc, wc, 4.6, 0, Math.PI * 2); wctx.fill();
+      wctx.fillStyle = '#d93829';
+      wctx.beginPath(); wctx.arc(wc, wc, 3.4, 0, Math.PI * 2); wctx.fill();
+      wctx.fillStyle = '#ff9285';
+      wctx.beginPath(); wctx.arc(wc - 1.0, wc - 1.0, 1.2, 0, Math.PI * 2); wctx.fill();
+      return ww.canvas;
     } else if (type === 'wagon_wheel') {
-      boxOut(ctx, 10, 22, 28, 34, '#8f592b', '#2b1708');
-      px(ctx, 14, 26, 20, 26, '#c2834a');
-      px(ctx, 17, 29, 14, 20, '#3a2210');
-      px(ctx, 22, 24, 4, 30, '#8f592b');
-      px(ctx, 12, 37, 24, 4, '#8f592b');
-      boxOut(ctx, 20, 35, 8, 8, '#543216', '#211105');
+      // True circular wooden ranch wagon wheel with hollow spokes!
+      var wCx = 24, wCy = 41;
+      ctx.fillStyle = 'rgba(30, 16, 8, 0.36)';
+      ctx.beginPath(); ctx.ellipse(wCx, 56, 15, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+      // 8 radial wooden spokes
+      ctx.lineCap = 'round';
+      for (var ws = 0; ws < 8; ws++) {
+        var wa = (ws / 8) * Math.PI * 2;
+        ctx.strokeStyle = '#361b09';
+        ctx.lineWidth = 3.8;
+        ctx.beginPath();
+        ctx.moveTo(wCx + Math.cos(wa) * 4, wCy + Math.sin(wa) * 4);
+        ctx.lineTo(wCx + Math.cos(wa) * 13.5, wCy + Math.sin(wa) * 13.5);
+        ctx.stroke();
+        ctx.strokeStyle = (ws % 2 === 0) ? '#b8763e' : '#965c2b';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(wCx + Math.cos(wa) * 4, wCy + Math.sin(wa) * 4);
+        ctx.lineTo(wCx + Math.cos(wa) * 13.5, wCy + Math.sin(wa) * 13.5);
+        ctx.stroke();
+      }
+      // Circular outer iron tire + wooden felloe rim (hollow ring!)
+      ctx.strokeStyle = '#2b1708';
+      ctx.lineWidth = 5.4;
+      ctx.beginPath(); ctx.arc(wCx, wCy, 14.2, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#a86934';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.arc(wCx, wCy, 14.2, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#d99b5e';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(wCx, wCy, 14.2, -Math.PI * 0.85, -Math.PI * 0.15); ctx.stroke();
+      // Central wooden & iron hub
+      ctx.fillStyle = '#2b1708';
+      ctx.beginPath(); ctx.arc(wCx, wCy, 5.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#8f592b';
+      ctx.beginPath(); ctx.arc(wCx, wCy, 3.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#d99b5e';
+      ctx.beginPath(); ctx.arc(wCx - 0.8, wCy - 0.8, 1.5, 0, Math.PI * 2); ctx.fill();
+    } else if (type === 'longhorn') {
+      // Iconic Texas Longhorn Steer standing guard on sharp ranch turns (wide 64x52 canvas for sweeping horns!)
+      var lg = makeCanvas(64, 52);
+      var lctx = lg.ctx;
+      // Soft ground shadow
+      lctx.fillStyle = 'rgba(30, 16, 8, 0.36)';
+      lctx.beginPath(); lctx.ellipse(32, 48, 20, 4, 0, 0, Math.PI * 2); lctx.fill();
+      // Back & front legs with dark hooves
+      boxOut(lctx, 18, 34, 6, 14, '#8c3b16', '#2b1206');
+      boxOut(lctx, 40, 34, 6, 14, '#8c3b16', '#2b1206');
+      boxOut(lctx, 23, 35, 6, 14, '#b85424', '#2b1206');
+      boxOut(lctx, 35, 35, 6, 14, '#b85424', '#2b1206');
+      px(lctx, 19, 45, 4, 3, '#221712');
+      px(lctx, 24, 46, 4, 3, '#221712');
+      px(lctx, 36, 46, 4, 3, '#221712');
+      px(lctx, 41, 45, 4, 3, '#221712');
+      // Swishing tail peeking out on the side
+      lctx.strokeStyle = '#6e2d10';
+      lctx.lineWidth = 2;
+      lctx.beginPath(); lctx.moveTo(46, 26); lctx.quadraticCurveTo(53, 30, 51, 37); lctx.stroke();
+      px(lctx, 49, 36, 4, 4, '#3b1c0b');
+      // Broad muscular burnt-orange body + white ranch blaze speckles
+      boxOut(lctx, 16, 18, 32, 20, '#b85424', '#2b1206');
+      px(lctx, 18, 20, 28, 6, '#d16b36'); // sunlit back ridge
+      px(lctx, 22, 28, 20, 8, '#f7eed7'); // creamy-white underbelly / chest blaze
+      px(lctx, 19, 24, 5, 4, '#f7eed7');  // white flank patch
+      px(lctx, 40, 25, 5, 4, '#f7eed7');  // white flank patch
+      // Sweeping wide Texas Longhorn horns (drawn behind head crown, curving dramatically wide & up!)
+      lctx.lineCap = 'round';
+      lctx.strokeStyle = '#2b1206';
+      lctx.lineWidth = 6.2;
+      lctx.beginPath();
+      lctx.moveTo(26, 17); lctx.quadraticCurveTo(13, 18, 5, 9);
+      lctx.moveTo(38, 17); lctx.quadraticCurveTo(51, 18, 59, 9);
+      lctx.stroke();
+      lctx.strokeStyle = '#f5ebd6';
+      lctx.lineWidth = 3.8;
+      lctx.beginPath();
+      lctx.moveTo(26, 17); lctx.quadraticCurveTo(13, 18, 5, 9);
+      lctx.moveTo(38, 17); lctx.quadraticCurveTo(51, 18, 59, 9);
+      lctx.stroke();
+      // Shaded ivory undersides & dark charcoal horn tips
+      lctx.strokeStyle = '#c9b898';
+      lctx.lineWidth = 1.4;
+      lctx.beginPath();
+      lctx.moveTo(25, 18.2); lctx.quadraticCurveTo(14, 19, 7, 11.5);
+      lctx.moveTo(39, 18.2); lctx.quadraticCurveTo(50, 19, 57, 11.5);
+      lctx.stroke();
+      lctx.strokeStyle = '#362315';
+      lctx.lineWidth = 3.2;
+      lctx.beginPath();
+      lctx.moveTo(7.5, 11.5); lctx.lineTo(4.5, 8.2);
+      lctx.moveTo(56.5, 11.5); lctx.lineTo(59.5, 8.2);
+      lctx.stroke();
+      // Ears flanking the head
+      boxOut(lctx, 18, 19, 6, 4, '#9c4319', '#2b1206');
+      boxOut(lctx, 40, 19, 6, 4, '#9c4319', '#2b1206');
+      // Expressive Longhorn head with white forehead blaze & wide muzzle
+      boxOut(lctx, 23, 15, 18, 17, '#b85424', '#2b1206');
+      px(lctx, 28, 16, 8, 9, '#f7eed7'); // white face blaze
+      px(lctx, 25, 21, 3, 3, '#140c06'); // left eye
+      px(lctx, 36, 21, 3, 3, '#140c06'); // right eye
+      px(lctx, 26, 21, 1, 1, '#ffffff');
+      px(lctx, 37, 21, 1, 1, '#ffffff');
+      // Broad pink-tan nose / muzzle + nostrils
+      boxOut(lctx, 24, 26, 16, 7, '#e6b8a2', '#2b1206');
+      px(lctx, 27, 28, 3, 2, '#4a261a');
+      px(lctx, 34, 28, 3, 2, '#4a261a');
+      return lg.canvas;
+    } else if (type === 'texas_star') {
+      // Classic Texas Lone Star Barn Medallion on a Rustic Ranch Post!
+      px(ctx, 12, 54, 24, 4, 'rgba(30,16,8,0.38)');
+      boxOut(ctx, 20, 34, 8, 24, '#7a4923', '#261306');
+      px(ctx, 22, 36, 3, 20, '#a66838');
+      // Circular weathered iron & Texas red/navy medallion ring
+      var sCx = 24, sCy = 22;
+      ctx.fillStyle = '#261306';
+      ctx.beginPath(); ctx.arc(sCx, sCy, 19.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#c93b2b';
+      ctx.beginPath(); ctx.arc(sCx, sCy, 17.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f7eed7';
+      ctx.beginPath(); ctx.arc(sCx, sCy, 15.0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#18366e';
+      ctx.beginPath(); ctx.arc(sCx, sCy, 13.4, 0, Math.PI * 2); ctx.fill();
+      // 3D Faceted 5-Pointed Texas Lone Star (10 bevel triangles: sunlit cream/white + brushed gold!)
+      var outerR = 16.2, innerR = 6.5;
+      var sPts = [];
+      for (var sp = 0; sp < 10; sp++) {
+        var sa = -Math.PI * 0.5 + (sp * Math.PI) / 5;
+        var sr = (sp % 2 === 0) ? outerR : innerR;
+        sPts.push({ x: sCx + Math.cos(sa) * sr, y: sCy + Math.sin(sa) * sr });
+      }
+      // Crisp dark outline behind star points
+      ctx.fillStyle = '#140c06';
+      ctx.beginPath();
+      for (var so = 0; so < 10; so++) {
+        var soA = -Math.PI * 0.5 + (so * Math.PI) / 5;
+        var soR = (so % 2 === 0) ? (outerR + 1.5) : (innerR + 1.2);
+        var ox = sCx + Math.cos(soA) * soR;
+        var oy = sCy + Math.sin(soA) * soR;
+        if (so === 0) ctx.moveTo(ox, oy); else ctx.lineTo(ox, oy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      // Faceted light/shadow halves on each of the 5 star points
+      for (var sf = 0; sf < 10; sf++) {
+        var p1 = sPts[sf];
+        var p2 = sPts[(sf + 1) % 10];
+        ctx.fillStyle = (sf % 2 === 0) ? '#fff8e6' : '#d69e3a';
+        ctx.beginPath();
+        ctx.moveTo(sCx, sCy);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Bright center stud glint
+      px(ctx, 23, 21, 2, 2, '#ffffff');
     } else if (type === 'tumbleweed') {
-      // Rolling Texas Tumbleweed moving hazard!
-      pixelCircle(ctx, 24, 40, 15, '#b58445', '#3d270e');
-      pixelCircle(ctx, 24, 40, 11, '#cf9e59', '#6e491c');
-      px(ctx, 15, 36, 18, 2, '#6e491c');
-      px(ctx, 17, 43, 14, 2, '#6e491c');
-      px(ctx, 22, 30, 3, 20, '#875c26');
+      // Rolling Fluffy Pet Furball moving hazard!
+      var fCx = 24, fCy = 39;
+      var furColors = ['#cbb494', '#e8dac2', '#a6855e', '#f5ede0', '#736150', '#d9c3a3'];
+      // Soft darker outline halo for fluffy scalloped silhouette
+      ctx.fillStyle = '#4f3f31';
+      for (var fo = 0; fo < 10; fo++) {
+        var fa0 = (fo / 10) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(fCx + Math.cos(fa0) * 10.5, fCy + Math.sin(fa0) * 10.5, 6.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(fCx, fCy, 13.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Base fluffy warm-tan core
+      ctx.fillStyle = '#bfa482';
+      ctx.beginPath();
+      ctx.arc(fCx, fCy, 12.2, 0, Math.PI * 2);
+      ctx.fill();
+      // Overlapping multi-tone fur tufts around the ball
+      for (var ft = 0; ft < 12; ft++) {
+        var fa = (ft / 12) * Math.PI * 2 + 0.2;
+        var fd = (ft % 2 === 0) ? 8.8 : 5.4;
+        var fr = (ft % 3 === 0) ? 5.2 : 4.2;
+        ctx.fillStyle = furColors[ft % furColors.length];
+        ctx.beginPath();
+        ctx.arc(fCx + Math.cos(fa) * fd, fCy + Math.sin(fa) * fd, fr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Upper-left bright cream fluff highlight & lower-right shaded fur depth
+      ctx.fillStyle = '#fff6e8';
+      ctx.beginPath();
+      ctx.arc(fCx - 4.2, fCy - 4.5, 4.6, 0, Math.PI * 2);
+      ctx.arc(fCx - 0.5, fCy - 6.2, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(79, 63, 49, 0.35)';
+      ctx.beginPath();
+      ctx.arc(fCx + 4.5, fCy + 5.0, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      // Tangled curly stray hairs inside & sticking out of the furball
+      ctx.lineCap = 'round';
+      for (var fh = 0; fh < 16; fh++) {
+        var ha = (fh / 16) * Math.PI * 2;
+        var r0 = (fh % 2 === 0) ? 9.0 : 4.0;
+        var len = (fh % 2 === 0) ? 7.8 : 6.4;
+        var hx0 = fCx + Math.cos(ha) * r0;
+        var hy0 = fCy + Math.sin(ha) * r0;
+        var curl = (fh % 2 === 0 ? 1 : -1) * 0.65;
+        ctx.strokeStyle = furColors[(fh + 1) % furColors.length];
+        ctx.lineWidth = (fh % 3 === 0) ? 1.8 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(hx0, hy0);
+        ctx.quadraticCurveTo(
+          hx0 + Math.cos(ha + curl) * len * 0.55,
+          hy0 + Math.sin(ha + curl) * len * 0.55,
+          hx0 + Math.cos(ha + curl * 0.6) * len,
+          hy0 + Math.sin(ha + curl * 0.6) * len
+        );
+        ctx.stroke();
+      }
     } else if (type === 'traffic_light') {
       // Big City Intersection Traffic Light!
       boxOut(ctx, 21, 24, 6, 34, '#4b5563', '#14171f');
@@ -1806,7 +2106,7 @@
       'toy_block', 'plush_dice', 'crayon_post',
       'rainbow_pillar', 'star_crystal',
       'tree_redwood', 'moss_rock', 'trail_sign', 'fern_cluster',
-      'cactus', 'windmill', 'wagon_wheel', 'tumbleweed',
+      'cactus', 'windmill', 'windmill_wheel', 'wagon_wheel', 'texas_star', 'longhorn', 'tumbleweed',
       'traffic_light', 'city_hydrant', 'street_tree', 'city_kiosk',
       'obsidian_spire', 'lava_torch', 'magma_rock',
       'ice_hazard',
