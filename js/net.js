@@ -13,6 +13,7 @@
     { urls: 'stun:stun.cloudflare.com:3478' }
   ];
   var DEFAULT_SIGNAL_URL = 'https://signalling.neonflume.com';
+  var DEFAULT_ICE_URL = 'https://us-central1-game-servers-159120.cloudfunctions.net/maxicart-turn-creds';
 
   function isHttpSignalUrl(url) {
     return /^https?:\/\//i.test(String(url || '').trim());
@@ -41,10 +42,13 @@
   function getQueryIceUrl() {
     try {
       var params = new URLSearchParams(window.location.search || '');
-      return params.get('iceUrl') || '';
-    } catch (e) {
-      return '';
-    }
+      if (params.has('iceUrl')) {
+        var v = String(params.get('iceUrl') || '').trim();
+        if (!v || v.toLowerCase() === 'off' || v.toLowerCase() === 'none') return '';
+        return v;
+      }
+    } catch (e) {}
+    return DEFAULT_ICE_URL;
   }
 
   function mergeIceServers(extra, custom) {
@@ -1274,31 +1278,46 @@
 
   NetManager.prototype.setCustomIceServers = function (list) {
     this.customIceServers = Array.isArray(list) ? list : null;
+    this._customIceFetchedAt = this.customIceServers ? Date.now() : 0;
   };
 
-  NetManager.prototype.ensureCustomIceServers = function () {
+  NetManager.prototype.ensureCustomIceServers = function (timeoutMs) {
     var url = getQueryIceUrl();
-    if (!url || this.customIceServers || typeof fetch !== 'function') {
-      return Promise.resolve(this.customIceServers);
+    var fresh = this.customIceServers && this._customIceFetchedAt && ((Date.now() - this._customIceFetchedAt) < 45 * 60 * 1000);
+    if (!url || fresh || typeof fetch !== 'function') {
+      return Promise.resolve(fresh ? this.customIceServers : null);
     }
     var self = this;
-    if (this._iceFetchPromise) return this._iceFetchPromise;
-    this.logDiag('Fetching ICE servers from ?iceUrl=');
-    this._iceFetchPromise = fetch(url)
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (data) {
-        var list = Array.isArray(data) ? data : (data && Array.isArray(data.iceServers) ? data.iceServers : null);
-        if (list && list.length > 0) {
-          self.customIceServers = list;
-          self.logDiag('Loaded ' + list.length + ' custom ICE server(s)');
-        }
-        return self.customIceServers;
-      })
-      .catch(function (err) {
-        self.logDiag('Custom ICE fetch err: ' + (err && err.message ? err.message : err));
-        return null;
+    if (!this._iceFetchPromise) {
+      this.logDiag('Fetching TURN credentials...');
+      this._iceFetchPromise = fetch(url)
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          var list = Array.isArray(data) ? data : (data && Array.isArray(data.iceServers) ? data.iceServers : null);
+          if (list && list.length > 0) {
+            self.customIceServers = list;
+            self._customIceFetchedAt = Date.now();
+            self.logDiag('Loaded ' + list.length + ' TURN/ICE server(s)');
+          }
+          self._iceFetchPromise = null;
+          return self.customIceServers;
+        })
+        .catch(function (err) {
+          self.logDiag('TURN credential fetch err: ' + (err && err.message ? err.message : err));
+          self._iceFetchPromise = null;
+          return self.customIceServers || null;
+        });
+    }
+    var waitMs = timeoutMs || 2500;
+    return new Promise(function (resolve) {
+      var done = false;
+      var t = setTimeout(function () {
+        if (!done) { done = true; resolve(self.customIceServers || null); }
+      }, waitMs);
+      self._iceFetchPromise.then(function (res) {
+        if (!done) { done = true; clearTimeout(t); resolve(res); }
       });
-    return this._iceFetchPromise;
+    });
   };
 
   NetManager.prototype.hostOnlineRoom = function (hostCharId, cc, trackId) {
@@ -1438,15 +1457,20 @@
           self.postNeonFlumeSignal(sender, { type: 'HOST_HERE' });
         } else if (sig.type === 'OFFER' && sig.sdp) {
           var cid = sig.connectionId || ('dc_' + makeToken());
-          var ice = mergeIceServers(self.sseIceServers, self.customIceServers);
-          handleIncomingOffer(sender, sig.sdp, cid, ice, function (kind, dst, data) {
-            if (kind === 'ANSWER') {
-              self.postNeonFlumeSignal(dst, { type: 'ANSWER', sdp: data.sdp, connectionId: data.connectionId });
-            } else if (kind === 'CANDIDATE') {
-              self.postNeonFlumeSignal(dst, { type: 'CANDIDATE', candidate: data.candidate, connectionId: data.connectionId });
-            } else if (kind === 'ROOM_FULL') {
-              self.postNeonFlumeSignal(dst, { type: 'ROOM_FULL' });
-            }
+          var offerSdp = sig.sdp;
+          var offerSender = sender;
+          self.ensureCustomIceServers(2500).then(function (customIce) {
+            if (self.role !== 'host') return;
+            var ice = mergeIceServers(self.sseIceServers, customIce);
+            handleIncomingOffer(offerSender, offerSdp, cid, ice, function (kind, dst, data) {
+              if (kind === 'ANSWER') {
+                self.postNeonFlumeSignal(dst, { type: 'ANSWER', sdp: data.sdp, connectionId: data.connectionId });
+              } else if (kind === 'CANDIDATE') {
+                self.postNeonFlumeSignal(dst, { type: 'CANDIDATE', candidate: data.candidate, connectionId: data.connectionId });
+              } else if (kind === 'ROOM_FULL') {
+                self.postNeonFlumeSignal(dst, { type: 'ROOM_FULL' });
+              }
+            });
           });
         } else if (sig.type === 'CANDIDATE' && sig.candidate) {
           var lk = peersById[sender];
@@ -1528,49 +1552,52 @@
         if (findHostTimer) { clearTimeout(findHostTimer); findHostTimer = null; }
         self.setStatus('HANDSHAKING WITH HOST ' + cleanCode + '...', '');
 
-        self.diag.localCands = emptyCandStats();
-        self.diag.remoteCands = emptyCandStats();
-        var pc = new RTCPeerConnection({ iceServers: mergeIceServers(self.sseIceServers, self.customIceServers) });
-        self.attachPcDiag(pc, 'GUEST-ONLINE');
-        var ctrl = pc.createDataChannel('ctrl', { ordered: true });
-        var sim = pc.createDataChannel('sim', { ordered: false, maxRetransmits: 0 });
-        link = {
-          slot: 1, peerId: hostPeerId, connId: connId, pc: pc,
-          ctrl: ctrl, sim: sim, connected: false, pingMs: 0, lastPingSent: 0,
-          remoteReady: false, pendingCands: []
-        };
-        self.clientLink = link;
-        self.bindClientChannel(link, ctrl);
-        self.bindClientChannel(link, sim);
+        self.ensureCustomIceServers(2500).then(function (customIce) {
+          if (self.role !== 'client') return;
+          self.diag.localCands = emptyCandStats();
+          self.diag.remoteCands = emptyCandStats();
+          var pc = new RTCPeerConnection({ iceServers: mergeIceServers(self.sseIceServers, customIce) });
+          self.attachPcDiag(pc, 'GUEST-ONLINE');
+          var ctrl = pc.createDataChannel('ctrl', { ordered: true });
+          var sim = pc.createDataChannel('sim', { ordered: false, maxRetransmits: 0 });
+          link = {
+            slot: 1, peerId: hostPeerId, connId: connId, pc: pc,
+            ctrl: ctrl, sim: sim, connected: false, pingMs: 0, lastPingSent: 0,
+            remoteReady: false, pendingCands: []
+          };
+          self.clientLink = link;
+          self.bindClientChannel(link, ctrl);
+          self.bindClientChannel(link, sim);
 
-        pc.onicecandidate = function (ev) {
-          if (ev.candidate) {
-            recordCandidateStat(self.diag.localCands, ev.candidate);
-            self.postNeonFlumeSignal(hostPeerId, {
-              type: 'CANDIDATE', candidate: ev.candidate, connectionId: connId
-            });
-          } else if (self.diag.localCands.total === 0) {
-            self.diag.localCands = analyzeSdpCandidates(pc.localDescription && pc.localDescription.sdp);
-          }
-        };
+          pc.onicecandidate = function (ev) {
+            if (ev.candidate) {
+              recordCandidateStat(self.diag.localCands, ev.candidate);
+              self.postNeonFlumeSignal(hostPeerId, {
+                type: 'CANDIDATE', candidate: ev.candidate, connectionId: connId
+              });
+            } else if (self.diag.localCands.total === 0) {
+              self.diag.localCands = analyzeSdpCandidates(pc.localDescription && pc.localDescription.sdp);
+            }
+          };
 
-        pc.createOffer()
-          .then(function (offer) { return pc.setLocalDescription(offer); })
-          .then(function () {
-            self.postNeonFlumeSignal(hostPeerId, {
-              type: 'OFFER', sdp: pc.localDescription, connectionId: connId
+          pc.createOffer()
+            .then(function (offer) { return pc.setLocalDescription(offer); })
+            .then(function () {
+              self.postNeonFlumeSignal(hostPeerId, {
+                type: 'OFFER', sdp: pc.localDescription, connectionId: connId
+              });
+              answerTimer = self.addOnlineTimer(function () {
+                if (self.role === 'client' && link && !link.remoteReady) {
+                  self.logDiag('No ANSWER received from host after 7s');
+                  self.setStatus('NO ANSWER FROM ROOM ' + cleanCode, 'HOST BUSY OR LOBBY FULL');
+                }
+              }, 7000);
+            })
+            .catch(function (err) {
+              self.logDiag('GUEST-ONLINE createOffer err: ' + (err && err.message ? err.message : err));
+              self.setStatus('JOIN FAILED', err.message || 'OFFER ERROR');
             });
-            answerTimer = self.addOnlineTimer(function () {
-              if (self.role === 'client' && link && !link.remoteReady) {
-                self.logDiag('No ANSWER received from host after 7s');
-                self.setStatus('NO ANSWER FROM ROOM ' + cleanCode, 'HOST BUSY OR LOBBY FULL');
-              }
-            }, 7000);
-          })
-          .catch(function (err) {
-            self.logDiag('GUEST-ONLINE createOffer err: ' + (err && err.message ? err.message : err));
-            self.setStatus('JOIN FAILED', err.message || 'OFFER ERROR');
-          });
+        });
       }
 
       this.openNeonFlumeRoom(cleanCode, function () {
