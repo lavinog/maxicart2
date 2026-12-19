@@ -753,6 +753,15 @@
       applySettingsToUI();
     },
 
+    setSignalRelay: function (mode) {
+      var val = (mode === 'backup') ? 'backup' : 'gcp';
+      window.MaxiCart.Storage.updateSettings({ signalRelay: val });
+      if (window.MaxiCart.Net && window.MaxiCart.Net.syncSignalUrl) {
+        window.MaxiCart.Net.syncSignalUrl();
+      }
+      window.MaxiCart.Audio.sfxClick();
+    },
+
     resetSave: function () {
       window.MaxiCart.Storage.resetAll();
       window.MaxiCart.Audio.sfxClick();

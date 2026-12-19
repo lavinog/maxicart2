@@ -12,7 +12,9 @@
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' }
   ];
-  var DEFAULT_SIGNAL_URL = 'https://signalling.neonflume.com';
+  var PRIMARY_SIGNAL_URL = 'https://maxicart-signal-864640622437.us-central1.run.app';
+  var BACKUP_SIGNAL_URL = 'https://signalling.neonflume.com';
+  var DEFAULT_SIGNAL_URL = PRIMARY_SIGNAL_URL;
   var DEFAULT_ICE_URL = 'https://us-central1-game-servers-159120.cloudfunctions.net/maxicart-turn-creds';
 
   function isHttpSignalUrl(url) {
@@ -241,7 +243,13 @@
       var custom = params.get('signal');
       if (custom) return custom;
     } catch (e) {}
-    return DEFAULT_SIGNAL_URL;
+    try {
+      if (window.MaxiCart && window.MaxiCart.Storage) {
+        var st = window.MaxiCart.Storage.getSettings();
+        if (st && st.signalRelay === 'backup') return BACKUP_SIGNAL_URL;
+      }
+    } catch (e) {}
+    return PRIMARY_SIGNAL_URL;
   }
 
   function NetManager() {
@@ -318,6 +326,18 @@
       onDisconnect: null
     };
   }
+
+  NetManager.prototype.syncSignalUrl = function () {
+    this.signalUrl = getDefaultSignalUrl();
+    return this.signalUrl;
+  };
+
+  NetManager.prototype.getSignalRelayLabel = function () {
+    var u = String(this.signalUrl || getDefaultSignalUrl()).replace(/\/+$/, '');
+    if (u === PRIMARY_SIGNAL_URL) return 'GCP';
+    if (u === BACKUP_SIGNAL_URL) return 'BACKUP';
+    return 'CUSTOM';
+  };
 
   NetManager.prototype.setCallbacks = function (cbs) {
     Object.assign(this.callbacks, cbs || {});
@@ -1073,7 +1093,7 @@
       if (!joined && self.sse === es) {
         self.logDiag('SSE joined timeout after 10000ms (readyState=' + es.readyState + ')');
         self.closeSseSession();
-        self.setStatus('RELAY TIMEOUT - OFFLINE?', 'TRY LOCAL NET OR CUSTOM ?signal=');
+        self.setStatus('RELAY TIMEOUT - OFFLINE?', 'TRY BACKUP RELAY IN SETTINGS');
       }
     }, 10000);
 
@@ -1126,7 +1146,7 @@
       self.logDiag('SSE error (readyState=' + es.readyState + ', joined=' + joined + ')');
       if (!joined && es.readyState === EventSource.CLOSED) {
         clearTimeout(openTimer);
-        self.setStatus('SIGNAL RELAY UNREACHABLE', 'CHECK INTERNET OR USE LOCAL NET');
+        self.setStatus('SIGNAL RELAY UNREACHABLE', 'TRY BACKUP RELAY IN SETTINGS');
       }
     };
   };
@@ -1322,6 +1342,7 @@
 
   NetManager.prototype.hostOnlineRoom = function (hostCharId, cc, trackId) {
     this.initHostLobby('online', hostCharId, cc, trackId);
+    this.syncSignalUrl();
     var code = makeRoomCode();
     this.roomCode = code;
     this.setStatus('CREATING ONLINE ROOM ' + code + '...', '');
@@ -1526,6 +1547,7 @@
       return;
     }
     this.disconnect(true);
+    this.syncSignalUrl();
     this.role = 'client';
     this.transport = 'online';
     this.roomCode = cleanCode;

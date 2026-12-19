@@ -774,6 +774,10 @@
       onClick: function () { actions.action('back'); }
     });
     txt(ctx, 'MULTIPLAYER', 320, py + 15, 2, '#ffd54f', 'center', '#090c18');
+    var mpNet = window.MaxiCart.Net;
+    var mpRelayLbl = (mpNet && mpNet.getSignalRelayLabel) ? mpNet.getSignalRelayLabel() : 'GCP';
+    var mpIsBackup = mpRelayLbl === 'BACKUP';
+    this.drawPill(ctx, px + pw - 108, py + 13, 94, 20, 'RELAY: ' + mpRelayLbl, '#141c38', mpIsBackup ? '#ffd54f' : '#8ce99a', mpIsBackup ? '#b89428' : '#2e6e48');
 
     var cards = [
       {
@@ -878,6 +882,9 @@
     this.drawButton(ctx, 'mpl_leave', px + 10, py + 8, 66, 20, 'LEAVE', 'danger', {
       onClick: function () { actions.action('mp-leave'); }
     });
+    var lobRelay = (net && net.getSignalRelayLabel) ? net.getSignalRelayLabel() : 'GCP';
+    var lobBackup = lobRelay === 'BACKUP';
+    this.drawPill(ctx, px + 82, py + 8, 86, 20, 'RELAY:' + lobRelay, '#141c38', lobBackup ? '#ffd54f' : '#8ce99a', lobBackup ? '#b89428' : '#2e6e48');
     txt(ctx, 'ONLINE ROOM LOBBY', 320, py + 11, 2, '#ffd54f', 'center', '#090c18');
 
     var rightPill = net.roomCode ? ('ROOM ' + net.roomCode) : 'ONLINE ROOM';
@@ -1736,21 +1743,22 @@
   // --- SCREEN 8: SETTINGS MODAL ---
   CanvasMenus.prototype.renderSettings = function (ctx, app, actions) {
     this.drawBackdrop(ctx, 0.72);
-    var px = 94, py = 6, pw = 452, ph = 348;
+    var px = 94, py = 4, pw = 452, ph = 352;
     this.drawPanel(ctx, px, py, pw, ph, '#5c78c2');
 
-    this.drawButton(ctx, 'set_done', px + 14, py + 8, 62, 22, 'DONE', 'default', {
+    this.drawButton(ctx, 'set_done', px + 14, py + 6, 62, 22, 'DONE', 'default', {
       onClick: function () { actions.action('close-settings'); }
     });
-    txt(ctx, 'SETTINGS', 320, py + 11, 2, '#ffd54f', 'center', '#090c18');
+    txt(ctx, 'SETTINGS', 320, py + 9, 2, '#ffd54f', 'center', '#090c18');
 
     var s = window.MaxiCart.Storage.getSettings();
     var canPhosphor = app.canUsePhosphor !== false;
     var rawCrtMode = s.crtMode || (s.crt ? 'phosphor' : 'off');
     var crtMode = (rawCrtMode === 'phosphor' && !canPhosphor) ? 'off' : rawCrtMode;
     var soundMode = s.soundMode === 'retro' ? 'retro' : 'hifi';
+    var signalRelay = s.signalRelay === 'backup' ? 'backup' : 'gcp';
     var diff = s.aiDifficulty || 'normal';
-    var rx = px + 14, rw = pw - 28, rh = 24, gap = 3, ry0 = py + 36;
+    var rx = px + 14, rw = pw - 28, rh = 23, gap = 3, ry0 = py + 34;
 
     function rowBg(idx, label) {
       var y = ry0 + idx * (rh + gap);
@@ -1765,25 +1773,25 @@
 
     // 1. Music Volume Slider
     var y0 = rowBg(0, 'MUSIC VOLUME');
-    this.drawSlider(ctx, 'set_music', rx + rw - 186, y0 + 4, 144, 16, s.musicVol, function (val) {
+    this.drawSlider(ctx, 'set_music', rx + rw - 186, y0 + 4, 144, 15, s.musicVol, function (val) {
       actions.setMusicVol(val);
     });
     txt(ctx, Math.round(s.musicVol * 100) + '%', rx + rw - 10, y0 + 8, 1, '#ffd54f', 'right', '#090c18');
 
     // 2. SFX Volume Slider
     var y1 = rowBg(1, 'SFX VOLUME');
-    this.drawSlider(ctx, 'set_sfx', rx + rw - 186, y1 + 4, 144, 16, s.sfxVol, function (val) {
+    this.drawSlider(ctx, 'set_sfx', rx + rw - 186, y1 + 4, 144, 15, s.sfxVol, function (val) {
       actions.setSfxVol(val);
     });
     txt(ctx, Math.round(s.sfxVol * 100) + '%', rx + rw - 10, y1 + 8, 1, '#ffd54f', 'right', '#090c18');
 
     // 3. Sound Style (HI-FI Synth + EV Growl vs Classic RETRO Chiptune)
     var y2 = rowBg(2, 'SOUND ENGINE');
-    this.drawButton(ctx, 'set_snd_hifi', rx + rw - 194, y2 + 2, 94, 20, 'HI-FI', 'tab', {
+    this.drawButton(ctx, 'set_snd_hifi', rx + rw - 194, y2 + 2, 94, 19, 'HI-FI', 'tab', {
       active: soundMode === 'hifi',
       onClick: function () { actions.setSoundMode('hifi'); }
     });
-    this.drawButton(ctx, 'set_snd_retro', rx + rw - 96, y2 + 2, 88, 20, 'RETRO', 'tab', {
+    this.drawButton(ctx, 'set_snd_retro', rx + rw - 96, y2 + 2, 88, 19, 'RETRO', 'tab', {
       active: soundMode === 'retro',
       onClick: function () { actions.setSoundMode('retro'); }
     });
@@ -1795,7 +1803,7 @@
     for (var ci = 0; ci < crtOpts.length; ci++) {
       (function (self, opt, bx) {
         var isDis = (opt[0] === 'phosphor' && !canPhosphor);
-        self.drawButton(ctx, 'set_crt_' + opt[0], bx, y3 + 2, opt[2], 20, opt[1], 'tab', {
+        self.drawButton(ctx, 'set_crt_' + opt[0], bx, y3 + 2, opt[2], 19, opt[1], 'tab', {
           active: !isDis && crtMode === opt[0],
           disabled: isDis,
           isDefault: !isDis && opt[0] === crtMode,
@@ -1809,53 +1817,64 @@
     var y4 = rowBg(4, 'PIXEL SNAP (INTEGER)');
     var snapOn = !!s.pixelSnap;
     var snapLbl = snapOn ? (app.pixelSnapScale >= 1 ? ('ON (' + app.pixelSnapScale + 'X)') : 'ON (FIT)') : 'OFF';
-    this.drawButton(ctx, 'set_snap', rx + rw - 98, y4 + 2, 90, 20, snapLbl, snapOn ? 'primary' : 'default', {
+    this.drawButton(ctx, 'set_snap', rx + rw - 98, y4 + 2, 90, 19, snapLbl, snapOn ? 'primary' : 'default', {
       onClick: function () { actions.setPixelSnap(!snapOn); }
     });
 
-    // 6. Show Minimap Toggle
-    var y5 = rowBg(5, 'SHOW MINIMAP');
+    // 6. Online Signal Relay (GCP Primary vs Backup NeonFlume)
+    var y5 = rowBg(5, 'ONLINE SIGNAL RELAY');
+    this.drawButton(ctx, 'set_relay_gcp', rx + rw - 194, y5 + 2, 94, 19, 'GCP', 'tab', {
+      active: signalRelay === 'gcp',
+      onClick: function () { actions.setSignalRelay('gcp'); }
+    });
+    this.drawButton(ctx, 'set_relay_backup', rx + rw - 96, y5 + 2, 88, 19, 'BACKUP', 'tab', {
+      active: signalRelay === 'backup',
+      onClick: function () { actions.setSignalRelay('backup'); }
+    });
+
+    // 7. Show Minimap Toggle
+    var y6 = rowBg(6, 'SHOW MINIMAP');
     var mmOn = s.minimap !== false;
-    this.drawButton(ctx, 'set_minimap', rx + rw - 88, y5 + 2, 80, 20, mmOn ? 'ON' : 'OFF', mmOn ? 'primary' : 'default', {
+    this.drawButton(ctx, 'set_minimap', rx + rw - 88, y6 + 2, 80, 19, mmOn ? 'ON' : 'OFF', mmOn ? 'primary' : 'default', {
       onClick: function () { actions.setMinimap(!mmOn); }
     });
 
-    // 7. Debug Overlay (F3) Toggle
-    var y6 = rowBg(6, 'DEBUG VISUALS (F3)');
+    // 8. Debug Overlay (F3) Toggle
+    var y7 = rowBg(7, 'DEBUG VISUALS (F3)');
     var dbgOn = !!s.debugVisuals;
-    this.drawButton(ctx, 'set_debug', rx + rw - 88, y6 + 2, 80, 20, dbgOn ? 'ON' : 'OFF', dbgOn ? 'primary' : 'default', {
+    this.drawButton(ctx, 'set_debug', rx + rw - 88, y7 + 2, 80, 19, dbgOn ? 'ON' : 'OFF', dbgOn ? 'primary' : 'default', {
       onClick: function () { actions.setDebugVisuals(!dbgOn); }
     });
 
-    // 8. Touch Controls (Phone) Toggle
-    var y7 = rowBg(7, 'TOUCH CONTROLS (PHONE)');
+    // 9. Touch Controls (Phone) Toggle
+    var y8 = rowBg(8, 'TOUCH CONTROLS (PHONE)');
     var tcOn = !!s.touchControls;
-    this.drawButton(ctx, 'set_touch', rx + rw - 88, y7 + 2, 80, 20, tcOn ? 'ON' : 'OFF', tcOn ? 'primary' : 'default', {
+    this.drawButton(ctx, 'set_touch', rx + rw - 88, y8 + 2, 80, 19, tcOn ? 'ON' : 'OFF', tcOn ? 'primary' : 'default', {
       onClick: function () { actions.setTouchControls(!tcOn); }
     });
 
-    // 9. AI Difficulty
-    var y8 = rowBg(8, 'AI DIFFICULTY');
+    // 10. AI Difficulty
+    var y9 = rowBg(9, 'AI DIFFICULTY');
     var diffOpts = ['easy', 'normal', 'hard'];
     for (var di = 0; di < diffOpts.length; di++) {
       (function (self, dv, idx) {
-        self.drawButton(ctx, 'set_diff_' + dv, rx + rw - 194 + idx * 64, y8 + 2, 60, 20, dv.toUpperCase(), 'tab', {
+        self.drawButton(ctx, 'set_diff_' + dv, rx + rw - 194 + idx * 64, y9 + 2, 60, 19, dv.toUpperCase(), 'tab', {
           active: diff === dv,
           onClick: function () { actions.setDifficulty(dv); }
         });
       })(this, diffOpts[di], di);
     }
 
-    // 10. Race Rules
-    var y9 = rowBg(9, 'RACE RULES (LAPS, RACERS, ITEMS)');
-    this.drawButton(ctx, 'set_rules', rx + rw - 110, y9 + 2, 102, 20, 'CUSTOMIZE', 'accent', {
+    // 11. Race Rules
+    var y10 = rowBg(10, 'RACE RULES (LAPS, RACERS, ITEMS)');
+    this.drawButton(ctx, 'set_rules', rx + rw - 110, y10 + 2, 102, 19, 'CUSTOMIZE', 'accent', {
       onClick: function () { actions.action('open-rules'); }
     });
 
-    // 11. Saved Trophies & Times
-    var y10 = rowBg(10, 'SAVED TROPHIES & TIMES');
+    // 12. Saved Trophies & Times
+    var y11 = rowBg(11, 'SAVED TROPHIES & TIMES');
     var rstLabel = this.resetFlashTimer > 0 ? 'CLEARED!' : 'RESET DATA';
-    this.drawButton(ctx, 'set_reset', rx + rw - 110, y10 + 2, 102, 20, rstLabel, 'danger', {
+    this.drawButton(ctx, 'set_reset', rx + rw - 110, y11 + 2, 102, 19, rstLabel, 'danger', {
       onClick: function () { actions.resetSave(); }
     });
   };

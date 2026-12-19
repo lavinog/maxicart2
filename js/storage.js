@@ -26,6 +26,7 @@
         dropItemOnHit: true,
         finishTimeLimit: 30,
         disabledItems: [],
+        signalRelay: 'gcp',
         menuMusic: true,
         muted: false
       },
