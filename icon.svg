@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#090c18"/>
+  <rect x="24" y="24" width="464" height="464" rx="76" fill="#18244d" stroke="#ffd54f" stroke-width="18"/>
+  <!-- Top checkered racing banner -->
+  <g fill="#f7f7f7">
+    <rect x="56" y="72" width="40" height="40"/><rect x="136" y="72" width="40" height="40"/><rect x="216" y="72" width="40" height="40"/><rect x="296" y="72" width="40" height="40"/><rect x="376" y="72" width="40" height="40"/>
+    <rect x="96" y="112" width="40" height="40"/><rect x="176" y="112" width="40" height="40"/><rect x="256" y="112" width="40" height="40"/><rect x="336" y="112" width="40" height="40"/><rect x="416" y="112" width="40" height="40"/>
+  </g>
+  <g fill="#e63946">
+    <rect x="96" y="72" width="40" height="40"/><rect x="176" y="72" width="40" height="40"/><rect x="256" y="72" width="40" height="40"/><rect x="336" y="72" width="40" height="40"/><rect x="416" y="72" width="40" height="40"/>
+    <rect x="56" y="112" width="40" height="40"/><rect x="136" y="112" width="40" height="40"/><rect x="216" y="112" width="40" height="40"/><rect x="296" y="112" width="40" height="40"/><rect x="376" y="112" width="40" height="40"/>
+  </g>
+  <!-- Bold arcade MC2 emblem -->
+  <text x="256" y="318" text-anchor="middle" font-family="Courier New, monospace" font-weight="900" font-size="172" fill="#090c18" dx="8" dy="8">MC2</text>
+  <text x="256" y="318" text-anchor="middle" font-family="Courier New, monospace" font-weight="900" font-size="172" fill="#ffd54f">MC2</text>
+  <!-- Racing stripe accent -->
+  <rect x="76" y="368" width="360" height="22" rx="11" fill="#38f2ff"/>
+  <text x="256" y="438" text-anchor="middle" font-family="Courier New, monospace" font-weight="900" font-size="44" letter-spacing="6" fill="#ffffff">MAXI CART 2</text>
+</svg>

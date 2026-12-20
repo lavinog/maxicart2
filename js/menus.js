@@ -758,6 +758,15 @@
       }
     });
 
+    // Small Fullscreen Toggle Button (bottom-left of Title Panel, when supported by browser)
+    if (actions.canFullscreen && actions.canFullscreen()) {
+      var fsOn = !!(actions.isFullscreen && actions.isFullscreen());
+      this.drawButton(ctx, 'title_fullscreen', px + 14, py + 313, 80, 18, fsOn ? 'EXIT FULL' : 'FULLSCREEN', 'mini', {
+        focusable: false,
+        onClick: function () { actions.toggleFullscreen(); }
+      });
+    }
+
     // Small Main Menu Music Toggle Button (bottom-right of Title Panel)
     var stTitle = window.MaxiCart.Storage ? window.MaxiCart.Storage.getSettings() : {};
     var menuBgmOn = stTitle.menuMusic !== false;
@@ -1753,6 +1762,12 @@
       onClick: function () { actions.action('close-settings'); }
     });
     txt(ctx, 'SETTINGS', 320, py + 9, 2, '#ffd54f', 'center', '#090c18');
+    if (actions.canFullscreen && actions.canFullscreen()) {
+      var sFsOn = !!(actions.isFullscreen && actions.isFullscreen());
+      this.drawButton(ctx, 'set_fullscreen', px + pw - 102, py + 6, 88, 22, sFsOn ? 'EXIT FULL' : 'FULLSCREEN', sFsOn ? 'primary' : 'default', {
+        onClick: function () { actions.toggleFullscreen(); }
+      });
+    }
 
     var s = window.MaxiCart.Storage.getSettings();
     var canPhosphor = app.canUsePhosphor !== false;

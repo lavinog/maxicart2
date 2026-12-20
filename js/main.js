@@ -444,6 +444,61 @@
     syncMenuMusic();
   }
 
+  function canFullscreen() {
+    var root = document.documentElement;
+    return !!(root && (root.requestFullscreen || root.webkitRequestFullscreen));
+  }
+
+  function isFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function toggleFullscreen() {
+    window.MaxiCart.Audio.unlock();
+    window.MaxiCart.Audio.sfxClick();
+    if (!canFullscreen()) return;
+    if (isFullscreen()) {
+      var exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exitFn) {
+        try {
+          var ep = exitFn.call(document);
+          if (ep && ep.catch) ep.catch(function () {});
+        } catch (e) {}
+      }
+      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+    } else {
+      var root = document.documentElement;
+      var reqFn = root.requestFullscreen || root.webkitRequestFullscreen;
+      if (reqFn) {
+        try {
+          var rp = reqFn.call(root, { navigationUI: 'hide' });
+          var onEntered = function () {
+            if (('ontouchstart' in window) || (navigator.maxTouchPoints > 0)) {
+              try {
+                if (screen.orientation && screen.orientation.lock) {
+                  var lp = screen.orientation.lock('landscape');
+                  if (lp && lp.catch) lp.catch(function () {});
+                }
+              } catch (e) {}
+            }
+            applySettingsToUI();
+          };
+          if (rp && rp.then) {
+            rp.then(onEntered).catch(function () {
+              // Fallback without options object for older browsers
+              try {
+                var rp2 = reqFn.call(root);
+                if (rp2 && rp2.then) rp2.then(onEntered).catch(function () {});
+              } catch (e2) {}
+            });
+          } else {
+            onEntered();
+          }
+        } catch (e) {}
+      }
+    }
+  }
+
   function triggerBackAction(silent) {
     if (app.screen === 'race' || app.screen === 'pause') {
       togglePause();
@@ -490,6 +545,9 @@
     togglePause: togglePause,
     toggleMute: toggleMute,
     toggleMenuMusic: toggleMenuMusic,
+    canFullscreen: canFullscreen,
+    isFullscreen: isFullscreen,
+    toggleFullscreen: toggleFullscreen,
 
     action: function (act) {
       window.MaxiCart.Audio.unlock();
@@ -1406,6 +1464,8 @@
     app.demoTrack = window.MaxiCart.buildTrack('bark_park');
     applySettingsToUI();
     window.addEventListener('resize', applySettingsToUI);
+    document.addEventListener('fullscreenchange', applySettingsToUI);
+    document.addEventListener('webkitfullscreenchange', applySettingsToUI);
     initTitleParade();
     bindInputs();
     if (window.MaxiCart.Net) {
