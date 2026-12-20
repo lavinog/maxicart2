@@ -723,9 +723,9 @@
     }]);
   };
 
-  AudioEngine.prototype.playTone = function (freq, dur, type, vol, dest, freqEnd) {
+  AudioEngine.prototype.playTone = function (freq, dur, type, vol, dest, freqEnd, when) {
     if (!this.ctx || this.muted) return;
-    var now = this.ctx.currentTime;
+    var now = (typeof when === 'number' && when > this.ctx.currentTime) ? when : this.ctx.currentTime;
     var osc = this.ctx.createOscillator();
     var g = this.ctx.createGain();
     osc.type = type || 'square';
@@ -739,7 +739,7 @@
     osc.stop(now + dur + 0.01);
   };
 
-  AudioEngine.prototype.playNoise = function (dur, vol, filterFreq, dest) {
+  AudioEngine.prototype.playNoise = function (dur, vol, filterFreq, dest, when) {
     if (!this.ctx || this.muted) return;
     var len = Math.floor(this.ctx.sampleRate * dur);
     var buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -751,7 +751,7 @@
     filt.type = 'bandpass';
     filt.frequency.value = filterFreq || 1200;
     var g = this.ctx.createGain();
-    var now = this.ctx.currentTime;
+    var now = (typeof when === 'number' && when > this.ctx.currentTime) ? when : this.ctx.currentTime;
     g.gain.setValueAtTime(vol || 0.16, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + dur);
     src.connect(filt);
@@ -760,19 +760,19 @@
     src.start(now);
   };
 
-  AudioEngine.prototype.playDrum = function (ch) {
+  AudioEngine.prototype.playDrum = function (ch, when) {
     if (this.isRetro()) {
-      if (ch === 'K') this.playTone(135, 0.075, 'sine', 0.34, this.musicGain, 42);
+      if (ch === 'K') this.playTone(135, 0.075, 'sine', 0.34, this.musicGain, 42, when);
       else if (ch === 'S') {
-        this.playNoise(0.07, 0.14, 1750, this.musicGain);
-        this.playTone(190, 0.04, 'triangle', 0.12, this.musicGain, 95);
-      } else if (ch === 'H') this.playNoise(0.03, 0.06, 5200, this.musicGain);
-      else if (ch === 'B') this.playNoise(0.045, 0.07, 7400, this.musicGain);
+        this.playNoise(0.07, 0.14, 1750, this.musicGain, when);
+        this.playTone(190, 0.04, 'triangle', 0.12, this.musicGain, 95, when);
+      } else if (ch === 'H') this.playNoise(0.03, 0.06, 5200, this.musicGain, when);
+      else if (ch === 'B') this.playNoise(0.045, 0.07, 7400, this.musicGain, when);
       return;
     }
     // Hi-Fi Punchy Arcade Drum Kit
     if (!this.ctx || this.muted) return;
-    var now = this.ctx.currentTime;
+    var now = (typeof when === 'number' && when > this.ctx.currentTime) ? when : this.ctx.currentTime;
     if (ch === 'K') {
       // Deep 808-style punch kick + crisp beater click
       var kOsc = this.ctx.createOscillator();
@@ -786,22 +786,22 @@
       kG.connect(this.musicGain);
       kOsc.start(now);
       kOsc.stop(now + 0.14);
-      this.playTone(720, 0.014, 'triangle', 0.12, this.musicGain, 160);
+      this.playTone(720, 0.014, 'triangle', 0.12, this.musicGain, 160, now);
     } else if (ch === 'S') {
       // Tuned acoustic-style snare shell + crisp wire snap
-      this.playTone(220, 0.055, 'triangle', 0.19, this.musicGain, 118);
-      this.playHiFiNoise(0.11, 0.18, 'bandpass', 2200, 1.2, this.musicGain);
-      this.playHiFiNoise(0.07, 0.10, 'highpass', 4800, 0.8, this.musicGain);
+      this.playTone(220, 0.055, 'triangle', 0.19, this.musicGain, 118, now);
+      this.playHiFiNoise(0.11, 0.18, 'bandpass', 2200, 1.2, this.musicGain, now);
+      this.playHiFiNoise(0.07, 0.10, 'highpass', 4800, 0.8, this.musicGain, now);
     } else if (ch === 'H') {
-      this.playHiFiNoise(0.035, 0.08, 'highpass', 7200, 1.0, this.musicGain);
+      this.playHiFiNoise(0.035, 0.08, 'highpass', 7200, 1.0, this.musicGain, now);
     } else if (ch === 'B') {
-      this.playHiFiNoise(0.075, 0.09, 'bandpass', 8400, 2.2, this.musicGain);
+      this.playHiFiNoise(0.075, 0.09, 'bandpass', 8400, 2.2, this.musicGain, now);
     }
   };
 
-  AudioEngine.prototype.playHiFiNoise = function (dur, vol, filtType, freq, qVal, dest) {
+  AudioEngine.prototype.playHiFiNoise = function (dur, vol, filtType, freq, qVal, dest, when) {
     if (!this.ctx || this.muted || !this.noiseBuf) return;
-    var now = this.ctx.currentTime;
+    var now = (typeof when === 'number' && when > this.ctx.currentTime) ? when : this.ctx.currentTime;
     var src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuf;
     var filt = this.ctx.createBiquadFilter();
@@ -818,10 +818,10 @@
   };
 
   // Rich Multi-Oscillator / FM / Filtered Hi-Fi Studio Instruments!
-  AudioEngine.prototype.playInstrument = function (preset, freq, dur, vol, sendFx) {
+  AudioEngine.prototype.playInstrument = function (preset, freq, dur, vol, sendFx, when) {
     if (!this.ctx || this.muted || !freq) return;
     var ctx = this.ctx;
-    var now = ctx.currentTime;
+    var now = (typeof when === 'number' && when > ctx.currentTime) ? when : ctx.currentTime;
     var d = Math.max(0.05, dur);
     var outGain = ctx.createGain();
     var dest = this.musicGain;
@@ -908,7 +908,7 @@
       fOsc.connect(outGain);
       fOsc.start(now); fVib.start(now);
       fOsc.stop(now + d + 0.08); fVib.stop(now + d + 0.08);
-      this.playHiFiNoise(0.032, vol * 0.20, 'bandpass', Math.min(5000, freq * 2.2), 3.0, this.musicGain);
+      this.playHiFiNoise(0.032, vol * 0.20, 'bandpass', Math.min(5000, freq * 2.2), 3.0, this.musicGain, now);
     } else if (preset === 'rock_guitar') {
       var g1 = ctx.createOscillator(), g2 = ctx.createOscillator();
       g1.type = 'sawtooth'; g2.type = 'sawtooth';
@@ -979,11 +979,12 @@
     var theme = THEMES[themeName] || THEMES.bark_park;
     var inst = THEME_INSTRUMENTS[themeName] || THEME_INSTRUMENTS.bark_park;
     var bpm = theme.bpm * (wantFinal ? 1.18 : 1.0);
-    var stepMs = (60 / bpm / 2) * 1000;
+    var stepSec = 60 / bpm / 2;
+    var LOOKAHEAD_SEC = 0.14;
+    var nextStepTime = 0;
     var self = this;
 
-    this.timerId = window.setInterval(function () {
-      if (!self.ctx || self.muted || self.musicVol <= 0.01 || self.ctx.state !== 'running') return;
+    function scheduleStep(when) {
       var shift = self.finalLap ? 1 : 0;
       var i = self.stepIdx % theme.lead.length;
       var leadNote = theme.lead[i];
@@ -994,30 +995,51 @@
       if (self.isRetro()) {
         if (leadNote > 0) {
           var leadVol = theme.leadWave === 'sawtooth' ? 0.13 : (theme.leadWave === 'triangle' ? 0.24 : 0.17);
-          self.playTone(mtof(leadNote + shift), stepMs * 0.00084, theme.leadWave || 'square', leadVol, self.musicGain);
+          self.playTone(mtof(leadNote + shift), stepSec * 0.84, theme.leadWave || 'square', leadVol, self.musicGain, null, when);
         }
         if (harmNote > 0) {
           var harmVol = theme.harmWave === 'sawtooth' ? 0.06 : 0.10;
-          self.playTone(mtof(harmNote + shift), stepMs * 0.00072, theme.harmWave || 'triangle', harmVol, self.musicGain);
+          self.playTone(mtof(harmNote + shift), stepSec * 0.72, theme.harmWave || 'triangle', harmVol, self.musicGain, null, when);
         }
         if (bassNote > 0) {
           var bassVol = theme.bassWave === 'sawtooth' ? 0.14 : 0.28;
-          self.playTone(mtof(bassNote + shift), stepMs * 0.0009, theme.bassWave || 'triangle', bassVol, self.musicGain);
+          self.playTone(mtof(bassNote + shift), stepSec * 0.90, theme.bassWave || 'triangle', bassVol, self.musicGain, null, when);
         }
       } else {
         if (leadNote > 0) {
-          self.playInstrument(inst.lead, mtof(leadNote + shift), stepMs * 0.00095, 0.20, true);
+          self.playInstrument(inst.lead, mtof(leadNote + shift), stepSec * 0.95, 0.20, true, when);
         }
         if (harmNote > 0) {
-          self.playInstrument(inst.harm, mtof(harmNote + shift), stepMs * 0.00082, 0.10, true);
+          self.playInstrument(inst.harm, mtof(harmNote + shift), stepSec * 0.82, 0.10, true, when);
         }
         if (bassNote > 0) {
-          self.playInstrument(inst.bass, mtof(bassNote + shift), stepMs * 0.00095, 0.28, false);
+          self.playInstrument(inst.bass, mtof(bassNote + shift), stepSec * 0.95, 0.28, false, when);
         }
       }
-      if (drumCh && drumCh !== '.') self.playDrum(drumCh);
+      if (drumCh && drumCh !== '.') self.playDrum(drumCh, when);
       self.stepIdx++;
-    }, stepMs);
+    }
+
+    // Hardware audio-clock lookahead scheduler (immune to Safari/iOS setInterval throttling!)
+    function tickScheduler() {
+      if (!self.ctx || self.muted || self.musicVol <= 0.01 || self.ctx.state !== 'running') {
+        nextStepTime = 0;
+        return;
+      }
+      var curT = self.ctx.currentTime;
+      if (nextStepTime === 0 || nextStepTime < curT - 0.25) {
+        nextStepTime = curT + 0.03;
+      }
+      var scheduled = 0;
+      while (nextStepTime < curT + LOOKAHEAD_SEC && scheduled < 4) {
+        scheduleStep(nextStepTime);
+        nextStepTime += stepSec;
+        scheduled++;
+      }
+    }
+
+    tickScheduler();
+    this.timerId = window.setInterval(tickScheduler, 25);
   };
 
   AudioEngine.prototype.setStarMusic = function (active) {
