@@ -70,6 +70,7 @@
     this.minimapCache = {};
     this.podiumState = null;
     this.resultsData = null;
+    this.resultsTab = 'standings'; // 'standings' | 'awards'
     this.debugCharDir = null; // null = auto-spin, 0..7 = locked direction when Debug Visuals is ON
   }
 
@@ -1598,55 +1599,121 @@
     });
   };
 
-  // --- SCREEN 6: POST-RACE RESULTS ---
+  // --- SCREEN 6: POST-RACE RESULTS (STANDINGS + AWARDS + WATCH REEL) ---
   CanvasMenus.prototype.renderResults = function (ctx, app, actions) {
-    this.drawBackdrop(ctx, 0.74);
-    var px = 20, py = 14, pw = 600, ph = 332;
+    var hasReel = !!(app.race && app.race.hasHighlightReel && app.race.hasHighlightReel());
+    this.drawBackdrop(ctx, hasReel ? 0.58 : 0.74);
+    var px = 20, py = 12, pw = 600, ph = 336;
     this.drawPanel(ctx, px, py, pw, ph, '#ffd54f');
 
     var data = this.resultsData;
     if (!data) return;
 
-    txt(ctx, data.title, 320, py + 12, 2, '#ffd54f', 'center', '#090c18');
-    txt(ctx, data.subtitle, 320, py + 34, 1, '#c8d8ff', 'center', '#090c18');
+    var awards = data.awards || [];
+    if (awards.length === 0 && this.resultsTab === 'awards') this.resultsTab = 'standings';
 
-    // 2-Column Results Table (up to 12 racers = 6 rows x 2 cols)
+    txt(ctx, data.title, 320, py + 10, 2, '#ffd54f', 'center', '#090c18');
+    txt(ctx, data.subtitle, 320, py + 30, 1, '#c8d8ff', 'center', '#090c18');
+
+    // Toggleable STANDINGS / AWARDS tab strip when awards exist
+    var hasTabs = awards.length > 0;
+    if (hasTabs) {
+      var tabW = 126, tabH = 19, tabGap = 8;
+      var tabX0 = Math.floor(320 - (tabW * 2 + tabGap) * 0.5);
+      var tabY = py + 43;
+      this.drawButton(ctx, 'res_tab_standings', tabX0, tabY, tabW, tabH, 'STANDINGS',
+        this.resultsTab === 'standings' ? 'primary' : 'default',
+        { scale: 1, onClick: function () { actions.setResultsTab('standings'); } }
+      );
+      this.drawButton(ctx, 'res_tab_awards', tabX0 + tabW + tabGap, tabY, tabW, tabH, 'AWARDS (' + awards.length + ')',
+        this.resultsTab === 'awards' ? 'primary' : 'default',
+        { scale: 1, onClick: function () { actions.setResultsTab('awards'); } }
+      );
+    }
+
     var sprites = window.MaxiCart.Sprites;
-    var rows = data.rows || [];
-    var colW = 282, rowH = 34, gapX = 12, gapY = 4;
-    var tx0 = px + 12, ty0 = py + 52;
 
-    for (var i = 0; i < rows.length && i < 12; i++) {
-      var r = rows[i];
-      var col = Math.floor(i / 6);
-      var row = i % 6;
-      var rx = tx0 + col * (colW + gapX);
-      var ry = ty0 + row * (rowH + gapY);
+    if (this.resultsTab === 'awards' && awards.length > 0) {
+      // 2-Column x 3-Row Race Awards Showcase Grid
+      var colW = 282, cardH = 64, gapX = 12, gapY = 7;
+      var gx0 = px + 12, gy0 = py + 68;
+      for (var ai = 0; ai < awards.length && ai < 6; ai++) {
+        var aw = awards[ai];
+        var acol = ai % 2;
+        var arow = Math.floor(ai / 2);
+        var ax = gx0 + acol * (colW + gapX);
+        var ay = gy0 + arow * (cardH + gapY);
+        var accent = aw.color || '#ffd54f';
 
-      ctx.fillStyle = r.isHuman ? '#2b2a10' : '#131b38';
-      ctx.fillRect(rx, ry, colW, rowH);
-      ctx.strokeStyle = r.isHuman ? '#ffd54f' : '#354882';
-      ctx.lineWidth = r.isHuman ? 2 : 1;
-      ctx.strokeRect(rx + 0.5, ry + 0.5, colW - 1, rowH - 1);
+        ctx.fillStyle = aw.isHuman ? '#252312' : '#131b38';
+        ctx.fillRect(ax, ay, colW, cardH);
+        ctx.fillStyle = accent;
+        ctx.fillRect(ax, ay, 4, cardH);
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = aw.isHuman ? 2 : 1;
+        ctx.strokeRect(ax + 0.5, ay + 0.5, colW - 1, cardH - 1);
 
-      var posCol = r.pos === 1 ? '#ffd700' : (r.pos === 2 ? '#e2e8f0' : (r.pos === 3 ? '#e09a52' : '#9bb4f0'));
-      txt(ctx, '#' + r.pos, rx + 7, ry + 10, 2, posCol, 'left', '#090c18');
+        // Portrait frame
+        var pBoxX = ax + 11, pBoxY = ay + 12, pBoxSz = 40;
+        ctx.fillStyle = '#0c1228';
+        ctx.fillRect(pBoxX, pBoxY, pBoxSz, pBoxSz);
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pBoxX + 0.5, pBoxY + 0.5, pBoxSz - 1, pBoxSz - 1);
+        var aPort = sprites.portraits[aw.charId];
+        if (aPort) ctx.drawImage(aPort, pBoxX + 2, pBoxY + 2, pBoxSz - 4, pBoxSz - 4);
 
-      var port = sprites.portraits[r.charId];
-      if (port) ctx.drawImage(port, rx + 46, ry + 5, 24, 24);
+        var tx = ax + 60;
+        txt(ctx, aw.title, tx, ay + 7, 1, accent, 'left', '#090c18');
 
-      var nm = r.name + (r.playerIdx === 0 ? ' (P1)' : (r.playerIdx === 1 ? ' (P2)' : ''));
-      txt(ctx, nm, rx + 76, ry + 6, 1, r.isHuman ? '#ffe84d' : '#ffffff', 'left', '#090c18');
-      var timeStr = r.dnf ? 'DNF' : window.MaxiCart.formatMs(r.timeMs);
-      txt(ctx, timeStr + ' \u2022 ' + (r.score || 0) + ' PTS', rx + 76, ry + 19, 1, r.dnf ? '#ff7a8a' : '#9ab2ed', 'left', '#090c18');
+        var statStr = String(aw.stat || '');
+        var statScale = measure(statStr, 2) <= (colW - 68) ? 2 : 1;
+        txt(ctx, statStr, tx, statScale === 2 ? (ay + 22) : (ay + 26), statScale, '#ffffff', 'left', '#090c18');
 
-      if (data.mode === 'gp') {
-        txt(ctx, (app.gpTotals[r.charId] || 0) + ' PTS', rx + colW - 8, ry + 13, 1, '#8ce99a', 'right', '#090c18');
+        var pTag = aw.isHuman ? (' (P' + ((aw.playerIdx || 0) + 1) + ')') : '';
+        txt(ctx, (aw.name || '') + pTag, tx, ay + 48, 1, aw.isHuman ? '#ffe84d' : '#c8d8ff', 'left', '#090c18');
+        if (aw.sub) {
+          txt(ctx, aw.sub, ax + colW - 8, ay + 48, 1, '#8ea6e6', 'right', '#090c18');
+        }
+      }
+    } else {
+      // 2-Column Results Standings Table (up to 12 racers = 6 rows x 2 cols)
+      var rows = data.rows || [];
+      var sColW = 282, rowH = hasTabs ? 32 : 34, sGapX = 12, sGapY = hasTabs ? 3 : 4;
+      var tx0 = px + 12, ty0 = hasTabs ? (py + 68) : (py + 52);
+
+      for (var i = 0; i < rows.length && i < 12; i++) {
+        var r = rows[i];
+        var col = Math.floor(i / 6);
+        var row = i % 6;
+        var rx = tx0 + col * (sColW + sGapX);
+        var ry = ty0 + row * (rowH + sGapY);
+
+        ctx.fillStyle = r.isHuman ? '#2b2a10' : '#131b38';
+        ctx.fillRect(rx, ry, sColW, rowH);
+        ctx.strokeStyle = r.isHuman ? '#ffd54f' : '#354882';
+        ctx.lineWidth = r.isHuman ? 2 : 1;
+        ctx.strokeRect(rx + 0.5, ry + 0.5, sColW - 1, rowH - 1);
+
+        var posCol = r.pos === 1 ? '#ffd700' : (r.pos === 2 ? '#e2e8f0' : (r.pos === 3 ? '#e09a52' : '#9bb4f0'));
+        txt(ctx, '#' + r.pos, rx + 7, ry + (hasTabs ? 9 : 10), 2, posCol, 'left', '#090c18');
+
+        var port = sprites.portraits[r.charId];
+        if (port) ctx.drawImage(port, rx + 46, ry + (hasTabs ? 4 : 5), 24, 24);
+
+        var nm = r.name + (r.isHuman ? (' (P' + ((r.playerIdx || 0) + 1) + ')') : '');
+        txt(ctx, nm, rx + 76, ry + (hasTabs ? 5 : 6), 1, r.isHuman ? '#ffe84d' : '#ffffff', 'left', '#090c18');
+        var timeStr = r.dnf ? 'DNF' : window.MaxiCart.formatMs(r.timeMs);
+        txt(ctx, timeStr + ' \u2022 ' + (r.score || 0) + ' PTS', rx + 76, ry + (hasTabs ? 18 : 19), 1, r.dnf ? '#ff7a8a' : '#9ab2ed', 'left', '#090c18');
+
+        if (data.mode === 'gp') {
+          txt(ctx, (app.gpTotals[r.charId] || 0) + ' PTS', rx + sColW - 8, ry + (hasTabs ? 12 : 13), 1, '#8ce99a', 'right', '#090c18');
+        }
       }
     }
 
     // Action buttons at bottom
-    var btnY = py + 286, btnH = 34;
+    var btnY = py + 292, btnH = 32;
     var btns = [];
     if (data.showNext) {
       btns.push({ id: 'res_next', label: data.nextLabel || 'NEXT TRACK', style: 'primary', isDefault: true, fn: function () { actions.resultsNext(); } });
@@ -1654,9 +1721,15 @@
     if (data.showRetry) {
       btns.push({ id: 'res_retry', label: 'RACE AGAIN', style: data.showNext ? 'default' : 'primary', isDefault: !data.showNext, fn: function () { actions.resultsRetry(); } });
     }
-    btns.push({ id: 'res_menu', label: 'MAIN MENU', style: 'default', isDefault: false, fn: function () { actions.resultsMenu(); } });
+    if (hasReel) {
+      var reelPrimary = !data.showNext && !data.showRetry;
+      btns.push({ id: 'res_reel', label: 'WATCH REEL', style: reelPrimary ? 'primary' : 'default', isDefault: reelPrimary, fn: function () { actions.openHighlights(); } });
+    }
+    var isOnline = (data.mode === 'net_host' || data.mode === 'net_client');
+    btns.push({ id: 'res_menu', label: isOnline ? 'LOBBY' : 'MAIN MENU', style: 'default', isDefault: false, fn: function () { actions.resultsMenu(); } });
 
-    var bw = 164, bgap = 14;
+    var bgap = btns.length >= 4 ? 10 : 14;
+    var bw = btns.length >= 4 ? 136 : (btns.length === 3 ? 166 : 176);
     var totalW = btns.length * bw + (btns.length - 1) * bgap;
     var bx0 = Math.floor(320 - totalW * 0.5);
     for (var b = 0; b < btns.length; b++) {
@@ -1665,6 +1738,84 @@
         isDefault: btns[b].isDefault,
         onClick: btns[b].fn
       });
+    }
+  };
+
+  // --- SCREEN 6B: FULL-SCREEN 3D MAXI TV HIGHLIGHT REEL ---
+  CanvasMenus.prototype.renderHighlights = function (ctx, app, actions) {
+    var race = app.race;
+    var hr = race && race.highlightReel;
+    if (!hr || !hr.clips || hr.clips.length === 0) {
+      actions.closeHighlights();
+      return;
+    }
+
+    var clip = hr.clips[hr.idx] || hr.clips[0];
+
+    // Quick broadcast cut flash between clips
+    if (hr.cutFade > 0.02) {
+      ctx.fillStyle = 'rgba(8, 12, 26, ' + (hr.cutFade * 0.55).toFixed(2) + ')';
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // Top Cinema Broadcast Bar (24px)
+    ctx.fillStyle = 'rgba(7, 10, 22, 0.86)';
+    ctx.fillRect(0, 0, W, 24);
+    ctx.fillStyle = '#354882';
+    ctx.fillRect(0, 24, W, 1);
+
+    // Blinking Live Replay Indicator + Clip Counter + Slow-Mo Badge
+    var blink = (Math.floor(this.animTime * 2.5) % 2) === 0;
+    ctx.fillStyle = blink ? '#ff3b5c' : '#7a1c2d';
+    ctx.beginPath();
+    ctx.arc(14, 12, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    txt(ctx, 'MAXI TV REPLAY', 24, 8, 1, '#ffffff', 'left', '#000000');
+    var clipTag = 'CLIP ' + (hr.idx + 1) + '/' + hr.clips.length;
+    txt(ctx, clipTag, 120, 8, 1, '#ffd54f', 'left', '#000000');
+
+    if (hr.slowMoActive) {
+      var smPulse = 0.72 + 0.28 * Math.sin(this.animTime * 12);
+      ctx.save();
+      ctx.globalAlpha = smPulse;
+      ctx.fillStyle = '#0e4f66';
+      ctx.fillRect(190, 4, 58, 15);
+      ctx.strokeStyle = '#38f2ff';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(190.5, 4.5, 57, 14);
+      txt(ctx, 'SLO-MO', 219, 8, 1, '#38f2ff', 'center', '#000000');
+      ctx.restore();
+    }
+
+    // Top-right Navigation Controls
+    this.drawButton(ctx, 'hl_prev', 416, 3, 62, 18, '< PREV', 'default', {
+      scale: 1,
+      onClick: function () { actions.stepHighlight(-1); }
+    });
+    this.drawButton(ctx, 'hl_next', 482, 3, 62, 18, 'NEXT >', 'default', {
+      scale: 1,
+      onClick: function () { actions.stepHighlight(1); }
+    });
+    this.drawButton(ctx, 'hl_back', 548, 3, 84, 18, 'RESULTS', 'primary', {
+      scale: 1, isDefault: true,
+      onClick: function () { actions.closeHighlights(); }
+    });
+
+    // Bottom Cinema Caption Bar (38px) + Clip Progress Strip
+    var barY = H - 38;
+    ctx.fillStyle = 'rgba(7, 10, 22, 0.86)';
+    ctx.fillRect(0, barY, W, 38);
+    ctx.fillStyle = '#253463';
+    ctx.fillRect(0, barY, W, 2);
+
+    var prog = Math.max(0, Math.min(1, (hr.playT - clip.t0) / Math.max(0.01, clip.t1 - clip.t0)));
+    ctx.fillStyle = hr.slowMoActive ? '#38f2ff' : '#ffd54f';
+    ctx.fillRect(0, barY, Math.floor(W * prog), 2);
+
+    txt(ctx, clip.title || 'HIGHLIGHT!', 320, barY + 6, 2, '#ffd54f', 'center', '#090c18');
+    if (clip.sub) {
+      txt(ctx, clip.sub, 320, barY + 25, 1, '#c8d8ff', 'center', '#090c18');
     }
   };
 
@@ -2193,6 +2344,8 @@
       this.renderPause(ctx, app, actions);
     } else if (app.screen === 'results') {
       this.renderResults(ctx, app, actions);
+    } else if (app.screen === 'highlights') {
+      this.renderHighlights(ctx, app, actions);
     } else if (app.screen === 'podium') {
       this.renderPodium(ctx, app, actions, dt);
     } else if (app.screen === 'settings') {

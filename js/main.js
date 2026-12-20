@@ -341,10 +341,17 @@
       title: title,
       subtitle: subtitle,
       rows: results.rows,
+      awards: Array.isArray(results.awards) ? results.awards : [],
+      highlights: Array.isArray(results.highlights) ? results.highlights : [],
       showNext: showNext,
       nextLabel: nextLabel,
       showRetry: showRetry
     };
+    app.menus.resultsTab = 'standings';
+
+    if (app.race && app.race.startHighlightReel) {
+      app.race.startHighlightReel(results.highlights);
+    }
 
     showScreen('results');
   }
@@ -537,6 +544,8 @@
         window.MaxiCart.Net.syncHostRulesFromStorage();
       }
       showScreen(app.rulesReturnScreen || 'cc');
+    } else if (app.screen === 'highlights') {
+      showScreen('results');
     }
   }
 
@@ -760,6 +769,29 @@
       app.race = null;
       syncMenuMusic();
       showScreen('title', 'title_gp');
+    },
+
+    openHighlights: function () {
+      if (!app.race || !app.race.hasHighlightReel || !app.race.hasHighlightReel()) return;
+      window.MaxiCart.Audio.sfxClick();
+      showScreen('highlights', 'hl_back');
+    },
+
+    closeHighlights: function () {
+      window.MaxiCart.Audio.sfxClick();
+      showScreen('results');
+    },
+
+    stepHighlight: function (dir) {
+      if (!app.race || !app.race.nextHighlightClip) return;
+      window.MaxiCart.Audio.sfxClick();
+      app.race.nextHighlightClip(dir);
+    },
+
+    setResultsTab: function (tab) {
+      if (!app.menus) return;
+      window.MaxiCart.Audio.sfxClick();
+      app.menus.resultsTab = (tab === 'awards') ? 'awards' : 'standings';
     },
 
     setMusicVol: function (v) {
@@ -1228,6 +1260,12 @@
         }
       }
 
+      if (app.screen === 'highlights') {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); menuActions.stepHighlight(-1); return; }
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); menuActions.stepHighlight(1); return; }
+        if (e.code === 'Escape' || e.code === 'Backspace' || e.code === 'KeyP') { e.preventDefault(); menuActions.closeHighlights(); return; }
+      }
+
       if (e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); app.menus.moveFocus(0, -1); }
       else if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); app.menus.moveFocus(0, 1); }
       else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); app.menus.moveFocus(-1, 0); }
@@ -1376,11 +1414,15 @@
       Perf.beginFrame();
     }
 
-    if (app.race && (app.screen === 'race' || app.screen === 'pause' || app.screen === 'results' || app.screen === 'settings' || app.screen === 'rules')) {
+    if (app.race && (app.screen === 'race' || app.screen === 'pause' || app.screen === 'results' || app.screen === 'highlights' || app.screen === 'settings' || app.screen === 'rules')) {
       if (app.screen === 'race') app.race.update(dt);
       if (showDbg) Perf.particleCount = app.race.particles ? app.race.particles.length : 0;
-      var showMM = stRender.minimap !== false;
-      app.race.render(app.renderer, showMM, showDbg);
+      if ((app.screen === 'results' || app.screen === 'highlights') && app.race.hasHighlightReel && app.race.hasHighlightReel()) {
+        app.race.renderHighlightReel(app.renderer, dt);
+      } else {
+        var showMM = stRender.minimap !== false;
+        app.race.render(app.renderer, showMM, showDbg);
+      }
     } else {
       if (showDbg) Perf.particleCount = 0;
       app.demoTime += dt;
