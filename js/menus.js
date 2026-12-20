@@ -405,13 +405,16 @@
   CanvasMenus.prototype.renderRaceHUDControls = function (ctx, app, actions) {
     var s = window.MaxiCart.Storage.getSettings();
     var is2P = app.mode === '2p';
+    var hasTouchPause = !!s.touchControls && !is2P;
     var px = is2P ? 386 : 512;
-    var mx = is2P ? 454 : 580;
+    var mx = is2P ? 454 : (hasTouchPause ? 468 : 580);
     var by = 6;
-    this.drawButton(ctx, 'hud_pause', px, by, 64, 18, 'II PAUSE', 'mini', {
-      focusable: false,
-      onClick: function () { actions.togglePause(); }
-    });
+    if (!hasTouchPause) {
+      this.drawButton(ctx, 'hud_pause', px, by, 64, 18, 'II PAUSE', 'mini', {
+        focusable: false,
+        onClick: function () { actions.togglePause(); }
+      });
+    }
     this.drawButton(ctx, 'hud_mute', mx, by, 52, 18, s.muted ? 'SFX OFF' : 'SFX ON', 'mini', {
       focusable: false,
       onClick: function () { actions.toggleMute(); }

@@ -41,8 +41,12 @@
     var el = $('touch-controls');
     if (el) el.classList.toggle('hidden', !show);
     if (!show) {
-      var ts = window.MaxiCart.TouchState;
-      Object.keys(ts).forEach(function (k) { ts[k] = (k === 'steer') ? 0 : false; });
+      if (app.resetTouchInputs) {
+        app.resetTouchInputs();
+      } else {
+        var ts = window.MaxiCart.TouchState;
+        Object.keys(ts).forEach(function (k) { ts[k] = (k === 'steer') ? 0 : false; });
+      }
     }
   }
 
@@ -940,6 +944,28 @@
       };
       joyEl.addEventListener('pointerup', joyEnd);
       joyEl.addEventListener('pointercancel', joyEnd);
+    }
+
+    app.resetTouchInputs = function () {
+      activePointers = {};
+      canvasPointers = {};
+      joyPointerId = null;
+      joyState.gas = joyState.brake = joyState.left = joyState.right = false;
+      joyState.steer = 0;
+      if (joyEl) joyEl.classList.remove('active');
+      if (knobEl) knobEl.style.transform = 'translate(0px,0px)';
+      syncTouchState();
+    };
+
+    var touchPauseBtn = $('touch-pause-btn');
+    if (touchPauseBtn) {
+      touchPauseBtn.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.MaxiCart.Audio.unlock();
+        window.MaxiCart.Audio.sfxClick();
+        togglePause();
+      });
     }
 
     // Bottom-right Touch Action Buttons
