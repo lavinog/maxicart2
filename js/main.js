@@ -876,29 +876,26 @@
       if (dirEls.right) dirEls.right.classList.toggle('active', joyState.right);
     }
 
-    // Virtual Joystick
+    // Virtual Rectangular Steering / Gas-Brake Pad (independent X & Y axes so full steering works while accelerating!)
     if (joyEl && knobEl) {
       function updateJoystickFromEvent(e) {
         var rect = joyEl.getBoundingClientRect();
         var cx = rect.left + rect.width * 0.5;
         var cy = rect.top + rect.height * 0.5;
-        var maxR = rect.width * 0.36;
+        var maxX = Math.max(1, rect.width * 0.40);
+        var maxY = Math.max(1, rect.height * 0.36);
         var dx = e.clientX - cx;
         var dy = e.clientY - cy;
-        var dist = Math.hypot(dx, dy);
-        var clamped = dist > maxR ? maxR : dist;
-        var ang = Math.atan2(dy, dx);
-        var kx = dist > 0.01 ? Math.cos(ang) * clamped : 0;
-        var ky = dist > 0.01 ? Math.sin(ang) * clamped : 0;
+        var kx = Math.max(-maxX, Math.min(maxX, dx));
+        var ky = Math.max(-maxY, Math.min(maxY, dy));
         knobEl.style.transform = 'translate(' + Math.round(kx) + 'px,' + Math.round(ky) + 'px)';
 
-        var nx = maxR > 0 ? (kx / maxR) : 0;
-        var ny = maxR > 0 ? (ky / maxR) : 0;
+        var nx = kx / maxX;
+        var ny = ky / maxY;
 
-        // Generous straight-ahead steering deadzone (0.28) + progressive non-linear curve (t^2.2)
-        // Small thumb nudges make fine lane adjustments instead of snapping into hard turns!
-        var STEER_DEADZONE = 0.28;
-        var STEER_EXP = 2.2;
+        // Independent horizontal steering: full -1..+1 range regardless of forward/reverse thumb height!
+        var STEER_DEADZONE = 0.16;
+        var STEER_EXP = 1.65;
         var absNx = Math.abs(nx);
         var steerVal = 0;
         if (absNx > STEER_DEADZONE) {
@@ -906,8 +903,8 @@
           steerVal = (nx < 0 ? -1 : 1) * Math.pow(t, STEER_EXP);
         }
 
-        joyState.gas = ny < -0.15;
-        joyState.brake = ny > 0.34;
+        joyState.gas = ny < -0.14;
+        joyState.brake = ny > 0.30;
         joyState.steer = steerVal;
         joyState.left = steerVal < -0.02;
         joyState.right = steerVal > 0.02;

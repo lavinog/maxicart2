@@ -168,27 +168,39 @@ html, body {
 
 .touch-joystick {
   position: relative;
-  width: 126px;
-  height: 126px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(24, 36, 72, 0.56) 0%, rgba(12, 18, 38, 0.72) 100%);
+  width: 174px;
+  height: 110px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(30, 56, 98, 0.56) 0%, rgba(12, 18, 38, 0.72) 58%, rgba(44, 22, 34, 0.62) 100%);
   border: 3px solid rgba(168, 196, 255, 0.72);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.48), inset 0 0 18px rgba(0, 0, 0, 0.45);
   touch-action: none;
   user-select: none;
 }
 
-/* Subtle center steering deadzone corridor indicator */
+/* Subtle straight-ahead steering corridor & neutral gas/brake guide */
 .touch-joystick::before {
   content: "";
   position: absolute;
   left: 50%;
-  top: 50%;
-  width: 28%;
-  height: 28%;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  border: 1px dashed rgba(200, 218, 255, 0.28);
+  top: 8px;
+  bottom: 8px;
+  width: 24%;
+  transform: translateX(-50%);
+  border-radius: 8px;
+  border-left: 1px dashed rgba(200, 218, 255, 0.24);
+  border-right: 1px dashed rgba(200, 218, 255, 0.24);
+  pointer-events: none;
+}
+
+.touch-joystick::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 52%;
+  height: 1px;
+  border-top: 1px dashed rgba(200, 218, 255, 0.24);
   pointer-events: none;
 }
 
@@ -300,8 +312,8 @@ html, body {
 }
 
 @media (max-width: 780px) {
-  .touch-joystick { width: 112px; height: 112px; }
-  .touch-joy-knob { width: 42px; height: 42px; margin-left: -21px; margin-top: -21px; }
+  .touch-joystick { width: min(156px, 44vw); height: 98px; border-radius: 16px; }
+  .touch-joy-knob { width: 40px; height: 40px; margin-left: -20px; margin-top: -20px; }
   .touch-btn.drift-main { width: 112px; height: 60px; font-size: 15px; }
   .touch-btn.sub { min-width: 50px; height: 36px; font-size: 10px; }
   .touch-btn.touch-pause { height: 34px; padding: 0 10px; font-size: 11px; }

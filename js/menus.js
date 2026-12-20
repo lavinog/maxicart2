@@ -1546,7 +1546,7 @@
     var px = 176, py = isHostPaused ? 80 : 60, pw = 288, ph = isHostPaused ? 200 : (isNetClient ? 204 : 240);
     this.drawPanel(ctx, px, py, pw, ph, isHostPaused ? '#38f2ff' : '#ffd54f');
 
-    var title = isHostPaused ? 'PAUSED BY HOST' : 'RACE PAUSED';
+    var title = isHostPaused ? 'PAWSED BY HOST' : 'RACE PAWSED';
     txt(ctx, title, 320, py + 20, 2, isHostPaused ? '#38f2ff' : '#ffd54f', 'center', '#090c18');
 
     var bx = px + 34, bw = pw - 68;
